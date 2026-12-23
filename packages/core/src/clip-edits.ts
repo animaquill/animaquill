@@ -728,5 +728,5 @@ export function extendToFit(draft: Draft, timeline: string, end: Rational): void
   const last = orderedSections(target).at(-1);
   if (compare(missing, ZERO) <= 0 || !last) return;
   const path = [...timelinePath(timeline), "sections", last.id, "duration"];
-  draft.set(path, formatTime(add(parseTime(last.duration), missing)));
+  draft.follow(path, formatTime(add(parseTime(last.duration), missing)));
 }

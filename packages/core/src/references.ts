@@ -74,6 +74,102 @@ const usersOf = (state: ProjectState, target: Path) =>
 export const isInUse = (state: ProjectState, target: Path): boolean =>
   usersIn(state).has(target.join("/"));
 
+/** What something else in the project points at, and which of its own fields do that. */
+export interface PointingAt {
+  /** Where what points is: a clip, a join, or what a version changes about a clip. */
+  readonly owner: Path;
+  /** The same as in `danglingAt`, for a target that is gone. */
+  readonly link: string;
+}
+
+interface TimelineUsers {
+  readonly ofTrack: ReadonlyMap<string, readonly Path[]>;
+  readonly ofClip: ReadonlyMap<string, readonly Path[]>;
+}
+
+const usersByTimeline = new WeakMap<TimelineState, TimelineUsers>();
+
+/** What is on each track, and the joins of each clip. */
+function usersInTimeline(id: string, timeline: TimelineState): TimelineUsers {
+  const cached = usersByTimeline.get(timeline);
+  if (cached) return cached;
+  const ofTrack = new Map<string, Path[]>();
+  const ofClip = new Map<string, Path[]>();
+  const put = (users: Map<string, Path[]>, target: string | undefined, owner: Path) => {
+    if (target === undefined) return;
+    const known = users.get(target);
+    if (known) known.push(owner);
+    else users.set(target, [owner]);
+  };
+  for (const clip of Object.values(timeline.clips)) {
+    put(ofTrack, clip.track, ["timelines", id, "clips", clip.id]);
+  }
+  for (const [join, { from, to, track }] of Object.entries(timeline.joins ?? {})) {
+    const owner = ["timelines", id, "joins", join];
+    put(ofTrack, track, owner);
+    put(ofClip, from, owner);
+    if (to !== from) put(ofClip, to, owner);
+  }
+  const users = { ofTrack, ofClip };
+  usersByTimeline.set(timeline, users);
+  return users;
+}
+
+/**
+ * What would point at nothing if the thing at a path went: the other way round from `danglingAt`,
+ * and quick for every one of thousands of paths.
+ */
+export function pointingAt(state: ProjectState, target: Path): readonly PointingAt[] {
+  const [root, id = "", level, item = ""] = target;
+  const isWhole =
+    target.length === 2 && ["assets", "scenes", "sounds", "timelines"].includes(root ?? "");
+  if (isWhole) {
+    return (usersIn(state).get(target.join("/")) ?? NONE).map((from) => ({
+      owner: from.split("/"),
+      link: link(from, target),
+    }));
+  }
+  const timeline = root === "timelines" ? entryOf(state.timelines, id) : undefined;
+  if (!timeline || target.length !== 4 || (level !== "tracks" && level !== "clips")) return [];
+  const { ofTrack, ofClip } = usersInTimeline(id, timeline);
+  const owners = (level === "tracks" ? ofTrack : ofClip).get(item) ?? [];
+  return owners.map((owner) => ({ owner, link: link(owner.join("/"), target) }));
+}
+
+/** What a value at a path points at: a clip at its track and its source, a join at its clips. */
+export function targetsAt(path: Path, value: unknown): readonly Path[] {
+  const [root, id = "", level, , field] = path;
+  if (root !== "timelines") return [];
+  const inTimeline = (kind: "tracks" | "clips", item: unknown): readonly Path[] =>
+    typeof item === "string" ? [["timelines", id, kind, item]] : [];
+  if (path.length === 2) {
+    const { clips } = (value ?? {}) as Partial<TimelineState>;
+    return Object.values(clips ?? {}).flatMap((clip) => targetsOf(clip.source));
+  }
+  if (level === "clips" && path.length === 4) {
+    const { track, source } = (value ?? {}) as Partial<ClipState>;
+    return [...inTimeline("tracks", track), ...targetsOf(source)];
+  }
+  if (level === "clips" && path.length === 5) {
+    if (field === "track") return inTimeline("tracks", value);
+    return field === "source" ? targetsOf(value) : [];
+  }
+  if (level === "joins" && path.length === 5) {
+    if (field === "track") return inTimeline("tracks", value);
+    return field === "from" || field === "to" ? inTimeline("clips", value) : [];
+  }
+  if (level === "overrides" && path.length === 7 && path[6] === "source") {
+    return targetsOf((value as { readonly value?: unknown } | undefined)?.value);
+  }
+  return [];
+}
+
+/** How `danglingAt` names what something at a path would point at, when that is not there. */
+export function linkFrom(path: Path, target: Path): string {
+  const owner = path[2] === "overrides" ? path.slice(0, 6) : path.slice(0, 4);
+  return link(owner.join("/"), target);
+}
+
 const missing = (state: ProjectState, from: string, source: unknown) =>
   targetsOf(source)
     .filter((target) => getIn(state, target) === undefined)

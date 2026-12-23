@@ -17,12 +17,22 @@ import {
   type CommandCall,
   type ManyUndoResult,
   type Origin,
+  USER,
   type UndoResult,
 } from "./store.ts";
 
-const STEPS = 160;
+const STEPS = 200;
 
-const counts = { groups: 0, partly: 0, blocked: 0, regroups: 0, reloads: 0, checked: 0 };
+const counts = {
+  groups: 0,
+  partly: 0,
+  blocked: 0,
+  regroups: 0,
+  reloads: 0,
+  checked: 0,
+  parts: 0,
+  latest: 0,
+};
 const AT_LEAST: Readonly<Record<keyof typeof counts, number>> = {
   groups: 300,
   partly: 15,
@@ -30,6 +40,8 @@ const AT_LEAST: Readonly<Record<keyof typeof counts, number>> = {
   regroups: 80,
   reloads: 100,
   checked: 2000,
+  parts: 100,
+  latest: 100,
 };
 
 afterAll(() => {
@@ -165,12 +177,36 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
       let clock = 0;
       const lastDone = new Map<Origin, number>();
       const undone = new Map<Origin, number[]>();
+      /**
+       * When each entry of a log was made, by the time it says itself: a part that goes can take
+       * whole entries out of a log, and what is the last one then is for the log to say.
+       */
+      const clocks = new Map<number, number>();
+      const madeOf = (origin: Origin, which: "done" | "undone") =>
+        (one.saveUndo(origin)?.[which] ?? []).map(({ made }) => made as number);
+      const remember = (origin: Origin, which: "done" | "undone") => {
+        const made = madeOf(origin, which).at(-1);
+        if (made !== undefined) clocks.set(made, clock);
+      };
+      const lookAgain = (origin: Origin) => {
+        const clocksOf = (which: "done" | "undone") =>
+          madeOf(origin, which).map((made) => {
+            if (!clocks.has(made)) clocks.set(made, ++clock);
+            return clocks.get(made) as number;
+          });
+        const last = clocksOf("done").at(-1);
+        if (last === undefined) lastDone.delete(origin);
+        else lastDone.set(origin, last);
+        undone.set(origin, clocksOf("undone"));
+      };
       const tookBack = (origin: Origin, result: UndoResult) => {
         if (result.ok) (undone.get(origin) ?? undone.set(origin, []).get(origin))?.push(++clock);
+        if (result.ok) remember(origin, "undone");
       };
       const didAgain = (origin: Origin, result: UndoResult) => {
         undone.get(origin)?.pop();
         if (result.ok) lastDone.set(origin, ++clock);
+        if (result.ok) remember(origin, "done");
       };
 
       const both = <T>(run: (store: ProjectStore) => T, where: string): [T, T] => {
@@ -185,7 +221,10 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
           const done = store.execute(call, origin ? { origin } : {});
           return done.ok && done.patches.length > 0;
         }, `${where} ${origin} ${call.type}`);
-        if (result && origin) lastDone.set(origin, ++clock);
+        if (result && origin) {
+          lastDone.set(origin, ++clock);
+          remember(origin, "done");
+        }
       };
       const batch = (origin: Origin, where: string) => {
         const files = Object.keys(one.getState().files);
@@ -200,7 +239,7 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
       let values = valuesOf(many.getState());
       for (let step = 0; step < STEPS; step++) {
         const where = `seed ${seed} step ${step}`;
-        const roll = random.int(100);
+        const roll = random.int(120);
         let writer = "people";
         if (roll < 22) {
           // A new turn of the conversation.
@@ -252,6 +291,36 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
           many = reopen(many, random, clientID);
           counts.reloads += 1;
           expect(many.getState(), where).toEqual(one.getState());
+        } else if (roll >= 110) {
+          const some = [USER, ...turns.slice(-3)];
+          const redo = random.chance(0.4);
+          const [a, b] = both(
+            (store) => (redo ? store.redoLatest(some) : store.undoLatest(some)),
+            `${where} latest`,
+          );
+          expect(outcome(b), `${where} latest`).toEqual(outcome(a));
+          expect(b.origin, `${where} latest`).toBe(a.origin);
+          if (a.origin !== undefined && a.origin !== USER) lookAgain(a.origin);
+          if (a.ok) counts.latest += 1;
+          writer = "back";
+        } else if (roll >= 100) {
+          // One thing of a turn, from its line on the card.
+          const origin = random.pick(turns);
+          const parts = origin === undefined ? [] : one.partsOf(origin);
+          const part = random.pick(parts);
+          if (origin === undefined || !part) continue;
+          expect(many.partsOf(origin), `${where} ${origin}`).toEqual(parts);
+          const [a, b] = both(
+            (store) =>
+              part.state === "done"
+                ? store.undoOriginPart(origin, part.objects)
+                : store.redoOriginPart(origin, part.objects),
+            `${where} part of ${origin}`,
+          );
+          expect(outcome(b), `${where} part of ${origin}`).toEqual(outcome(a));
+          lookAgain(origin);
+          if (a.ok) counts.parts += 1;
+          writer = "back";
         } else {
           // Back to before a turn: that one and every one after it.
           const from = random.int(turns.length);

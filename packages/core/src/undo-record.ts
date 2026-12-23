@@ -30,6 +30,8 @@ export interface SavedEntry {
   readonly made?: number;
   readonly danglingBefore: readonly string[];
   readonly danglingAfter: readonly string[];
+  /** For each step which others it goes back with, see `UndoEntry.parts`. Not there: with all. */
+  readonly parts?: readonly number[];
 }
 
 /**
@@ -53,6 +55,14 @@ export interface UndoRecord {
   readonly at: number;
   readonly done: readonly SavedEntry[];
   readonly undone: readonly SavedEntry[];
+  /**
+   * What is in neither any more and can still go back or be done again in parts, see
+   * `UndoLog.aside`. An editor from before parts leaves it out, and reads the rest as always.
+   */
+  readonly aside?: {
+    readonly done: readonly SavedEntry[];
+    readonly undone: readonly SavedEntry[];
+  };
   /** The places the steps are about, and their marks when this was saved. */
   readonly marks: readonly (readonly [Path, Mark])[];
   /** Which document this is about: a project that was made again from its files is another one. */
@@ -117,7 +127,13 @@ const isEntry = (value: unknown): value is SavedEntry =>
   (value.facts === null || Array.isArray(value.facts)) &&
   (value.made === undefined || Number.isFinite(value.made)) &&
   isStrings(value.danglingBefore) &&
-  isStrings(value.danglingAfter);
+  isStrings(value.danglingAfter) &&
+  (value.parts === undefined ||
+    (Array.isArray(value.parts) &&
+      value.parts.length === value.steps.length &&
+      value.parts.every(Number.isInteger)));
+
+const areEntries = (value: unknown): boolean => Array.isArray(value) && value.every(isEntry);
 
 /** Whether something read back is a record this editor can use, whoever kept it. */
 export function isUndoRecord(value: unknown): value is UndoRecord {
@@ -134,10 +150,10 @@ export function isUndoRecord(value: unknown): value is UndoRecord {
     isObject(doc) &&
     typeof doc.manifest === "string" &&
     Number.isInteger(doc.formatVersion) &&
-    Array.isArray(value.done) &&
-    value.done.every(isEntry) &&
-    Array.isArray(value.undone) &&
-    value.undone.every(isEntry) &&
+    areEntries(value.done) &&
+    areEntries(value.undone) &&
+    (value.aside === undefined ||
+      (isObject(value.aside) && areEntries(value.aside.done) && areEntries(value.aside.undone))) &&
     Array.isArray(value.marks) &&
     value.marks.every(
       (pair: unknown) =>

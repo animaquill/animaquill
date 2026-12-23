@@ -66,6 +66,14 @@ import {
   type SavedWritten,
   type UndoRecord,
 } from "./undo-record.ts";
+import {
+  UndoParts,
+  selectionsOf,
+  untouchedBy,
+  type PartSelection,
+  type UndoPart,
+} from "./undo-parts.ts";
+import { FOLLOWS, unitsOf, type RanCommand } from "./undo-units.ts";
 
 export { USER, aiTask, folderBatch, isFileBatch, type Origin };
 
@@ -134,6 +142,8 @@ interface CommitOptions extends ExecuteOptions {
    * Whether somebody else changed the same thing meanwhile is only asked of what it says itself.
    */
   readonly tidy?: (draft: Draft) => readonly TrackOf[];
+  /** The commands that ran, for what of the change can go back on its own, see `unitsOf`. */
+  readonly ran?: readonly RanCommand[];
   /** For taking changes back, which is not something to undo in turn. */
   readonly takesBack?: {
     readonly entries: readonly UndoEntry[];
@@ -142,6 +152,10 @@ interface CommitOptions extends ExecuteOptions {
     /** What it comes to. Undefined when only a part of it goes back, which nobody can tell. */
     readonly facts: readonly ClipFact[] | undefined;
     readonly direction: "undo" | "redo";
+    /** Which of the steps that go back belong together, see `UndoEntry.parts`. */
+    readonly parts: readonly number[];
+    /** Only some parts of the entries: whoever knows those by their number must not take it for all. */
+    readonly isPart?: true;
   };
 }
 
@@ -242,6 +256,30 @@ export type UndoResult =
     }
   | { readonly ok: false; readonly error: CommandFailure };
 
+/** What came of taking back a part of what an origin did, or doing it again, see `undoOriginPart`. */
+export type PartUndoResult =
+  | (Extract<UndoResult, { ok: true }> & {
+      /** What went along although nobody asked for it, because the rest cannot go without it. */
+      readonly along: readonly Path[];
+    })
+  | { readonly ok: false; readonly error: CommandFailure };
+
+/** What came of `undoLatest` or `redoLatest`, and whose change it was, where there was one. */
+export type LatestUndoResult = UndoResult & { readonly origin?: Origin };
+
+/** The change that `undoLatest` or `redoLatest` would take, see `latestToUndo`. */
+export interface LatestChange {
+  readonly origin: Origin;
+  /** Stands for this change, as `LocalChange.step` does. */
+  readonly step: number;
+  /**
+   * What it wrote, in order, and what each write becomes again: taking it writes every `inverse`,
+   * the last one first. To do something again is to take back that it was taken back, so there
+   * `patch` is what is in the project now, and `inverse` what comes back.
+   */
+  readonly changes: readonly { readonly patch: Patch; readonly inverse: Patch }[];
+}
+
 /**
  * What came of taking back, or doing again, several AI tasks or batches at once, see `undoOrigins`:
  * what each of them came to, in the order they went, as `undoOrigin` or `redoOrigin` would have
@@ -283,7 +321,7 @@ export interface ChangeRecord {
   readonly takesBack?: "undo" | "redo";
 }
 
-/** How many origins `beforeAfterOf` keeps what it worked out of. */
+/** How many origins `beforeAfterOf` and `partsOf` keep what they worked out of. */
 const MOST_BEFORE_AFTERS = 20;
 
 /** How many paths one record keeps before it keeps one of each object. */
@@ -324,6 +362,12 @@ interface UndoEntry {
    */
   readonly danglingBefore: readonly string[];
   readonly danglingAfter: readonly string[];
+  /**
+   * For each step a number, the same for those that only go back together when a part of the change
+   * does, see `unitsOf`. Undefined where all of it is one, as for a batch of files, or where it was
+   * saved before anybody kept this.
+   */
+  readonly parts?: readonly number[] | undefined;
 }
 
 /**
@@ -339,6 +383,70 @@ export interface UndoOutlook {
 interface UndoLog {
   done: UndoEntry[];
   undone: UndoEntry[];
+  /**
+   * What is out of reach of taking back or doing again as a whole, which only looks at the two above:
+   * steps that stayed when the rest went, because people had changed the same thing, and what was
+   * taken back before the origin went on. It still shows as parts, and can go as a part when
+   * nothing is in its way any more. Never of a person, who has no parts.
+   */
+  aside: { done: UndoEntry[]; undone: UndoEntry[] };
+  /**
+   * What was made up to then is from before this project was opened here: `redoLatest` does not
+   * bring that back.
+   */
+  openedAt: number;
+}
+
+const emptyLog = (): UndoLog => ({
+  done: [],
+  undone: [],
+  aside: { done: [], undone: [] },
+  openedAt: 0,
+});
+
+const isEmptyLog = ({ done, undone, aside }: UndoLog): boolean =>
+  done.length + undone.length + aside.done.length + aside.undone.length === 0;
+
+/**
+ * Some of the steps of an entry, or undefined for none. Both halves keep when it was made. What it
+ * did to clips is only known of all of it.
+ */
+function slice(entry: UndoEntry, keep: (index: number) => boolean): UndoEntry | undefined {
+  const steps = entry.steps.filter((_, index) => keep(index));
+  if (steps.length === entry.steps.length) return entry;
+  if (steps.length === 0) return undefined;
+  return {
+    ...entry,
+    steps,
+    parts: entry.parts?.filter((_, index) => keep(index)),
+    facts: entry.facts?.length === 0 ? entry.facts : undefined,
+  };
+}
+
+const sliceAll = (
+  entries: readonly UndoEntry[],
+  keep: (step: Step) => boolean,
+): readonly UndoEntry[] =>
+  entries.flatMap((entry) => slice(entry, (index) => keep(entry.steps[index] as Step)) ?? []);
+
+/** The units of steps of several entries, of which those of one entry stay apart from another's. */
+function unitsTaken(entries: readonly UndoEntry[], back: readonly Step[]): readonly number[] {
+  const units = new Map<Step, number>();
+  let next = 0;
+  for (const { steps, parts } of entries) {
+    const known = new Map<number, number>();
+    steps.forEach((step, index) => {
+      const unit = parts?.[index] ?? 0;
+      if (unit === FOLLOWS) {
+        units.set(step, FOLLOWS);
+        return;
+      }
+      let number = known.get(unit);
+      if (number === undefined) known.set(unit, (number = next++));
+      units.set(step, number);
+    });
+  }
+  return back.map((step) => units.get(step) ?? 0);
 }
 
 /** What taking these changes back does to clips, if all of them are known. */
@@ -581,6 +689,14 @@ const MISSING_UPDATES = plain("missing-updates");
 const PROJECT_LOCKED = plain("project-locked");
 const NOTHING_TO_UNDO = plain("nothing-to-undo");
 const ONE_BY_ONE = plain("undo-one-by-one");
+/** What can go of an origin in parts, as worked out for one moment. */
+interface KnownParts {
+  readonly at: string;
+  readonly done: UndoParts<UndoEntry>;
+  readonly undone: UndoParts<UndoEntry>;
+  readonly list: readonly UndoPart[];
+}
+
 const NOTHING_DONE: UndoResult = { ok: false, error: NOTHING_TO_UNDO };
 
 /** Nothing of it can go back, and why. */
@@ -590,7 +706,7 @@ const blockedBy = ({
 }: {
   readonly kept: readonly Path[];
   readonly obstacle: UndoObstacle;
-}): UndoResult => ({
+}): Extract<UndoResult, { ok: false }> => ({
   ok: false,
   error: { code: "undo-blocked", params: {}, conflicts: [...kept], obstacle },
 });
@@ -662,6 +778,11 @@ export class ProjectStore {
   readonly #outlooks = new Map<Origin, { readonly at: string; readonly outlook: UndoOutlook }>();
   /** See `beforeAfterOf`. */
   readonly #beforeAfters = new Map<Origin, { readonly at: string; readonly value: BeforeAfter }>();
+
+  /** See `partsOf`. */
+  readonly #parts = new Map<Origin, KnownParts>();
+  /** Up to when what was taken back of other origins than the person is over, see `redoLatest`. */
+  #movedOn = 0;
 
   /** Opens a document that already has content. */
   constructor(doc: Y.Doc) {
@@ -906,8 +1027,10 @@ export class ProjectStore {
     const origin = options.origin ?? USER;
     const before = this.#state;
     const tidies = this.#tidying.emptyTracks;
+    const ran: RanCommand[] = [];
     const checked: CommitOptions = {
       ...options,
+      ran,
       checksDocuments: true,
       ...(tidies && { tidy: (draft: Draft) => removeEmptiedTracks(before, draft) }),
     };
@@ -922,7 +1045,7 @@ export class ProjectStore {
             if (!command) {
               throw new CommandError({ code: "unknown-command", params: { command: call.type } });
             }
-            return this.#runCommand(command, call, draft);
+            return this.#runCommand(command, call, draft, ran);
           } catch (error) {
             if (error instanceof CommandError) throw new BatchFailure(failureOf(error, index));
             throw error;
@@ -1110,6 +1233,270 @@ export class ProjectStore {
     return this.#many(origins, "redo", options.dryRun === true);
   }
 
+  /**
+   * Takes back the last change of any of these origins, whoever made it: what people mean by undo
+   * when they and AI work on the same project. The caller says whose changes count, such as the
+   * person's own and those of the AI tasks of this window. One change at a time: of an AI task, the
+   * last batch of commands. What others changed since then stays, and the result says what; when
+   * that is all of it, nothing happens and the change is out of the way, as with undo().
+   */
+  undoLatest(origins: readonly Origin[]): LatestUndoResult {
+    return this.#latestBack(origins, "undo");
+  }
+
+  /**
+   * Does again what undoLatest() took back, the one taken back last first. When is it too late for
+   * that? In any editor, as soon as there is a new change, or old things would come back in the
+   * middle of new ones. Here others go on working meanwhile, so it depends on whose it is:
+   * - What the person took back of their own is there until they change something new themselves.
+   *   What AI does meanwhile does not take that away.
+   * - What was taken back of an AI task is over for this once the person changed something new, that
+   *   task went on, or another task began: people have gone on to something else by then. A task that
+   *   had been working already, next to it, ends nothing.
+   * - Neither does it reach back to before the project was opened here.
+   * All of it can still be done again on purpose, with redoOrigin() or redoOriginPart(), as long as
+   * nothing else was written there.
+   */
+  redoLatest(origins: readonly Origin[]): LatestUndoResult {
+    return this.#latestBack(origins, "redo");
+  }
+
+  /**
+   * What undoLatest() would take back, without looking at whether it still can: that takes as long
+   * as doing it, and this is asked after every change. Undefined when there is nothing.
+   */
+  latestToUndo(origins: readonly Origin[]): LatestChange | undefined {
+    return this.#newest(origins, "undo");
+  }
+
+  /** What redoLatest() would do again, as latestToUndo() says it. */
+  latestToRedo(origins: readonly Origin[]): LatestChange | undefined {
+    return this.#newest(origins, "redo");
+  }
+
+  #newest(origins: readonly Origin[], direction: "undo" | "redo"): LatestChange | undefined {
+    let latest: UndoEntry | undefined;
+    let by: Origin = USER;
+    for (const origin of origins) {
+      const log = this.#undo.get(origin);
+      const entry = (direction === "undo" ? log?.done : log?.undone)?.at(-1);
+      if (!log || !entry) continue;
+      const isOver =
+        direction === "redo" &&
+        origin !== USER &&
+        entry.made <= Math.max(this.#movedOn, log.openedAt);
+      if (isOver) continue;
+      const isLater =
+        !latest ||
+        entry.made - latest.made > 0 ||
+        (entry.made === latest.made && entry.serial > latest.serial);
+      if (!isLater) continue;
+      latest = entry;
+      by = origin;
+    }
+    return latest && { origin: by, step: latest.serial, changes: latest.steps };
+  }
+
+  #latestBack(origins: readonly Origin[], direction: "undo" | "redo"): LatestUndoResult {
+    const latest = this.#newest(origins, direction);
+    if (!latest) {
+      return { ok: false, error: this.#whyNotNow ?? NOTHING_TO_UNDO };
+    }
+    const { origin } = latest;
+    const result =
+      direction === "undo"
+        ? this.#stepBack(origin, "done", "undone")
+        : this.#stepBack(origin, "undone", "done");
+    return { ...result, origin };
+  }
+
+  /**
+   * What an AI task did, as parts that can go back on their own and be done again: what is done
+   * first, then what was taken back. A part is no smaller than what makes sense: both sides of a cut,
+   * all that a ripple moved. The list is as of now, and is worked out again after a change. Empty
+   * for the person, whose changes go one at a time, and where this store has no log.
+   */
+  partsOf(origin: Origin): readonly UndoPart[] {
+    return this.#knownParts(origin)?.list ?? [];
+  }
+
+  #knownParts(origin: Origin): KnownParts | undefined {
+    const log = origin === USER ? undefined : this.#undo.get(origin);
+    if (!log || isEmptyLog(log)) return undefined;
+    const { aside } = log;
+    const said = (entries: readonly UndoEntry[]) =>
+      entries.map(({ serial, steps }) => `${serial}.${steps.length}`).join(",");
+    const at = [log.done, log.undone, aside.done, aside.undone].map(said).join(":");
+    const now = `${this.#revision}:${at}`;
+    const known = this.#parts.get(origin);
+    if (known?.at === now) return known;
+    const partsIn = (entries: readonly UndoEntry[]) =>
+      new UndoParts(entries, this.#state, this.#written);
+    const done = partsIn([...aside.done, ...log.done]);
+    const undone = partsIn([...aside.undone, ...log.undone]);
+    const first = done.list("done", 0);
+    const value = {
+      at: now,
+      done,
+      undone,
+      list: [...first, ...undone.list("undone", first.length)],
+    };
+    this.#parts.delete(origin);
+    this.#parts.set(origin, value);
+    if (this.#parts.size > MOST_BEFORE_AFTERS) {
+      const [oldest] = this.#parts.keys();
+      if (oldest !== undefined) this.#parts.delete(oldest);
+    }
+    return value;
+  }
+
+  /**
+   * Takes back a part of what an AI task did: an object, whatever was written at a path or below it,
+   * or several of those. The rest stays where it is, also for undoOrigin(), which then takes back
+   * only that. What cannot come apart goes together, and what has to go first goes along; the
+   * result says what that was (`along`). A part goes as a whole or not at all: where people changed
+   * something of it since, or something else needs it, it stays, and the result says so. Nothing
+   * is forgotten then: once that is out of the way, it can go.
+   */
+  undoOriginPart(origin: Origin, which: PartSelection | readonly PartSelection[]): PartUndoResult {
+    return this.#partBack(origin, which, "undo");
+  }
+
+  /** Does a part again that was taken back, on its own or with the rest, as undoOriginPart() does. */
+  redoOriginPart(origin: Origin, which: PartSelection | readonly PartSelection[]): PartUndoResult {
+    return this.#partBack(origin, which, "redo");
+  }
+
+  #partBack(
+    origin: Origin,
+    which: PartSelection | readonly PartSelection[],
+    direction: "undo" | "redo",
+  ): PartUndoResult {
+    if (origin === USER) return { ok: false, error: ONE_BY_ONE };
+    const refusal = this.#whyNotNow;
+    if (refusal) return { ok: false, error: refusal };
+    const log = this.#undo.get(origin);
+    const parts = this.#knownParts(origin)?.[direction === "undo" ? "done" : "undone"];
+    const selected = parts?.select(selectionsOf(which));
+    if (!log || !parts || !selected || selected.size === 0) {
+      return { ok: false, error: NOTHING_TO_UNDO };
+    }
+    const plan = this.#planParts(parts, selected, origin);
+    const kept = new Map<string, Path>();
+    const along = new Map<string, Path>();
+    parts.steps.forEach(({ patch: { path } }, index) => {
+      if (selected.has(index) && !plan.steps.has(index)) kept.set(keyOf(path), path);
+    });
+    if (plan.steps.size === 0) {
+      return blockedBy({ kept: [...kept.values()], obstacle: plan.obstacle });
+    }
+    const asked = new Set([...selected].map((index) => keyOf(parts.steps[index]!.patch.path)));
+    for (const index of plan.steps) {
+      const { path } = (parts.steps[index] as Step).patch;
+      if (!asked.has(keyOf(path))) along.set(keyOf(path), path);
+    }
+    const taken = new Set([...plan.steps].map((index) => parts.steps[index] as Step));
+    const steps = [...plan.steps]
+      .toSorted((a, b) => b - a)
+      .map((index) => parts.steps[index] as Step);
+    const entries = sliceAll(parts.entries, (step) => taken.has(step));
+    const { aside } = log;
+    const [from, to]: ["done" | "undone", "done" | "undone"] =
+      direction === "undo" ? ["done", "undone"] : ["undone", "done"];
+    const isPart = true as const;
+    const facts = entries.every((entry) => entry.facts?.length === 0) ? [] : undefined;
+    const units = unitsTaken(entries, steps);
+    const takesBack = { entries, to: log[to], facts, direction, isPart, parts: units };
+    const result = this.#commit(["undo"], origin, { takesBack }, (draft) => {
+      for (const step of steps) draft.takeBack(step);
+      return [];
+    });
+    if (!result.ok) return result;
+    const stays = (step: Step) => !taken.has(step);
+    log[from] = [...sliceAll(log[from], stays)];
+    aside[from] = [...sliceAll(aside[from], stays)];
+    const { revision, patches } = result;
+    return {
+      ok: true,
+      revision,
+      patches,
+      kept: [...kept.values()],
+      ...(kept.size > 0 ? { obstacle: plan.obstacle } : {}),
+      along: [...along.values()],
+    };
+  }
+
+  /**
+   * Which steps go when these are to go: their parts, what goes along with them, and what only shows
+   * once they went, see `UndoParts.settle`. Whether a step can go is up to `#planBack`, as for a
+   * whole task; here, a part of which one step stays, stays as a whole, and so does what needs it.
+   */
+  #planParts(
+    parts: UndoParts<UndoEntry>,
+    selected: ReadonlySet<number>,
+    origin: Origin,
+  ): { readonly steps: ReadonlySet<number>; readonly obstacle: UndoObstacle } {
+    const roots = new Map(
+      [...selected].map((index) => {
+        const part = parts.partOf[index] as number;
+        return [part, parts.closure(part)] as const;
+      }),
+    );
+    const more = new Set<number>();
+    const cannot = new Set<number>();
+    let obstacle: UndoObstacle = "changed";
+    for (;;) {
+      const going = new Set([...roots.values()].flatMap((closure) => [...closure]));
+      if (going.size === 0) return { steps: new Set(), obstacle };
+      for (const part of more) for (const each of parts.closure(part)) going.add(each);
+      const steps = new Set([...going].flatMap((part) => parts.stepsOf(part)));
+      const wanted = new Set([...steps].map((index) => parts.steps[index] as Step));
+      const entries = sliceAll(parts.entries, (step) => wanted.has(step));
+      const plan = this.#planBack(entries, origin);
+      const stuck = new Set<number>();
+      for (const index of steps) {
+        if (!plan.back.has(parts.steps[index] as Step)) stuck.add(parts.partOf[index] as number);
+      }
+      let why: UndoObstacle = plan.obstacle;
+      const isTogether = stuck.size === 0;
+      if (isTogether) {
+        const settled = parts.settle(going, plan.state, cannot);
+        for (const part of settled.stuck) stuck.add(part);
+        why = "inUse";
+        if (stuck.size === 0) {
+          if (settled.more.size === 0) {
+            // What is left can be what a document needs, as for a whole task that only partly goes.
+            const patches = [...plan.back].map(({ inverse }) => inverse);
+            if (!brokenDocument(this.#state, plan.state, patches)) return { steps, obstacle };
+            return { steps: new Set(), obstacle: why };
+          }
+          for (const part of settled.more) more.add(part);
+          continue;
+        }
+      }
+      const isStuck = (closure: ReadonlySet<number>) =>
+        [...closure].some((each) => stuck.has(each));
+      let hasLess = false;
+      // What was only added on the way goes first: without it, what was asked for may still go.
+      for (const part of more) {
+        if (!isStuck(parts.closure(part))) continue;
+        more.delete(part);
+        cannot.add(part);
+        hasLess = true;
+      }
+      if (hasLess) continue;
+      const failed = [...roots].filter(([, closure]) => isStuck(closure));
+      // Together some can ask for what each could do without the other: the one that takes the most
+      // along stays first. What cannot go back at all does not depend on the others.
+      const most = Math.max(...failed.map(([, closure]) => closure.size));
+      for (const [part, closure] of failed) {
+        if (isTogether && closure.size < most) continue;
+        roots.delete(part);
+        obstacle = why;
+      }
+    }
+  }
+
   #many(origins: readonly Origin[], direction: "undo" | "redo", dryRun: boolean): ManyUndoResult {
     if (origins.includes(USER)) return { ok: false, error: ONE_BY_ONE };
     const refusal = this.#whyNotNow;
@@ -1219,6 +1606,7 @@ export class ProjectStore {
   forgetUndo(origin: Origin): void {
     if (origin === USER) return;
     this.#undo.delete(origin);
+    this.#parts.delete(origin);
     this.#outlooks.delete(origin);
     this.#beforeAfters.delete(origin);
     const known = this.#batches.indexOf(origin);
@@ -1231,7 +1619,7 @@ export class ProjectStore {
    */
   saveUndo(origin: Origin): UndoRecord | undefined {
     const log = origin === USER ? undefined : this.#undo.get(origin);
-    if (!log || log.done.length + log.undone.length === 0) return undefined;
+    if (!log || isEmptyLog(log)) return undefined;
     const writes = new WriteTree(this.#written);
     const marks: Marks = new Map();
     const saveEntry = (entry: UndoEntry): SavedEntry => ({
@@ -1250,6 +1638,13 @@ export class ProjectStore {
       made: entry.made,
       danglingBefore: entry.danglingBefore,
       danglingAfter: entry.danglingAfter,
+      ...(entry.parts && { parts: entry.parts }),
+    });
+    const { aside } = log;
+    const hasAside = aside.done.length + aside.undone.length > 0;
+    const saveAside = () => ({
+      done: aside.done.map(saveEntry),
+      undone: aside.undone.map(saveEntry),
     });
     this.#savedAt = Math.max(Date.now(), this.#savedAt + 1);
     return {
@@ -1258,6 +1653,7 @@ export class ProjectStore {
       at: this.#savedAt,
       done: log.done.map(saveEntry),
       undone: log.undone.map(saveEntry),
+      ...(hasAside && { aside: saveAside() }),
       marks: [...marks.values()].map(({ path, mark }) => [path, mark] as const),
       doc: { manifest: documentMark(this.#root), formatVersion: CURRENT_FORMAT_VERSION },
     };
@@ -1306,7 +1702,8 @@ export class ProjectStore {
         if (origin === USER) continue;
         if (this.#undo.has(origin) && !replace) continue;
         const places = new Map<string, { readonly where: Path; readonly now: SavedWritten }>();
-        for (const { steps } of [...record.done, ...record.undone]) {
+        const { done, undone, aside = { done: [], undone: [] } } = record;
+        for (const { steps } of [...done, ...undone, ...aside.done, ...aside.undone]) {
           for (const step of steps) {
             const where = writePathOf(step.patch.path);
             places.set(keyOf(where), { where, now: step.now });
@@ -1327,13 +1724,20 @@ export class ProjectStore {
           facts: saved.facts ?? undefined,
           danglingBefore: saved.danglingBefore,
           danglingAfter: saved.danglingAfter,
+          ...(saved.parts && { parts: saved.parts }),
         });
-        const all = [...record.done, ...record.undone].map(toEntry);
+        const all = [...done, ...undone, ...aside.done, ...aside.undone].map(toEntry);
         this.#serial += all.length;
         for (const { made } of all) this.#made = Math.max(this.#made, made);
+        // One that another window saved can have what was taken back there just now, see `redoLatest`.
+        const openedAt =
+          this.#undo.get(origin)?.openedAt ?? Math.max(0, ...all.map(({ made }) => made));
+        const rest = [...all];
         const log: UndoLog = {
-          done: all.slice(0, record.done.length),
-          undone: all.slice(record.done.length),
+          done: rest.splice(0, done.length),
+          undone: rest.splice(0, undone.length),
+          aside: { done: rest.splice(0, aside.done.length), undone: rest },
+          openedAt,
         };
         const marks = new Map(record.marks.map(([path, mark]) => [keyOf(path), mark]));
         taken.push({ origin, at: record.at, log, marks, places });
@@ -1397,6 +1801,7 @@ export class ProjectStore {
     this.#written = writes.root;
     // What was written where is different now, for every origin.
     this.#outlooks.clear();
+    this.#parts.clear();
     return taken.map(({ origin }) => origin);
   }
 
@@ -1487,7 +1892,7 @@ export class ProjectStore {
     return this.#isLocked ? PROJECT_LOCKED : undefined;
   }
 
-  #runCommand(command: Operation, call: CommandCall, draft: Draft): unknown {
+  #runCommand(command: Operation, call: CommandCall, draft: Draft, ran: RanCommand[]): unknown {
     if (!command.whileLocked) this.#assertUnlocked(draft);
     const { name } = command;
     if (command.level === "human" && draft.origin !== USER) {
@@ -1511,7 +1916,9 @@ export class ProjectStore {
         });
       }
     }
-    return command.run(draft, params.data);
+    const result = command.run(draft, params.data);
+    ran.push({ end: draft.steps.length, separable: command.separable?.(params.data) });
+    return result;
   }
 
   #commit(
@@ -1581,13 +1988,17 @@ export class ProjectStore {
     }
 
     const entry = this.#entryOf(draft, options);
+    const isNew = !options.takesBack && !this.#undo.has(origin) && !isFileBatch(origin);
     const { takesBack } = options;
     this.#change = {
       origin,
       takesBack: takesBack?.direction,
       facts: entry.facts,
       step: entry.serial,
-      back: takesBack?.entries.length === 1 ? takesBack.entries[0]?.serial : undefined,
+      back:
+        takesBack?.entries.length === 1 && !takesBack.isPart
+          ? takesBack.entries[0]?.serial
+          : undefined,
     };
     try {
       this.doc.transact((transaction) => {
@@ -1613,6 +2024,8 @@ export class ProjectStore {
     } else {
       const log = this.#logOf(origin);
       log.done.push(entry);
+      if (origin === USER || isNew) this.#movedOn = entry.made;
+      if (origin !== USER) this.#setAside(log, patches);
       log.undone = [];
       // Everything an AI task does is undone at once, so its log has no limit.
       if (origin === USER && log.done.length > MAX_UNDO) log.done.shift();
@@ -1623,8 +2036,19 @@ export class ProjectStore {
     return { ok: true, revision: this.#revision, results, patches, state: this.#state, ...tidied };
   }
 
+  /**
+   * What was taken back of an origin that goes on is over as a whole, but its parts can still be done
+   * again, apart from what the origin has written over by now.
+   */
+  #setAside(log: UndoLog, patches: readonly Patch[]): void {
+    const { aside } = log;
+    if (log.undone.length + aside.undone.length === 0) return;
+    const paths = patches.map(({ path }) => path);
+    aside.undone = [...untouchedBy([...aside.undone, ...log.undone], paths, slice)];
+  }
+
   /** What it takes to undo a change that is about to be written. */
-  #entryOf(draft: Draft, { takesBack }: CommitOptions): UndoEntry {
+  #entryOf(draft: Draft, { takesBack, ran }: CommitOptions): UndoEntry {
     const { steps } = draft;
     this.#serial += 1;
     const serial = this.#serial;
@@ -1638,6 +2062,7 @@ export class ProjectStore {
         facts: takesBack.facts,
         danglingBefore: takesBack.entries.flatMap((entry) => entry.danglingAfter),
         danglingAfter: takesBack.entries.flatMap((entry) => entry.danglingBefore),
+        parts: takesBack.parts,
       };
     }
     const danglingIn = (state: ProjectState) =>
@@ -1649,20 +2074,22 @@ export class ProjectStore {
       facts: draft.facts,
       danglingBefore: danglingIn(this.#state),
       danglingAfter: danglingIn(draft.state),
+      ...(ran &&
+        draft.origin !== USER && { parts: unitsOf(steps, ran, draft.followers, draft.state) }),
     };
   }
 
   #logOf(origin: Origin): UndoLog {
     let log = this.#undo.get(origin);
     if (!log) {
-      log = { done: [], undone: [] };
+      log = emptyLog();
       this.#undo.set(origin, log);
     }
     return log;
   }
 
   /** Takes one change from a stack. It is gone from there, also if it can no longer go back. */
-  #stepBack(origin: Origin, from: keyof UndoLog, to: keyof UndoLog): UndoResult {
+  #stepBack(origin: Origin, from: "done" | "undone", to: "done" | "undone"): UndoResult {
     const refusal = this.#whyNotNow;
     if (refusal) return { ok: false, error: refusal };
     const log = this.#undo.get(origin);
@@ -1722,10 +2149,10 @@ export class ProjectStore {
         const isPartly = back.length < steps.length;
         if (isPartly && breaksDocuments(state, draft.state)) {
           const none = new Set<Step>();
-          return { back: none, obstacle, kept: keptOf(none) };
+          return { back: none, obstacle, kept: keptOf(none), state };
         }
         const all = new Set(back);
-        return { back: all, obstacle, kept: keptOf(all) };
+        return { back: all, obstacle, kept: keptOf(all), state: draft.state };
       }
       for (const step of dangling) stuck.add(step);
     }
@@ -1744,9 +2171,13 @@ export class ProjectStore {
   ): UndoResult {
     const plan = this.#planBack(entries, origin);
     const { back, obstacle, kept: paths } = plan;
+    const log = origin === USER ? undefined : this.#undo.get(origin);
+    const stay = sliceAll(entries, (step) => !back.has(step));
+    log?.aside[direction === "undo" ? "done" : "undone"].push(...stay);
     if (back.size === 0) return blockedBy(plan);
     const facts = paths.length === 0 ? factsOf(entries) : undefined;
-    const takesBack = { entries, to, facts, direction };
+    const parts = unitsTaken(entries, [...back]);
+    const takesBack = { entries, to, facts, direction, parts };
     const result = this.#commit(["undo"], origin, { takesBack }, (draft) => {
       for (const step of back) draft.takeBack(step);
       return [];

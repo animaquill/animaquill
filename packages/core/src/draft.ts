@@ -76,6 +76,7 @@ export class Draft {
   readonly #write: WriteId = Symbol("write");
   readonly #steps: Step[] = [];
   readonly #before: ProjectState;
+  readonly #followers = new Set<Step>();
   #facts: ClipFact[] | undefined = [];
 
   /** Who is asking. */
@@ -98,6 +99,22 @@ export class Draft {
 
   get facts(): readonly ClipFact[] | undefined {
     return this.#facts;
+  }
+
+  /** The steps that only made room for the others, see `follow`. */
+  get followers(): ReadonlySet<Step> {
+    return this.#followers;
+  }
+
+  /**
+   * Sets something only so that the rest of the change fits, as a timeline that gets longer for a
+   * clip at its end. Going back on part of a change goes by this: many clips make the same timeline
+   * longer, and that must not make all of them one thing, see `undo-parts.ts`.
+   */
+  follow(path: Path, value: unknown): void {
+    const from = this.#steps.length;
+    this.set(path, value);
+    for (const step of this.#steps.slice(from)) this.#followers.add(step);
   }
 
   /** Says what this change does to a clip, in the order it does it. */

@@ -164,6 +164,7 @@ import {
 } from "./scene-edits.ts";
 import { codeUsingAsset } from "./scene-plan.ts";
 import { removeTrackIn } from "./tidy-tracks.ts";
+import type { Separable } from "./undo-units.ts";
 
 /**
  * How far an operation reaches. `edit` changes the project, and can be undone; `outside` would change
@@ -237,6 +238,11 @@ export interface Operation<P = unknown, R = unknown> {
   /** What it can fail with, apart from `GENERAL_FAILURES`. Tests hold it to that. */
   readonly failures: readonly FailureCode[];
   run(draft: Draft, params: P): R;
+  /**
+   * What of it can go back without the rest, see `Separable`. Without this, all of one call goes
+   * back together, which is right for whatever only makes sense as a whole: a cut, a ripple.
+   */
+  separable?(params: P): Separable | undefined;
   readonly hiddenParams?: readonly HiddenParam[];
   readonly ai: AiUse;
   /** Can run on a project with a locked tag: the way to take the tag off again. */
@@ -246,7 +252,8 @@ export interface Operation<P = unknown, R = unknown> {
 /** An operation by its older name, which most of the editor still uses. */
 export type CommandDefinition = Operation;
 
-interface Meta<R extends z.ZodType, A extends AiUse> {
+interface Meta<P, R extends z.ZodType, A extends AiUse> {
+  readonly separable?: (params: P) => Separable | undefined;
   readonly group: OperationGroup;
   readonly level?: OperationLevel;
   readonly result: R;
@@ -266,9 +273,9 @@ function define<
   description: string,
   params: S,
   run: (draft: Draft, params: z.output<S>) => Returned<R>,
-  meta: Meta<R, A>,
+  meta: Meta<z.output<S>, R, A>,
 ): Operation<z.output<S>, z.output<R>> & { readonly name: N; readonly ai: A } {
-  const { level = "edit", ai = "yes" as A, result, ...rest } = meta;
+  const { level = "edit", ai = "yes" as A, result, separable, ...rest } = meta;
   return {
     name,
     type: name,
@@ -278,6 +285,7 @@ function define<
     run: run as (draft: Draft, params: z.output<S>) => z.output<R>,
     level,
     ai,
+    ...(separable && { separable: separable as (params: z.output<S>) => Separable | undefined }),
     ...rest,
   };
 }
@@ -845,6 +853,8 @@ function moveProperties(
 
 const ClipFields = Clip.omit({ id: true });
 const ClipInput = ClipFields.extend({ id: Id.optional() });
+/** Fields of a clip that say nothing about each other, or about where it is and what it shows. */
+const OWN_FIELDS: ReadonlySet<string> = new Set(["name", "hidden", "draft"]);
 const ClearableField = z.enum(["name", "offset", "loop", "hidden", "draft", "link", "sectionFit"]);
 
 const TrackChanges = z
@@ -1109,6 +1119,7 @@ export const OPERATIONS = [
     replaceSource,
     {
       group: "clip",
+      separable: () => "objects",
       result: z.strictObject({ clips: z.number() }),
       failures: ["invalid-value", "not-found", "not-in-use"],
     },
@@ -1216,7 +1227,7 @@ export const OPERATIONS = [
         draft.delete([...path, "name"]);
       }
     },
-    { group: "timeline", result: Nothing, failures: ["not-found"] },
+    { group: "timeline", result: Nothing, failures: ["not-found"], separable: () => "paths" },
   ),
 
   define(
@@ -1290,7 +1301,12 @@ export const OPERATIONS = [
         draft.set([...trackPath(timeline, track), key], value);
       }
     },
-    { group: "track", result: Nothing, failures: ["not-found", "invalid-value"] },
+    {
+      group: "track",
+      result: Nothing,
+      failures: ["not-found", "invalid-value"],
+      separable: () => "paths",
+    },
   ),
 
   define(
@@ -1418,6 +1434,7 @@ export const OPERATIONS = [
     },
     {
       group: "clip",
+      separable: ({ clips, ripple }) => (ripple ? undefined : clips),
       result: z.strictObject(RippledFields).optional(),
       failures: ["not-found", "ripple-blocked"],
     },
@@ -1571,6 +1588,11 @@ export const OPERATIONS = [
     },
     {
       group: "clip",
+      // Where it is, how long and what it shows only make sense together.
+      separable: ({ changes, clear }) =>
+        [...Object.keys(changes), ...(clear ?? [])].every((field) => OWN_FIELDS.has(field))
+          ? "paths"
+          : undefined,
       result: MaybeApart,
       failures: ["not-found", "invalid-value", "wrong-track", "overlap"],
       hiddenParams: [
@@ -1628,6 +1650,7 @@ export const OPERATIONS = [
     },
     {
       group: "transition",
+      separable: () => "paths",
       result: Nothing,
       failures: [
         "not-found",
@@ -1715,6 +1738,7 @@ export const OPERATIONS = [
   }),
   define("join.remove", "删除衔接转场。", JoinRemove, removeJoins, {
     group: "transition",
+    separable: ({ joins }) => joins,
     result: Nothing,
     failures: ["not-found"],
   }),
@@ -1802,6 +1826,8 @@ export const OPERATIONS = [
     },
     {
       group: "clip",
+      separable: ({ clips, overlap }) =>
+        overlap === "insert" ? undefined : clips.map(({ clip }) => clip),
       result: z
         .strictObject({
           moved: z.array(Id).readonly().optional(),
@@ -1918,6 +1944,7 @@ export const OPERATIONS = [
     },
     {
       group: "clip",
+      separable: ({ clips }) => clips,
       result: Nothing,
       failures: ["not-found", "source-start", "source-end"],
     },
@@ -2050,6 +2077,7 @@ export const OPERATIONS = [
     },
     {
       group: "property",
+      separable: () => "paths",
       ai: { no: "duplicate", instead: "property.edit" },
       result: Nothing,
       failures: PROPERTY_FAILURES,
@@ -2065,6 +2093,7 @@ export const OPERATIONS = [
     },
     {
       group: "property",
+      separable: () => "paths",
       ai: { no: "duplicate", instead: "property.edit" },
       result: Nothing,
       failures: PROPERTY_FAILURES,
@@ -2080,7 +2109,12 @@ export const OPERATIONS = [
       const removed = editProperties(draft, timeline, edits);
       return removed.length > 0 ? { removed } : undefined;
     },
-    { group: "property", result: EditedProperties, failures: PROPERTY_EDIT_FAILURES },
+    {
+      group: "property",
+      result: EditedProperties,
+      failures: PROPERTY_EDIT_FAILURES,
+      separable: () => "paths",
+    },
   ),
 
   /**
@@ -2134,7 +2168,7 @@ export const OPERATIONS = [
         draft.delete([...timelinePath(timeline), "markers", marker, field]);
       }
     },
-    { group: "marker", result: Nothing, failures: ["not-found"] },
+    { group: "marker", result: Nothing, failures: ["not-found"], separable: () => "paths" },
   ),
 
   define(

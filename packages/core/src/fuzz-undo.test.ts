@@ -10,16 +10,19 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { FUZZ, openUnlocked, randomCommand, randomFrom, replica, seedIds } from "./fuzz-support.ts";
+import type { ObjectRef } from "./object-of-path.ts";
 import {
   ProjectStore,
   aiTask,
   folderBatch,
   type CommandCall,
   type Origin,
+  type PartUndoResult,
+  USER,
   type UndoResult,
 } from "./store.ts";
 
-const STEPS = 160;
+const STEPS = 220;
 
 const counts = {
   checked: 0,
@@ -30,6 +33,9 @@ const counts = {
   blocked: 0,
   redone: 0,
   restored: 0,
+  parts: 0,
+  partsBlocked: 0,
+  latest: 0,
 };
 const AT_LEAST: Readonly<Record<keyof typeof counts, number>> = {
   checked: 200,
@@ -40,6 +46,9 @@ const AT_LEAST: Readonly<Record<keyof typeof counts, number>> = {
   blocked: 5,
   redone: 20,
   restored: 100,
+  parts: 100,
+  partsBlocked: 20,
+  latest: 150,
 };
 
 afterAll(() => {
@@ -58,6 +67,12 @@ function outcome(result: UndoResult) {
     obstacle: result.obstacle,
   };
 }
+
+/** The same of a part, with what went along. */
+const partOutcome = (result: PartUndoResult) => ({
+  ...outcome(result),
+  along: result.ok ? result.along.map((path) => path.join("/")) : undefined,
+});
 
 /** The same project as a store that was closed and opened again, writing as the same client. */
 function reopen(store: ProjectStore, records: readonly unknown[]): ProjectStore {
@@ -163,7 +178,7 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
       let values = valuesOf(again.getState());
       for (let step = 0; step < STEPS; step++) {
         const where = `seed ${seed} step ${step}`;
-        const roll = random.int(100);
+        const roll = random.int(135);
         let writer = "people";
         if (roll < 22) {
           command(undefined);
@@ -237,6 +252,58 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
           const update = Y.encodeStateAsUpdate(other.doc, Y.encodeStateVector(live.doc));
           both((store) => Y.applyUpdate(store.doc, update, "remote"), where);
           writer = "elsewhere";
+        } else if (roll >= 115) {
+          // Whatever came last, of the person and of two of the tasks.
+          const some = [USER, aiTask(`t${random.int(6)}`), aiTask(`t${random.int(6)}`)];
+          const redo = random.chance(0.4);
+          const next = (store: ProjectStore) =>
+            (redo ? store.latestToRedo(some) : store.latestToUndo(some))?.origin;
+          expect(next(again), where).toBe(next(live));
+          const origin = next(again);
+          if (origin === undefined) continue;
+          const [a, b] = both(
+            (store) => outcome(redo ? store.redoLatest(some) : store.undoLatest(some)),
+            `${where} latest ${origin}`,
+          );
+          expect(b, `${where} latest ${origin}`).toEqual(a);
+          writer = "back";
+          counts.latest += 1;
+          if (a.ok || origin === USER) save();
+          else save(origin);
+        } else if (roll >= 100) {
+          // One thing of a task or a batch.
+          const origin = random.pick([...origins]);
+          if (origin === undefined) continue;
+          const parts = again.partsOf(origin);
+          expect(parts, `${where} ${origin}`).toEqual(live.partsOf(origin));
+          const part = random.pick(parts);
+          if (!part) continue;
+          const which = random.chance(0.5)
+            ? (random.pick(part.objects) as ObjectRef)
+            : (random.pick(part.paths) as readonly string[]);
+          const redo = part.state === "undone";
+          const [a, b] = both(
+            (store) =>
+              partOutcome(
+                redo ? store.redoOriginPart(origin, which) : store.undoOriginPart(origin, which),
+              ),
+            `${where} part of ${origin}`,
+          );
+          expect(b, `${where} part of ${origin}`).toEqual(a);
+          const now = valuesOf(again.getState());
+          for (const key of new Set([...values.keys(), ...now.keys()])) {
+            if (values.get(key) === now.get(key)) continue;
+            const last = writers.get(key);
+            expect(
+              last === origin || last === "back",
+              `${where} part of ${origin} took ${key} of ${last}`,
+            ).toBe(true);
+          }
+          writer = "back";
+          if (a.ok) counts.parts += 1;
+          else counts.partsBlocked += 1;
+          // Nothing is forgotten when it cannot go, so there is nothing to save then.
+          if (a.ok) save();
         } else {
           // In any order: a record saved before another one takes nothing from it.
           again = reopen(again, shuffled([...records.values()], random));
@@ -245,6 +312,9 @@ describe.each(Array.from({ length: 12 }, (_, i) => i + 1))(
           live = reopen(live, JSON.parse(JSON.stringify(known)) as unknown[]);
           counts.reloads += 1;
           expect(again.getState(), where).toEqual(live.getState());
+          for (const origin of origins) {
+            expect(again.partsOf(origin), `${where} ${origin}`).toEqual(live.partsOf(origin));
+          }
         }
         const now = valuesOf(again.getState());
         for (const key of new Set([...values.keys(), ...now.keys()])) {
