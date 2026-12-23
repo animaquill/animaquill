@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  max-width: min(220px, 60%);
+  max-width: min(220px, 48%);
   height: calc(20px * var(--aq-size-scale));
   padding: 0 7px;
   border: 0;
@@ -17,7 +17,6 @@
   box-shadow:
     inset 0 0 0 1px var(--aq-ai-edge),
     var(--aq-shadow);
-  transform: translateY(-50%);
   cursor: pointer;
 }
 
@@ -34,7 +33,7 @@
 .sign[data-side="up"],
 .sign[data-side="down"] {
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
 }
 
 .sign:hover {

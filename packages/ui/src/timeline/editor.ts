@@ -496,8 +496,6 @@ export interface AiAway {
   readonly clip: string;
   readonly seconds: number;
   readonly side: "left" | "right" | "up" | "down";
-  /** Where its row is, inside the view, in pixels from the top. */
-  readonly y: number;
 }
 
 /** What React shows. The view changes far more often and goes through `subscribeView`. */
@@ -1028,7 +1026,6 @@ export class TimelineEditor implements TouchTarget {
           clip: id,
           seconds: box.start,
           side: isBeside ? (later ? "right" : "left") : isOver ? "up" : "down",
-          y: RULER_HEIGHT + clamp(top + row.height / 2, 0, bottom),
           far,
         };
       }
