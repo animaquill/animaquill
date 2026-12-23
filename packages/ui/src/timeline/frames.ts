@@ -55,6 +55,12 @@ export function formatTimecode(frame: number, { nominal }: FrameRate): string {
   return `${clock}:${twoDigits(total % 60)}/${frames}`;
 }
 
+/** How far something went, as a timecode with its sign: +0:01/12. Nowhere has none. */
+export function formatOffset(frames: number, rate: FrameRate): string {
+  const sign = frames > 0 ? "+" : frames < 0 ? "\u2212" : "";
+  return `${sign}${formatTimecode(Math.abs(frames), rate)}`;
+}
+
 /**
  * The frame people mean by what they typed: seconds, or a time filled up from the right with the
  * frame after a slash, so 2:12 is two minutes and twelve seconds. The four numbers of a classic

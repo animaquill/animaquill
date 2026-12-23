@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../parts/Button.tsx";
 import { Logo } from "../parts/Logo.tsx";
-import { Menu, PopupMenu } from "../parts/Menu.tsx";
+import { Menu, PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Segmented } from "../parts/Segmented.tsx";
 import { TrialStatus } from "../properties/TrialStatus.tsx";
 import { formatCombo } from "../workbench/keys.ts";
@@ -11,7 +11,6 @@ import { layouts as presets } from "../workbench/layouts.ts";
 import { useLayout, useProject, useSession, useWorkbench } from "./context.ts";
 import styles from "./TitleBar.module.css";
 import type { MenuAction } from "../workbench/actions.ts";
-import type { MenuItem } from "./Menu.tsx";
 import { nestMenu } from "./nest-menu.ts";
 
 const MENUS = ["file", "edit", "view", "timeline", "help"] as const;

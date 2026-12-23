@@ -33,15 +33,31 @@ import {
 } from "./model.ts";
 import { effectBandOf } from "./effect-band.ts";
 import { RULER_LABEL_Y, paintRuler, rulerLabels } from "./ruler.ts";
-import type { BesideTrack, Preview } from "./gestures.ts";
+import type { BesideTrack, Preview, PreviewDelta } from "./gestures.ts";
 import type { Side } from "./new-track.ts";
 import { StagePainter, type Theme } from "./stage-painter.ts";
+import type { ClipStrip } from "../media/clip-pictures.ts";
+import { GLYPH_BOX, glyphOf } from "./clip-glyphs.ts";
+import { clipKindOf } from "./clip-kinds.ts";
+import { formatOffset, formatTimecode } from "./frames.ts";
 
 const CLIP_RADIUS = 2;
+const NAME_BAND_MIN_CLIP = 40;
+/** The corners of what is behind the pictures, which has the band with the name on top of it. */
+const BED_CORNERS = [0, 0, CLIP_RADIUS, CLIP_RADIUS];
+const PICTURES_MIN_WIDTH = 16;
+/** The small mark of what kind of clip it is, before its name. */
+const GLYPH_MIN_WIDTH = 56;
+const GLYPH_GAP = 4;
+/** Half the size of the key on the button for the rows of keys. */
+const EXPANDER_KEY = 4;
+/** What is turned off, a clip or its whole track. */
+const OFF_ALPHA = 0.45;
+const OFF_LABEL_ALPHA = 0.85;
 const LABEL_MIN_WIDTH = 28;
 const LABEL_PADDING = 6;
-/** Kinds of clips that show frames of what they are: a video, and an image that moves. */
-const WITH_FRAMES = new Set(["video", "image"]);
+/** What a name leaves free at the end of its clip. */
+const LABEL_EDGE = 2;
 const LABEL_PLATE_PADDING = 3;
 
 /** Clips that touch differ by this much as floats, and that is not across a moment. */
@@ -50,8 +66,12 @@ const TOUCHING = 1e-9;
 const INSERT_LINE = 2;
 /** Room around the frames that a clip out of step with its partner says. */
 const SYNC_PADDING = 3;
-/** Room on each side of the number of frames that a drag went. */
-const DELTA_PADDING = 5;
+/** Between those and the name. */
+const SYNC_GAP = 6;
+/** What a drag says next to the pointer: room at its sides, between its parts, and to the pointer. */
+const DELTA_PADDING = 8;
+const DELTA_GAP = 10;
+const DELTA_AWAY = 14;
 const EDGE_HANDLE = 6;
 const EDGE_ALPHA = 0.6;
 /** The mark of a clip with effects. */
@@ -139,6 +159,43 @@ function fitText(context: CanvasRenderingContext2D, text: string, width: number)
   return low > 0 ? `${text.slice(0, low)}…` : "";
 }
 
+/** Letters that fit where a name is cut with an ellipsis: fewer have no room to spare for one. */
+const ELLIPSIS_FROM = 4;
+/** How much of a name has to fit to say anything. */
+const LETTERS_MIN = 2;
+
+/**
+ * The name of a clip, as much of it as fits in whole letters: with an ellipsis where a few fit,
+ * without where there is hardly room, and nothing where not even two do.
+ */
+export function fitName(
+  measure: (text: string) => number,
+  text: string,
+  width: number,
+): { readonly text: string; readonly width: number } {
+  const whole = measure(text);
+  if (whole <= width) return { text, width: whole };
+  // Whole characters, also those of two units, such as emoji.
+  const letters = [...text];
+  const fits = (end: string) => {
+    let low = 0;
+    let high = letters.length;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (measure(letters.slice(0, middle).join("") + end) <= width) low = middle;
+      else high = middle - 1;
+    }
+    return low;
+  };
+  const plain = fits("");
+  if (plain < LETTERS_MIN) return { text: "", width: 0 };
+  const cut =
+    plain < ELLIPSIS_FROM
+      ? letters.slice(0, plain).join("")
+      : `${letters.slice(0, fits("…")).join("")}…`;
+  return { text: cut, width: measure(cut) };
+}
+
 export type ClipLabel = (box: ClipBox) => string;
 
 /** What people call a transition, where it is. */
@@ -158,6 +215,25 @@ interface Band {
   readonly top: number;
   readonly height: number;
 }
+
+/** Where a clip is on the canvas, in pixels. */
+interface Area {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly height: number;
+  readonly width: number;
+}
+
+/** What shows as pictures: frames of a video or a scene, or an image. */
+const hasPictures = (kind: string) => kind === "video" || kind === "scene" || kind === "image";
+
+/**
+ * How high the band with the name of a clip is over its pictures, as high as the blocks of its
+ * transitions, in the colour of its kind. A low track has none: its pictures take all of it.
+ */
+const nameBand = (kind: string, height: number) =>
+  hasPictures(kind) && height >= NAME_BAND_MIN_CLIP ? TRANSITION_BAND : 0;
 
 interface ClipLook {
   readonly row: Row;
@@ -180,51 +256,34 @@ interface ClipLook {
 /** How high the line is under what could not be made. */
 const FAILED_BAR = 3;
 
-interface ClipStrip {
-  readonly image: ImageBitmap;
-  readonly count: number;
-  readonly duration: number;
+/** What the painter shows that the timeline itself does not know, and the words it writes. */
+export interface PainterSources {
+  readonly labelOf: ClipLabel;
+  readonly peaksOf: (clip: ClipState) => Uint8Array | undefined;
+  /** Pictures of what a clip shows: frames of a video or a scene, or its image. */
+  readonly stripOf: (clip: ClipState) => ClipStrip | undefined;
+  readonly hasFailed: (clip: ClipState) => boolean;
+  readonly transitionLabelOf: TransitionLabel;
+  /** What people call effects of these types, together, as the band of a clip says it. */
+  readonly effectNamesOf: (types: readonly string[]) => string;
+  /** What a track that a drop would make is called, as a new track of its kind. */
+  readonly newTrackName: (kind: "video" | "audio", number: number) => string;
+  /** What a new track next to a row is called, as "「视频 1」上面的新轨道". */
+  readonly besideName: (row: Row, side: Side) => string;
+  /** What a drag makes, in words, around a timecode, as "时长 0:02/10". */
+  readonly deltaText: (of: PreviewDelta["of"], time: string) => string;
+  /** Draws what is under the clips of a track, over the rest. */
+  readonly below?: BelowPainter;
 }
 
 export class TimelinePainter extends StagePainter {
   readonly #editor: TimelineEditor;
-  readonly #labelOf: ClipLabel;
-  readonly #transitionLabelOf: TransitionLabel;
-  /** What people call effects of these types, together, as the band of a clip says it. */
-  readonly #effectNamesOf: (types: readonly string[]) => string;
-  readonly #peaksOf: (clip: ClipState) => Uint8Array | undefined;
-  readonly #stripOf: (clip: ClipState) => ClipStrip | undefined;
-  readonly #hasFailed: (clip: ClipState) => boolean;
-  /** What a track that a drop would make is called, as a new track of its kind. */
-  readonly #newTrackName: (kind: "video" | "audio", number: number) => string;
-  /** What a new track next to a row is called, as "「视频 1」上面的新轨道". */
-  readonly #besideName: (row: Row, side: Side) => string;
-  /** Draws what is under the clips of a track, over the rest. */
-  readonly #below: BelowPainter | undefined;
-  constructor(
-    canvas: HTMLCanvasElement,
-    editor: TimelineEditor,
-    labelOf: ClipLabel,
-    peaksOf: (clip: ClipState) => Uint8Array | undefined,
-    stripOf: (clip: ClipState) => ClipStrip | undefined,
-    hasFailed: (clip: ClipState) => boolean,
-    transitionLabelOf: TransitionLabel,
-    effectNamesOf: (types: readonly string[]) => string,
-    newTrackName: (kind: "video" | "audio", number: number) => string,
-    below?: BelowPainter,
-    besideName: (row: Row, side: Side) => string = () => "",
-  ) {
+  readonly #sources: PainterSources;
+
+  constructor(canvas: HTMLCanvasElement, editor: TimelineEditor, sources: PainterSources) {
     super(canvas);
     this.#editor = editor;
-    this.#labelOf = labelOf;
-    this.#transitionLabelOf = transitionLabelOf;
-    this.#effectNamesOf = effectNamesOf;
-    this.#peaksOf = peaksOf;
-    this.#stripOf = stripOf;
-    this.#hasFailed = hasFailed;
-    this.#newTrackName = newTrackName;
-    this.#below = below;
-    this.#besideName = besideName;
+    this.#sources = sources;
   }
 
   protected paint(): void {
@@ -249,7 +308,7 @@ export class TimelinePainter extends StagePainter {
     this.#paintJoins(model);
     this.#paintMarkedLanes();
     this.#paintPreview();
-    this.#below?.(context, this.theme, (value) => this.sharp(value));
+    this.#sources.below?.(context, this.theme, (value) => this.sharp(value));
     this.#paintOutside();
     this.#paintMarquee();
     context.restore();
@@ -400,8 +459,8 @@ export class TimelinePainter extends StagePainter {
       if (!box || end <= first || start >= last) continue;
       const band = beside === undefined ? undefined : bands.get(beside);
       if (band) {
-        const name = this.#besideName(band.row, band.beside.side);
-        const label = [name, this.#labelOf(box)].filter((part) => part !== "").join(" · ");
+        const name = this.#sources.besideName(band.row, band.beside.side);
+        const label = [name, this.#sources.labelOf(box)].filter((part) => part !== "").join(" · ");
         this.#paintGhost(start, end, band.top, band.height, band.beside.kind, label, true);
       } else {
         this.#paintClip(box, { row, start, end, selected: true });
@@ -419,36 +478,48 @@ export class TimelinePainter extends StagePainter {
     context.globalAlpha = 1;
     this.#paintAdding(model, preview.adding, bands);
     this.#paintTransitionDrop(model, preview.transitionDrop);
-    this.#paintDelta(preview.delta);
+    this.#paintDelta(model, preview.delta);
   }
 
   /**
-   * How far a drag went, in frames, as "+12" over the middle of the clip it is about: above it where
-   * there is room, otherwise along its top. A number, not words.
+   * How far a drag went and what that makes, next to the pointer, as Premiere has it: above and to
+   * the right, out of the way of what it is over, and inside the view near its edges.
    */
-  #paintDelta(delta: Preview["delta"]): void {
+  #paintDelta(model: TimelineModel, delta: Preview["delta"]): void {
     if (!delta) return;
     const editor = this.#editor;
     const { context } = this;
-    const { frames } = delta;
-    const text = frames > 0 ? `+${frames}` : frames < 0 ? `\u2212${-frames}` : "0";
+    const offset = formatOffset(delta.frames, model.rate);
+    const now = this.#sources.deltaText(delta.of, formatTimecode(delta.now, model.rate));
     const scale = this.theme.fontScale;
     context.save();
-    context.font = `600 ${11 * scale}px ${this.theme.font}`;
-    const width = context.measureText(text).width + DELTA_PADDING * 2;
-    const height = Math.round(16 * scale);
-    const rowTop = this.#rowTop(delta.row) + ROW_INSET;
-    const above = rowTop - height - 2;
-    const top = above >= RULER_HEIGHT ? above : rowTop + 2;
-    const middle = editor.xAt(delta.seconds);
-    const left = Math.min(Math.max(middle - width / 2, 2), editor.width - width - 2);
-    context.fillStyle = this.theme.selected;
+    context.font = `600 ${12 * scale}px ${this.theme.font}`;
+    const first = context.measureText(offset).width;
+    context.font = `${12 * scale}px ${this.theme.font}`;
+    const width = first + DELTA_GAP + context.measureText(now).width + DELTA_PADDING * 2;
+    const height = Math.round(22 * scale);
+    const fits = delta.x + DELTA_AWAY + width <= editor.width - 2;
+    const left = Math.max(fits ? delta.x + DELTA_AWAY : delta.x - DELTA_AWAY - width, 2);
+    const above = delta.y - DELTA_AWAY - height;
+    const top = above >= RULER_HEIGHT + 2 ? above : delta.y + DELTA_AWAY * 2;
+    context.shadowColor = "#00000059";
+    context.shadowBlur = 6;
+    context.shadowOffsetY = 1;
+    context.fillStyle = this.theme.tip;
     context.beginPath();
-    context.roundRect(left, top, width, height, 3);
+    context.roundRect(left, top, width, height, 4);
     context.fill();
-    context.fillStyle = readableOn(this.theme.selected);
-    context.textBaseline = "middle";
-    context.fillText(text, left + DELTA_PADDING, top + height / 2 + 0.5);
+    context.shadowColor = "transparent";
+    context.strokeStyle = this.theme.tipLine;
+    context.lineWidth = 1;
+    context.stroke();
+    const middle = top + height / 2 + 0.5;
+    context.fillStyle = this.theme.tipText;
+    context.font = `600 ${12 * scale}px ${this.theme.font}`;
+    context.fillText(offset, left + DELTA_PADDING, middle);
+    context.font = `${12 * scale}px ${this.theme.font}`;
+    context.fillStyle = this.theme.tipMuted;
+    context.fillText(now, left + DELTA_PADDING + first + DELTA_GAP, middle);
     context.restore();
   }
 
@@ -515,10 +586,10 @@ export class TimelinePainter extends StagePainter {
     context.globalAlpha = faint ? 0.35 : 0.55;
     const fill =
       kind === "audio"
-        ? this.theme.sound
+        ? this.theme.clips.music.fill
         : kind === "caption"
-          ? this.theme.caption
-          : this.theme.picture;
+          ? this.theme.clips.text.fill
+          : this.theme.clips.video.fill;
     context.fillStyle = fill;
     context.beginPath();
     context.roundRect(left, top, width, height, CLIP_RADIUS);
@@ -563,7 +634,7 @@ export class TimelinePainter extends StagePainter {
       let label = part.label;
       if (band) {
         ({ top, height } = band);
-        const name = this.#besideName(band.row, band.beside.side);
+        const name = this.#sources.besideName(band.row, band.beside.side);
         label = label ? `${name} · ${label}` : name;
       } else if (row) {
         top = this.#rowTop(row) + ROW_INSET;
@@ -578,7 +649,7 @@ export class TimelinePainter extends StagePainter {
         context.fillStyle = this.theme.selected;
         context.fillRect(0, line - 1, editor.width, 2);
         const number = model.rows.filter(({ track, gone }) => track.kind === part.kind && !gone);
-        const name = this.#newTrackName(part.kind, number.length + 1);
+        const name = this.#sources.newTrackName(part.kind, number.length + 1);
         label = label ? `${name} · ${label}` : name;
       }
       this.#paintGhost(part.start, part.end, top, height, part.kind, label, band !== undefined);
@@ -613,11 +684,12 @@ export class TimelinePainter extends StagePainter {
     const left = this.sharp(editor.xAt(look.start));
     const right = this.sharp(editor.xAt(look.end));
     const width = Math.max(right - left, 1 / this.ratio);
-    const fill = this.#fillOf(box);
+    const fill = this.#fillOf(box, row.track);
     const { track } = row;
     const hidden = track.kind === "audio" ? track.muted === true : track.hidden === true;
+    const disabled = box.clip.hidden === true;
     const alpha = context.globalAlpha;
-    if (hidden) context.globalAlpha = alpha * 0.45;
+    if (hidden || disabled) context.globalAlpha = alpha * OFF_ALPHA;
 
     context.fillStyle = fill;
     if (width < CLIP_RADIUS * 3) {
@@ -628,12 +700,7 @@ export class TimelinePainter extends StagePainter {
       context.fill();
     }
 
-    if (WITH_FRAMES.has(box.clip.source.kind)) {
-      this.#paintFilmstrip(box, look, { left, right, top, height, width });
-    }
-    if (box.clip.source.kind === "audio" || box.clip.source.kind === "sound") {
-      this.#paintWaveform(box, look, { left, right, top, height }, fill);
-    }
+    this.#paintContent(box, look, { left, right, top, height, width }, fill);
     const expander = editor.showsExpander(box) ? editor.expanderAt(left, width) : undefined;
     const edges = this.#edgesOf(box);
     if (width >= LABEL_MIN_WIDTH) {
@@ -654,7 +721,7 @@ export class TimelinePainter extends StagePainter {
     if (expander !== undefined) this.#paintExpander(box, expander, top + height, fill);
     this.#paintFlash(box, { left, top, height, width });
     // Too narrow for words it should still show, and on any clip it stays out of the way.
-    if (this.#hasFailed(box.clip)) {
+    if (this.#sources.hasFailed(box.clip)) {
       context.fillStyle = this.theme.failed;
       context.fillRect(left, top + height - FAILED_BAR, width, FAILED_BAR);
     }
@@ -685,6 +752,7 @@ export class TimelinePainter extends StagePainter {
       this.#paintTransitionHandles(box, look, edges, { left, right, top });
     }
     if (look.selected) {
+      if (disabled) context.globalAlpha = alpha;
       context.strokeStyle = this.theme.selected;
       context.lineWidth = 2;
       context.beginPath();
@@ -748,7 +816,7 @@ export class TimelinePainter extends StagePainter {
         from,
         to,
         top,
-        label: this.#transitionLabelOf(transition, edge, look.row),
+        label: this.#sources.transitionLabelOf(transition, edge, look.row),
         hovered: look.transition === edge,
         chosen: isChosen,
         works,
@@ -793,7 +861,7 @@ export class TimelinePainter extends StagePainter {
           from: left,
           to: right,
           top,
-          label: this.#transitionLabelOf(join.join.transition, "join", row),
+          label: this.#sources.transitionLabelOf(join.join.transition, "join", row),
           hovered: isHovered,
           chosen: isChosen,
           works: join.trouble === undefined,
@@ -951,39 +1019,54 @@ export class TimelinePainter extends StagePainter {
     }
   }
 
-  /** Whether a clip shows frames of what it is, which its words have to stand out from. */
-  #hasFrames({ clip }: ClipBox): boolean {
-    return WITH_FRAMES.has(clip.source.kind) && this.#stripOf(clip) !== undefined;
+  /**
+   * What a clip shows, by its kind: pictures under a band for its name, or the waveform of what it
+   * sounds like. A colour is its fill, and a caption its name.
+   */
+  #paintContent(box: ClipBox, look: ClipLook, area: Area, fill: string): void {
+    const { kind } = box.clip.source;
+    if (kind === "audio" || kind === "sound") {
+      this.#paintWaveform(box, look, area, fill);
+      return;
+    }
+    if (!hasPictures(kind) || area.width < CLIP_RADIUS * 3) return;
+    const band = nameBand(kind, area.height);
+    const { context } = this;
+    const under = { ...area, top: area.top + band, height: area.height - band };
+    // Dark behind the pictures, which can let through what is under them or not be there yet.
+    if (band > 0) {
+      context.fillStyle = this.theme.clips[clipKindOf(box.clip, look.row.track)].bed;
+      context.beginPath();
+      context.roundRect(under.left, under.top, under.width, under.height, BED_CORNERS);
+      context.fill();
+    }
+    // A few pixels wide it shows nothing anybody could tell, and thousands may be on screen.
+    const strip = area.width >= PICTURES_MIN_WIDTH ? this.#sources.stripOf(box.clip) : undefined;
+    if (!strip || strip.duration <= 0) return;
+    context.save();
+    context.beginPath();
+    context.roundRect(area.left, area.top, area.width, area.height, CLIP_RADIUS);
+    context.clip();
+    this.#paintFilmstrip(box, look, under, strip);
+    context.restore();
   }
 
-  /** Pictures side by side, from the part of the video that plays at each place. */
+  /** Pictures side by side, from the part of what the clip shows that plays at each place. */
   #paintFilmstrip(
     box: ClipBox,
     look: { readonly start: number; readonly end: number },
-    area: {
-      readonly left: number;
-      readonly right: number;
-      readonly top: number;
-      readonly height: number;
-      readonly width: number;
-    },
+    area: Area,
+    strip: ClipStrip,
   ): void {
-    const strip = this.#stripOf(box.clip);
-    if (!strip || strip.duration <= 0) return;
     const editor = this.#editor;
     const { context } = this;
-    const { image, count, duration } = strip;
-    const frameWidth = image.width / count;
+    const { image, count, duration, from: first = 0, gap = 0 } = strip;
+    const frameWidth = (image.width - gap * (count - 1)) / count;
     const tile = Math.max((area.height * frameWidth) / image.height, 8);
     const moved = look.end - look.start === box.end - box.start ? look.start - box.start : 0;
     const { offset } = box;
     const last = offset + look.end - moved - box.start - 0.001;
 
-    context.save();
-    context.beginPath();
-    context.roundRect(area.left, area.top, area.width, area.height, CLIP_RADIUS);
-    context.clip();
-    context.globalAlpha *= 0.8;
     // Tiles stay on a grid that starts at the clip, and only the ones that show get drawn.
     const skipped = Math.max(Math.floor(-area.left / tile), 0);
     const end = Math.min(area.right, editor.width);
@@ -991,11 +1074,11 @@ export class TimelinePainter extends StagePainter {
       const at = offset + editor.timeAt(x + tile / 2) - moved - box.start;
       // The last tile may reach past the clip: what starts over there is not to be seen.
       const clock = box.clip.loop && at > 0 ? Math.min(at, last) % duration : at;
-      const slot = Math.min(Math.max(Math.floor((clock / duration) * count), 0), count - 1);
-      const from = slot * frameWidth;
+      const share = (clock - first) / duration;
+      const slot = Math.min(Math.max(Math.floor(share * count), 0), count - 1);
+      const from = slot * (frameWidth + gap);
       context.drawImage(image, from, 0, frameWidth, image.height, x, area.top, tile, area.height);
     }
-    context.restore();
   }
 
   /** One bar per pixel, and only where it shows, so that a long file costs no more than a short one. */
@@ -1010,7 +1093,7 @@ export class TimelinePainter extends StagePainter {
     },
     fill: string,
   ): void {
-    const peaks = this.#peaksOf(box.clip);
+    const peaks = this.#sources.peaksOf(box.clip);
     if (!peaks) return;
     const editor = this.#editor;
     const { context } = this;
@@ -1043,12 +1126,10 @@ export class TimelinePainter extends StagePainter {
     context.globalAlpha = alpha;
   }
 
-  #fillOf({ clip }: ClipBox): string {
+  #fillOf({ clip }: ClipBox, track: Row["track"]): string {
     const { source } = clip;
     if (source.kind === "color" && typeof source["color"] === "string") return source["color"];
-    if (source.kind === "caption") return this.theme.caption;
-    const sound = source.kind === "audio" || source.kind === "sound";
-    return sound ? this.theme.sound : this.theme.picture;
+    return this.theme.clips[clipKindOf(clip, track)].fill;
   }
 
   /**
@@ -1085,7 +1166,7 @@ export class TimelinePainter extends StagePainter {
       context.fillRect(x, y, Math.max(end - x, 1), size);
       if (!widest || end - x > widest.to - widest.from) widest = { from: x, to: end };
     }
-    const names = this.#effectNamesOf(band.types);
+    const names = this.#sources.effectNamesOf(band.types);
     if (thick && widest && names) {
       // The button at the bottom left of the clip comes first.
       const after = expander === undefined ? widest.from : expander + EXPANDER_SIZE + 2;
@@ -1158,24 +1239,26 @@ export class TimelinePainter extends StagePainter {
     const open = this.#editor.extras?.isOpen(box) === true;
     const middle = x + EXPANDER_SIZE / 2;
     const y = bottom - 10;
+    const color = hasPictures(box.clip.source.kind) ? ON_CLIP : readableOn(fill);
     context.save();
-    if (this.#hasFrames(box)) {
-      context.fillStyle = "#000000a6";
-      context.fillRect(x, y - 8, EXPANDER_SIZE, 16);
-      context.fillStyle = "#ffffff";
-    } else context.fillStyle = readableOn(fill);
-    context.beginPath();
-    if (open) {
-      context.moveTo(middle - 4, y - 2);
-      context.lineTo(middle + 4, y - 2);
-      context.lineTo(middle, y + 3);
-    } else {
-      context.moveTo(middle - 2, y - 4);
-      context.lineTo(middle + 3, y);
-      context.lineTo(middle - 2, y + 4);
+    if (hasPictures(box.clip.source.kind)) {
+      context.fillStyle = BLOCK_FILL;
+      context.beginPath();
+      context.roundRect(x, y - 7, EXPANDER_SIZE, 14, 3);
+      context.fill();
     }
+    // A key as the rows under the clip draw them: whole while they show, its outline while not.
+    context.beginPath();
+    context.moveTo(middle, y - EXPANDER_KEY);
+    context.lineTo(middle + EXPANDER_KEY, y);
+    context.lineTo(middle, y + EXPANDER_KEY);
+    context.lineTo(middle - EXPANDER_KEY, y);
     context.closePath();
-    context.fill();
+    context.fillStyle = color;
+    context.strokeStyle = color;
+    context.lineWidth = 1.3;
+    if (open) context.fill();
+    context.stroke();
     context.restore();
   }
 
@@ -1194,38 +1277,65 @@ export class TimelinePainter extends StagePainter {
     context.beginPath();
     context.rect(left, top, width, height);
     context.clip();
-    const y = top + Math.min(height / 2, 12);
-    const label = this.#labelOf(box);
-    const named = label ? context.measureText(label).width : 0;
+    const { kind } = box.clip.source;
+    const band = nameBand(kind, height);
+    const y = band > 0 ? top + band / 2 : top + Math.min(height / 2, 12);
+    const full = this.#sources.labelOf(box);
     const scale = this.theme.fontScale;
     const font = context.font;
     const syncFont = `600 ${10 * scale}px ${this.theme.font}`;
-    // Out of step with its partner: how many frames, in red, right after the name; first where
-    // both do not fit, so that a short clip still shows it.
+    // Out of step with its partner: how many frames, in red, right after the name, which gives way
+    // where both do not fit, so that a short clip still shows it.
     const { model } = this.#editor;
     const sync = model?.outOfSync.get(box.id);
     const syncText = sync ? signedFrames(sync) : "";
     context.font = syncFont;
     const plate = sync ? context.measureText(syncText).width + SYNC_PADDING * 2 : 0;
     context.font = font;
-    const start = Math.max(left, 0) + LABEL_PADDING + room;
-    const gap = named > 0 && sync ? 6 : 0;
-    const syncFirst = sync !== undefined && start + named + gap + plate > left + width;
-    const x = syncFirst ? start + plate + gap : start;
-    const syncAt = syncFirst ? start : x + named + gap;
-    // Over pictures no single colour stays readable.
-    const onPicture = this.#hasFrames(box);
-    if (onPicture && named > 0) {
-      context.fillStyle = "#000000a6";
-      context.fillRect(x - LABEL_PLATE_PADDING, y - 8, named + LABEL_PLATE_PADDING * 2, 16);
+    const glyph = glyphOf(box.clip.hidden === true ? "off" : kind);
+    const size = Math.round(12 * scale);
+    const named = (glyphRoom: number) => {
+      const start = Math.max(left, 0) + LABEL_PADDING + room + glyphRoom;
+      const free = left + width - start - LABEL_EDGE - (sync ? plate + SYNC_GAP : 0);
+      return { start, ...fitName((text) => context.measureText(text).width, full, free) };
+    };
+    let glyphRoom = glyph && width >= GLYPH_MIN_WIDTH ? size + GLYPH_GAP : 0;
+    let name = named(glyphRoom);
+    // Not even two letters of the name: what kind of clip it is still shows.
+    if (name.text === "" && full !== "" && glyph && glyphRoom === 0 && !sync) {
+      glyphRoom = name.start + size <= left + width ? size + GLYPH_GAP : 0;
+      name = { ...name, start: name.start + glyphRoom };
     }
-    const color = onPicture ? "#ffffff" : readableOn(fill);
+    const { start: x, text: label, width: length } = name;
+    const syncAt = x + (length > 0 ? length + SYNC_GAP : 0);
+    // Over pictures no single colour stays readable.
+    const onPicture = hasPictures(kind) && band === 0;
+    if (onPicture && length > 0) {
+      const from = x - glyphRoom - LABEL_PLATE_PADDING;
+      context.fillStyle = BLOCK_FILL;
+      context.fillRect(from, y - 8, x + length + LABEL_PLATE_PADDING - from, 16);
+    }
+    // What is turned off is faint, and its name stays readable on whatever shows through.
+    const off = box.clip.hidden === true;
+    if (off) context.globalAlpha = Math.max(context.globalAlpha, OFF_LABEL_ALPHA);
+    const color = onPicture ? ON_CLIP : off ? this.theme.tipText : readableOn(fill);
+    if (glyph && glyphRoom > 0) {
+      context.save();
+      context.translate(x - glyphRoom, y - size / 2);
+      context.scale(size / GLYPH_BOX, size / GLYPH_BOX);
+      context.strokeStyle = color;
+      context.lineWidth = 2.2;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.stroke(glyph);
+      context.restore();
+    }
     context.fillStyle = color;
     context.fillText(label, x, y);
     // Linked clips have their names underlined, as in Premiere.
     const link = box.clip.link;
-    if (named > 0 && link !== undefined && (model?.links.get(link)?.length ?? 0) > 1) {
-      context.fillRect(x, Math.round(y + 7 * scale), named, Math.max(1, Math.round(scale)));
+    if (length > 0 && link !== undefined && (model?.links.get(link)?.length ?? 0) > 1) {
+      context.fillRect(x, Math.round(y + 7 * scale), length, Math.max(1, Math.round(scale)));
     }
     if (sync) {
       const tall = Math.round(14 * scale);

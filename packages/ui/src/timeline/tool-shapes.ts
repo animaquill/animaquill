@@ -1,15 +1,17 @@
 /*
- * The shapes of the editing tools, as Premiere draws them: a bracket with an arrow for ripple, two
- * brackets back to back for roll, a double arrow between two bars for slip, and two bars between
- * two arrows for slide. The toolbar draws them as icons, and the pointer has them as cursors.
+ * The shapes of the editing tools, each of another outline so that they are told apart at a glance:
+ * the open end of a clip with an arrow that takes the rest along for ripple, a cut between two
+ * triangles for roll, a clip with a double arrow inside for slip, whose content moves, and a narrow
+ * clip between two arrows for slide, which moves itself. The toolbar draws them as icons, and the
+ * pointer has them as cursors.
  */
 
 /** The lines of each shape, as SVG path data in a box of 24 by 24. */
 export const TOOL_SHAPES = {
-  ripple: "M10 5H6v14h4M12 12h9M14.5 9.5 12 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5",
-  roll: "M8 5h3v14H8M16 5h-3v14h3M7 12H2M4.5 9.5 2 12l2.5 2.5M17 12h5M19.5 9.5 22 12l-2.5 2.5",
-  slip: "M4 5v14M20 5v14M7.5 12h9M10 9.5 7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5",
-  slide: "M10 5v14M14 5v14M8 12H2M4.5 9.5 2 12l2.5 2.5M16 12h6M19.5 9.5 22 12l-2.5 2.5",
+  ripple: "M10 4H4v16h6M11 12h10M17 8l4 4-4 4",
+  roll: "M12 3v18M8 7.5v9L2.5 12zM16 7.5v9l5.5-4.5z",
+  slip: "M2.5 5h19v14h-19zM7 12h10M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5",
+  slide: "M9 5h6v14H9zM6 12H1.5M4 9.5 1.5 12 4 14.5M18 12h4.5M20 9.5l2.5 2.5-2.5 2.5",
 } as const;
 
 export type ShapedTool = keyof typeof TOOL_SHAPES;

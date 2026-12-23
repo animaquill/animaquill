@@ -11,13 +11,13 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Bubble } from "../app/Bubble.tsx";
-import type { MenuItem } from "../parts/Menu.tsx";
 import { MARKER_HALF, MARKER_TOP, RULER_HEIGHT, type TimelineEditor } from "./editor.ts";
 import { formatTimecode, frameAt, frameTime, parseTimecode } from "./frames.ts";
 import { MARKER_COLORS, markerColorOf, showsSections, type MarkerBox } from "./markers.ts";
 import { pointerOf } from "./stage.ts";
 import { holds } from "../workbench/hands.ts";
 import styles from "./TimelinePanel.module.css";
+import { sectionMenu, type MenuGroups } from "./menus.ts";
 
 function useView<T>(editor: TimelineEditor, read: () => T): T {
   return useSyncExternalStore(editor.subscribeView, read);
@@ -27,7 +27,7 @@ export interface MenuPlace {
   readonly x: number;
   readonly y: number;
   readonly label: string;
-  readonly groups: readonly (readonly MenuItem[])[];
+  readonly groups: MenuGroups;
 }
 
 /**
@@ -269,35 +269,6 @@ function MarkerFields({ editor, box }: { editor: TimelineEditor; box: MarkerBox 
   );
 }
 
-/** The menu of a marker on the ruler. */
-export function markerMenu(
-  editor: TimelineEditor,
-  box: MarkerBox,
-  x: number,
-  y: number,
-  t: (key: string) => string,
-): MenuPlace {
-  return {
-    x,
-    y,
-    label: t("timeline.marker.title"),
-    groups: [
-      [
-        {
-          id: "editMarker",
-          label: t("timeline.marker.edit"),
-          run: () => editor.editMarker(box.id),
-        },
-        {
-          id: "removeMarker",
-          label: t("timeline.marker.remove"),
-          run: () => editor.removeMarker(box.id),
-        },
-      ],
-    ],
-  };
-}
-
 /** Whether the band of sections shows, which the headers make room for too. */
 export function useShowsSections(editor: TimelineEditor): boolean {
   const { model } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
@@ -388,35 +359,12 @@ export function SectionBand({
     if (band.current) editor.release(pointerOf(event, band.current));
   };
 
-  const menuOf = (index: number, x: number, y: number): MenuPlace => {
-    const section = sections[index];
-    const id = section?.id ?? "";
-    const label = section?.name || t("timeline.section.band");
-    return {
-      x,
-      y,
-      label,
-      groups: [
-        [
-          { id: "renameSection", label: t("timeline.section.rename"), run: () => setRenaming(id) },
-          {
-            id: "splitSection",
-            label: t("timeline.section.split"),
-            disabled: !editor.canSplitSection,
-            run: () => editor.splitSectionAtPlayhead(),
-          },
-        ],
-        [
-          {
-            id: "mergeSection",
-            label: t(index === 0 ? "timeline.section.mergeNext" : "timeline.section.merge"),
-            disabled: sections.length < 2,
-            run: () => editor.removeSection(id),
-          },
-        ],
-      ],
-    };
-  };
+  const menuOf = (index: number, x: number, y: number): MenuPlace => ({
+    x,
+    y,
+    label: sections[index]?.name || t("timeline.section.band"),
+    groups: sectionMenu({ editor, t }, index, () => setRenaming(sections[index]?.id)),
+  });
 
   return (
     <div

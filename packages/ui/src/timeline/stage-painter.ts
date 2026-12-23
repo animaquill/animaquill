@@ -1,3 +1,4 @@
+import { CLIP_KINDS, type ClipKind } from "./clip-kinds.ts";
 import { MARKER_COLORS } from "./markers.ts";
 
 /** Canvas cannot read CSS variables, so the colours come over once. */
@@ -17,6 +18,8 @@ export interface Theme {
   readonly picture: string;
   readonly sound: string;
   readonly caption: string;
+  /** The seven kinds of clips: the bar with the name, and the bed under pictures. */
+  readonly clips: Readonly<Record<ClipKind, { readonly fill: string; readonly bed: string }>>;
   readonly selected: string;
   /** What AI just changed. */
   readonly ai: string;
@@ -46,6 +49,11 @@ export interface Theme {
   readonly markers: readonly string[];
   /** Under the frames that a linked clip out of step says, on the clip. */
   readonly unsynced: string;
+  /** What a drag says next to the pointer, as the hints of the rest of the editor look. */
+  readonly tip: string;
+  readonly tipLine: string;
+  readonly tipText: string;
+  readonly tipMuted: string;
 }
 
 export function readTheme(element: Element): Theme {
@@ -68,6 +76,9 @@ export function readTheme(element: Element): Theme {
     picture: clip("video"),
     sound: clip("voice"),
     caption: clip("text"),
+    clips: Object.fromEntries(
+      CLIP_KINDS.map((kind) => [kind, { fill: clip(kind), bed: clip(`${kind}-bed`) }]),
+    ) as Theme["clips"],
     selected: you,
     ai: style.getPropertyValue("--aq-ai").trim(),
     insert: you,
@@ -89,6 +100,10 @@ export function readTheme(element: Element): Theme {
     markedLanes: color("marked-lanes"),
     markers: MARKER_COLORS.map(({ id }) => color(`marker-${id}`)),
     unsynced: color("unsynced"),
+    tip: style.getPropertyValue("--aq-bg-menu").trim(),
+    tipLine: style.getPropertyValue("--aq-border").trim(),
+    tipText: style.getPropertyValue("--aq-text-strong").trim(),
+    tipMuted: style.getPropertyValue("--aq-text").trim(),
   };
 }
 

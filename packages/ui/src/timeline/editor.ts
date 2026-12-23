@@ -50,13 +50,7 @@ import {
 } from "./marks.ts";
 import { MarksGesture, type MarksPart } from "./marks-drag.ts";
 import { MarkerGesture, type MarkerPart } from "./marker-drag.ts";
-import {
-  markerFrameFrom,
-  markersOnFrame,
-  showsSections,
-  type MarkerBox,
-  type SectionBox,
-} from "./markers.ts";
+import { markerFrameFrom, markersOnFrame, showsSections, type MarkerBox } from "./markers.ts";
 import { BoundaryGesture } from "./section-drag.ts";
 import { Shuttle } from "./shuttle.ts";
 import {
@@ -237,6 +231,14 @@ export function expanderBox(left: number, width: number, edgeReach: number): num
  * between two clips, slip what a clip shows, or slide a clip between its neighbours.
  */
 export type Tool = "select" | "razor" | "ripple" | "roll" | "slip" | "slide";
+
+/** The tools that trim, which share one place in the toolbar, in the order they have there. */
+export const TRIM_TOOLS = ["ripple", "roll", "slip", "slide"] as const;
+
+export type TrimTool = (typeof TRIM_TOOLS)[number];
+
+export const isTrimTool = (tool: unknown): tool is TrimTool =>
+  (TRIM_TOOLS as readonly unknown[]).includes(tool);
 
 /** Where something dragged here goes. */
 export interface DropPlace {
@@ -481,6 +483,8 @@ export interface TimelineSnapshot {
   /** Selected instead of clips. Like them it is no part of the project. */
   readonly transition: TransitionChoice | undefined;
   readonly tool: Tool;
+  /** The trimming tool used last, which the button for them in the toolbar has. */
+  readonly trimTool: TrimTool;
   readonly snapping: boolean;
   /** Whether a drop covers other clips. Off, clips go to the nearest free place. */
   readonly overwriting: boolean;
@@ -502,6 +506,8 @@ export interface TimelineSnapshot {
   readonly marker: string | undefined;
   /** The marker whose name, colour, duration and note are open to change, by id. */
   readonly editingMarker: string | undefined;
+  /** The clip whose name is open to change, by id. */
+  readonly renaming: string | undefined;
   /** Selected instead of clips: the empty time between two clips, see `GapChoice`. */
   readonly gap: GapChoice | undefined;
   /**
@@ -611,13 +617,15 @@ interface SavedPreferences {
   /** Since following the playhead could be turned off. Without them it is on, a page at a time. */
   readonly follow?: boolean;
   readonly followMode?: FollowMode;
+  /** Since the trimming tools share a button. */
+  readonly trimTool?: TrimTool;
 }
 
 function parsePreferences(value: unknown): SavedPreferences | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const { version, snapping, overwriting, inserting, multiSelecting, headerWidth } =
     value as Partial<SavedPreferences>;
-  const { follow, followMode } = value as Partial<SavedPreferences>;
+  const { follow, followMode, trimTool } = value as Partial<SavedPreferences>;
   if (version !== SETTINGS_VERSION) return undefined;
   if (typeof snapping !== "boolean" || typeof overwriting !== "boolean") return undefined;
   return {
@@ -629,6 +637,7 @@ function parsePreferences(value: unknown): SavedPreferences | undefined {
     headerWidth: typeof headerWidth === "number" ? headerWidth : DEFAULT_HEADER_WIDTH,
     follow: typeof follow === "boolean" ? follow : DEFAULT_FOLLOW.on,
     followMode: followMode === "center" || followMode === "page" ? followMode : DEFAULT_FOLLOW.mode,
+    ...(isTrimTool(trimTool) && { trimTool }),
   };
 }
 
@@ -675,6 +684,7 @@ export class TimelineEditor implements TouchTarget {
     selection: new Set(),
     transition: undefined,
     tool: "select",
+    trimTool: "ripple",
     snapping: true,
     overwriting: false,
     inserting: false,
@@ -687,6 +697,7 @@ export class TimelineEditor implements TouchTarget {
     cut: new Set(),
     marker: undefined,
     editingMarker: undefined,
+    renaming: undefined,
     gap: undefined,
     track: undefined,
   };
@@ -812,6 +823,7 @@ export class TimelineEditor implements TouchTarget {
       inserting,
       multiSelecting,
       headerWidth,
+      trimTool: saved.trimTool ?? this.#snapshot.trimTool,
       follow: same ? before : follow,
     };
     if (!same) this.#followChanged(before);
@@ -819,7 +831,7 @@ export class TimelineEditor implements TouchTarget {
   }
 
   #savePreferences(): void {
-    const { snapping, overwriting, inserting, multiSelecting, headerWidth, follow } =
+    const { snapping, overwriting, inserting, multiSelecting, headerWidth, follow, trimTool } =
       this.#snapshot;
     const saved: SavedPreferences = {
       version: SETTINGS_VERSION,
@@ -830,6 +842,7 @@ export class TimelineEditor implements TouchTarget {
       headerWidth,
       follow: follow.on,
       followMode: follow.mode,
+      trimTool,
     };
     this.#settings
       .save(SETTINGS_KEY, saved)
@@ -1302,6 +1315,10 @@ export class TimelineEditor implements TouchTarget {
       cut: sameSet(cut, this.#snapshot.cut) ? this.#snapshot.cut : cut,
       marker: markerThere(this.#snapshot.marker),
       editingMarker: markerThere(this.#snapshot.editingMarker),
+      renaming:
+        this.#snapshot.renaming !== undefined && model?.boxes.has(this.#snapshot.renaming)
+          ? this.#snapshot.renaming
+          : undefined,
       gap: model && this.#snapshot.gap ? stillAGap(model, this.#snapshot.gap) : undefined,
       track: soundTrackIn(model, this.#snapshot.track),
     };
@@ -1360,7 +1377,9 @@ export class TimelineEditor implements TouchTarget {
 
   setTool(tool: Tool): void {
     if (tool === this.#snapshot.tool) return;
-    this.#snapshot = { ...this.#snapshot, tool };
+    const trimming = isTrimTool(tool) && tool !== this.#snapshot.trimTool;
+    this.#snapshot = { ...this.#snapshot, tool, ...(trimming && { trimTool: tool }) };
+    if (trimming) this.#savePreferences();
     this.#razorAt = undefined;
     this.#emitter.emit();
     this.#viewEmitter.emit();
@@ -1782,12 +1801,13 @@ export class TimelineEditor implements TouchTarget {
     return { from: seconds(frames.from), to: seconds(frames.to) };
   }
 
-  markIn(): void {
-    this.setMarks(withIn(this.#snapshot.marks, this.#frame));
+  /** At the playhead, or at a frame people pointed at. */
+  markIn(frame = this.#frame): void {
+    this.setMarks(withIn(this.#snapshot.marks, frame));
   }
 
-  markOut(): void {
-    this.setMarks(withOut(this.#snapshot.marks, this.#frame));
+  markOut(frame = this.#frame): void {
+    this.setMarks(withOut(this.#snapshot.marks, frame));
   }
 
   /**
@@ -1919,19 +1939,19 @@ export class TimelineEditor implements TouchTarget {
   }
 
   /**
-   * M: a marker at the playhead, or, where there is one already, what it says, open to change. Says
-   * which marker that is.
+   * M: a marker at the playhead, or at a frame people pointed at, or, where there is one already,
+   * what it says, open to change. Says which marker that is.
    */
-  addMarker(): string | undefined {
+  addMarker(frame = this.#frame): string | undefined {
     const { model } = this;
     if (!model) return undefined;
-    const there = markersOnFrame(model.markers, this.#frame, model.rate)[0];
+    const there = markersOnFrame(model.markers, frame, model.rate)[0];
     if (there) {
       this.editMarker(there.id);
       return there.id;
     }
     const id = newId("marker");
-    const time = formatTime(frameTime(this.#frame, model.rate));
+    const time = formatTime(frameTime(frame, model.rate));
     const added = this.#run([{ type: "marker.add", params: { timeline: model.id, id, time } }]);
     return added ? id : undefined;
   }
@@ -2017,25 +2037,29 @@ export class TimelineEditor implements TouchTarget {
     return this.model !== undefined && showsSections(this.model.sections);
   }
 
-  /** The section that the playhead is inside of, not where it starts. */
-  get #sectionToSplit(): SectionBox | undefined {
+  get canSplitSection(): boolean {
+    return this.canSplitSectionAt(this.#frame);
+  }
+
+  /** Whether a frame is inside of a section, not where it starts. */
+  canSplitSectionAt(frame: number): boolean {
     const { model } = this;
-    if (!model) return undefined;
-    const at = frameTime(this.#frame, model.rate);
-    return model.sections.find(
+    if (!model) return false;
+    const at = frameTime(frame, model.rate);
+    return model.sections.some(
       ({ startExact, endExact }) => compare(startExact, at) < 0 && compare(at, endExact) < 0,
     );
   }
 
-  get canSplitSection(): boolean {
-    return this.#sectionToSplit !== undefined;
-  }
-
   /** Splits the section at the playhead in two, and the length and what is on it stay. */
   splitSectionAtPlayhead(): void {
+    this.splitSectionAt(this.#frame);
+  }
+
+  splitSectionAt(frame: number): void {
     const { model } = this;
-    if (!model || !this.#sectionToSplit) return;
-    const at = formatTime(frameTime(this.#frame, model.rate));
+    if (!model || !this.canSplitSectionAt(frame)) return;
+    const at = formatTime(frameTime(frame, model.rate));
     this.#run([{ type: "section.split", params: { timeline: model.id, at } }]);
   }
 
@@ -2161,6 +2185,83 @@ export class TimelineEditor implements TouchTarget {
     ]);
   }
 
+  /* What clips are called, and whether they show and sound. */
+
+  /**
+   * The clip whose name F2 opens: the one that is selected, or of a picture and its sound the first,
+   * as they are one thing to people and get the same name.
+   */
+  get clipToRename(): string | undefined {
+    const { model } = this;
+    const clips = this.#changeable(this.#snapshot.selection, model);
+    const [first] = clips;
+    if (first === undefined || clips.length === 1) return first;
+    const link = model?.boxes.get(first)?.clip.link;
+    const together =
+      link !== undefined && clips.every((id) => model?.boxes.get(id)?.clip.link === link);
+    return together ? first : undefined;
+  }
+
+  /** Opens the name of a clip, or closes it. */
+  renameClip(id: string | undefined): void {
+    const renaming = this.#changeable(id === undefined ? [] : [id], this.model)[0];
+    if (renaming === this.#snapshot.renaming) return;
+    this.#snapshot = { ...this.#snapshot, renaming };
+    this.#emitter.emit();
+    this.#viewEmitter.emit();
+  }
+
+  /** Gives a clip a name, and its linked partners too; an empty one takes its own name away. */
+  nameClip(id: string, name: string): void {
+    const { model } = this;
+    if (!model) return;
+    const wanted = name.trim();
+    const clips = this.#changeable(this.#withLinked(new Set([id])), model).filter(
+      (clip) => (model.boxes.get(clip)?.clip.name ?? "") !== wanted,
+    );
+    if (clips.length === 0) return;
+    this.#run(
+      clips.map((clip) => ({
+        type: "clip.update",
+        params: {
+          timeline: model.id,
+          clip,
+          changes: wanted === "" ? {} : { name: wanted },
+          ...(wanted === "" && { clear: ["name"] }),
+        },
+      })),
+    );
+  }
+
+  /** What Shift+E does to the selected clips: turn all of them off, or on where all are off. */
+  get enableAction(): "disable" | "enable" | undefined {
+    const { model } = this;
+    const clips = this.#changeable(this.#snapshot.selection, model);
+    if (clips.length === 0) return undefined;
+    return clips.every((id) => model?.boxes.get(id)?.clip.hidden === true) ? "enable" : "disable";
+  }
+
+  /** Turned off, clips stay where they are and neither show nor sound, as in Premiere. */
+  toggleEnabled(): void {
+    const { model, enableAction } = this;
+    if (!model || !enableAction) return;
+    const off = enableAction === "disable";
+    const clips = this.#changeable(this.#snapshot.selection, model).filter(
+      (id) => (model.boxes.get(id)?.clip.hidden === true) !== off,
+    );
+    this.#run(
+      clips.map((clip) => ({
+        type: "clip.update",
+        params: {
+          timeline: model.id,
+          clip,
+          changes: off ? { hidden: true } : {},
+          ...(!off && { clear: ["hidden"] }),
+        },
+      })),
+    );
+  }
+
   deleteSelection(): void {
     const { model } = this;
     const { transition, marker, gap } = this.#snapshot;
@@ -2216,6 +2317,13 @@ export class TimelineEditor implements TouchTarget {
       if (compare(end, from) > 0) from = end;
     }
     return undefined;
+  }
+
+  /** Selects the empty time between two clips where the pointer is. Says whether there is one. */
+  selectGapAt(pointer: Pointer): boolean {
+    const gap = this.model && this.#gapAt(this.model, pointer);
+    if (gap) this.#selectGap(gap);
+    return gap !== undefined;
   }
 
   #selectGap(gap: GapChoice): void {
@@ -2614,18 +2722,25 @@ export class TimelineEditor implements TouchTarget {
    * Puts copies at the playhead, as far apart as they were, and takes away what was cut, in one
    * step. They go on their own tracks where those can be used. What is there stays and the copies
    * go after it, unless people overwrite, or insert: then what follows moves on to make room, as
-   * `insert` asks for this once. The playhead stays: people are watching that place.
+   * `insert` asks for this once. The playhead stays: people are watching that place. `at` is a place
+   * people pointed at instead: clips of one track go on the one there, if it takes them.
    */
-  paste(insert = this.#snapshot.inserting): void {
+  paste(
+    insert = this.#snapshot.inserting,
+    at?: { readonly frame: number; readonly row?: Row | undefined },
+  ): void {
     const { model } = this;
     const [first] = this.#clipboard.toSorted((a, b) => compare(clipStart(a), clipStart(b)));
     if (!model || !first) return;
     const { cut } = this.#snapshot;
     const copies = copiesOf(this.#clipboard);
-    const moment = frameTime(this.#frame, model.rate);
+    const moment = frameTime(at?.frame ?? this.#frame, model.rate);
     const offset = subtract(moment, clipStart(first));
     const newTracks = new Map<string, string>();
+    const alone = this.#clipboard.every(({ track }) => track === first.track);
+    const pointed = alone && at?.row && !at.row.gone && !at.row.track.locked ? at.row : undefined;
     const rowFor = (clip: ClipState) =>
+      (pointed?.track.kind === trackKindFor(clip) ? pointed : undefined) ??
       model.rows.find(({ id, track, gone }) => id === clip.track && !track.locked && !gone) ??
       model.rows.find(
         ({ track, gone }) => track.kind === trackKindFor(clip) && !track.locked && !gone,
@@ -2708,6 +2823,31 @@ export class TimelineEditor implements TouchTarget {
       return [splitCall(model, box.clip, at)];
     });
     if (calls.length > 0) this.#run(calls);
+  }
+
+  /** Whether a frame is inside a clip that can change, not at its edges. */
+  canSplitClipAt(id: string, frame: number): boolean {
+    const { model } = this;
+    const box = this.#changeable([id], model).length > 0 ? model?.boxes.get(id) : undefined;
+    return !!model && !!box && isInsideClip(box.clip, frameTime(frame, model.rate));
+  }
+
+  /** Cuts a clip where people pointed, and its linked partners there too. */
+  splitClipAt(id: string, frame: number): void {
+    const { model } = this;
+    const box = model?.boxes.get(id);
+    if (!model || !box || !this.canSplitClipAt(id, frame)) return;
+    this.#run([splitCall(model, box.clip, formatTime(frameTime(frame, model.rate)))]);
+  }
+
+  /** Whether the timeline can end on a frame: after what is on it, and not where it ends now. */
+  canEndAt(frame: number): boolean {
+    const { model } = this;
+    if (!model || frame < 1 || frame === frameAt(model.duration, model.rate)) return false;
+    const end = frameTime(frame, model.rate);
+    const last = model.sections.at(-1);
+    if (last && compare(end, last.startExact) <= 0) return false;
+    return [...model.boxes.values()].every(({ clip }) => compare(clipEnd(clip), end) <= 0);
   }
 
   /** Sets the end of the timeline, which cannot go in front of what is on it. */
@@ -3231,6 +3371,25 @@ export class TimelineEditor implements TouchTarget {
     if (index >= 0 && index < rows.length) this.moveTrack(track, index);
   }
 
+  /** Whether there is a place above or below for a track among those of its kind. */
+  canShiftTrack(track: string, by: 1 | -1): boolean {
+    const { model } = this;
+    const row = model?.rows.find(({ id }) => id === track);
+    if (!model || !row) return false;
+    const rows = this.#sortableRows(model, row.track.kind);
+    return rows[rows.indexOf(row) + by] !== undefined;
+  }
+
+  /** A new track of the same kind, right above or below another one, as they show. */
+  addTrackBeside(track: string, side: Side): void {
+    const { model } = this;
+    const row = model?.rows.find(({ id, gone }) => id === track && !gone);
+    if (!model || !row) return;
+    const before = besideBefore(model, row, side);
+    const params = { timeline: model.id, kind: row.track.kind, ...(before && { before }) };
+    this.#run([{ type: "track.add", params }]);
+  }
+
   addTrack(kind: "video" | "audio" | "caption"): void {
     const { model } = this;
     if (model) this.#run([{ type: "track.add", params: { timeline: model.id, kind } }]);
@@ -3360,6 +3519,45 @@ export class TimelineEditor implements TouchTarget {
     const right = Math.min(this.xAt(to), this.#width);
     const top = RULER_HEIGHT - this.#scrollY + row.top;
     return { row, from, to, left, top, width: Math.max(right - left, 0), height: row.height };
+  }
+
+  /**
+   * Where the menu key opens a menu, which has no pointer: on what is selected, as far as it shows,
+   * or at the playhead on the first track.
+   */
+  menuPlace(): Pointer {
+    const { model } = this;
+    const { selection, transition, marker, gap } = this.#snapshot;
+    const at = (x: number, y: number): Pointer => ({
+      x: clamp(x, 1, Math.max(this.#width - 1, 1)),
+      y: clamp(y, 0, Math.max(this.#height - 1, 0)),
+      shift: false,
+      alt: false,
+      mod: false,
+    });
+    const topOf = (row: Row | undefined) => RULER_HEIGHT - this.#scrollY + (row?.top ?? 0);
+    const found = model?.markers.find(({ id }) => id === marker);
+    if (found) return at(this.xAt(found.time), MARKER_TOP + 2);
+    if (isJoinChoice(transition)) {
+      const join = model?.joins.get(transition.join);
+      const row = join && model?.rowOfClip.get(join.from.id);
+      if (join) return at((this.xAt(join.start) + this.xAt(join.end)) / 2, topOf(row) + 4);
+    } else if (transition) {
+      const box = model?.boxes.get(transition.clip);
+      const length = box && edgesOf(box.clip)[transition.edge];
+      if (box && length !== undefined) {
+        const middle = transition.edge === "enter" ? box.start + length / 2 : box.end - length / 2;
+        return at(this.xAt(middle), topOf(model?.rowOfClip.get(box.id)) + 12);
+      }
+    }
+    const shown = this.visibleGap;
+    if (gap && shown) return at(shown.left + shown.width / 2, shown.top + shown.height / 2);
+    const visible = this.visibleClips(Number.POSITIVE_INFINITY);
+    const clip = visible.find(({ box }) => selection.has(box.id));
+    if (clip) return at(clip.left + clip.width / 2, clip.top + clip.height / 2);
+    const first = model?.rows.find(({ gone }) => !gone);
+    const x = model ? this.xAt(frameSeconds(this.#frame, model.rate)) : 0;
+    return at(x, topOf(first) + (first?.height ?? 0) / 2);
   }
 
   /* The mouse. */

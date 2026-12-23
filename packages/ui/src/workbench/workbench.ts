@@ -140,6 +140,8 @@ import { linkOf } from "../chat/refs.ts";
 import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
 import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
 import { Hands } from "./hands.ts";
+import { ClipPictures } from "../media/clip-pictures.ts";
+import { Chosen } from "../resources/chosen.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -219,6 +221,10 @@ export class Workbench {
   readonly hands: Hands;
   readonly input: InputMode;
   readonly media: MediaLibrary;
+  /** What is chosen in the assets tab, and showing something there from elsewhere. */
+  readonly assetsTab = new Chosen();
+  /** What scenes and images show on the timeline, see `ClipPictures`. */
+  readonly clipPictures: ClipPictures;
   readonly sounds: MadeSounds;
   /** The revision of each scene whose code last ran in the preview, by scene. */
   readonly #ranScenes = new Map<string, string>();
@@ -740,6 +746,7 @@ export class Workbench {
     // What nobody went on with for long goes, whichever project it is of.
     void this.videos.cleanUp();
     this.looks = this.#frameLooks(host.chatImages);
+    this.clipPictures = this.#clipPictures();
     this.listens = this.#soundListens();
     this.bridge = this.#toolBridge();
     this.projectFolders = host.localFolders
@@ -1453,6 +1460,49 @@ export class Workbench {
     requestAnimationFrame(() => this.#compose("focus")?.());
   }
 
+  /** The resource of the project that a clip shows, by its id; a colour or a caption has none. */
+  resourceOfClip(clip: ClipState): string | undefined {
+    const state = this.session.store?.getState();
+    if (!state) return undefined;
+    const source = clip.source as {
+      readonly scene?: string;
+      readonly sound?: string;
+      readonly media?: { readonly asset?: string };
+    };
+    const project = state.manifest.id;
+    if (source.scene !== undefined && state.scenes[source.scene])
+      return projectResourceId(project, "scene", source.scene);
+    if (source.sound !== undefined && state.sounds[source.sound])
+      return projectResourceId(project, "sound", source.sound);
+    const asset = source.media?.asset;
+    return asset !== undefined && state.assets?.[asset]
+      ? projectResourceId(project, "asset", asset)
+      : undefined;
+  }
+
+  /** The file with the code of a scene, or of a sound that code makes, that a clip shows. */
+  codeOfClip(clip: ClipState): string | undefined {
+    const state = this.session.store?.getState();
+    const id = this.resourceOfClip(clip);
+    const of = id === undefined ? undefined : parseProjectResourceId(id);
+    if (!state || !of || of.kind === "asset") return undefined;
+    const manifest = of.kind === "scene" ? state.scenes[of.id] : state.sounds[of.id];
+    return manifest && `${of.kind === "scene" ? "scenes" : "sounds"}/${of.id}/${manifest.entry}`;
+  }
+
+  openClipCode(clip: ClipState): void {
+    const path = this.codeOfClip(clip);
+    if (path !== undefined) this.showCode(path);
+  }
+
+  /** Shows what a clip is of in the assets tab, chosen, where people use it again or replace it. */
+  showClipInAssets(clip: ClipState): void {
+    const id = this.resourceOfClip(clip);
+    if (id === undefined) return;
+    this.layout.openPanel("assets");
+    this.assetsTab.reveal(id);
+  }
+
   /** Resolves to whether the project has that file. */
   showCode(path: string, place?: CodePlace): boolean {
     const opened = this.code.open(path, place);
@@ -2010,6 +2060,44 @@ export class Workbench {
       ],
     });
     this.#waitNotices.set(key, { id: notice, text });
+  }
+
+  /**
+   * The pictures of scenes and images on the timeline. Scenes are rendered in compositors of their
+   * own, and give way to everything people do that needs the computer.
+   */
+  #clipPictures(): ClipPictures {
+    const isHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+    const pictures = new ClipPictures({
+      session: this.session,
+      timeline: () => this.timeline.model?.id,
+      media: (store) => this.projects.media(projectKeyOf(store)),
+      compositor: (state, plan) => {
+        const key = this.session.getSnapshot().key ?? "";
+        return new ExportCompositor({
+          ...exportCompositorOptions(this, state, key, plan),
+          unseen: "clips",
+        });
+      },
+      isBusy: () =>
+        this.timeline.getSnapshot().playing ||
+        this.timeline.isDragging ||
+        this.videos.busy ||
+        this.dialogs.getSnapshot() !== undefined ||
+        !this.preview.getSnapshot().runScenes ||
+        // A process that hung stays while anything is left in it, also what nobody sees.
+        this.preview.getSnapshot().compositor !== "running" ||
+        isHidden(),
+      isBroken: (clip) => this.preview.getSnapshot().scenes.get(clip)?.state === "stopped",
+    });
+    const giveWay = () => pictures.giveWay();
+    this.timeline.subscribe(giveWay);
+    this.videos.subscribe(giveWay);
+    this.videos.queue.subscribe(giveWay);
+    this.dialogs.subscribe(giveWay);
+    this.preview.subscribe(giveWay);
+    this.media.onRestored((hash) => pictures.fileCame(hash));
+    return pictures;
   }
 
   /**

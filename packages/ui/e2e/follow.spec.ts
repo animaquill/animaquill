@@ -1,5 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { animateBesideTimeline, content, expect, newAsset, showTab, test } from "./support.ts";
+import {
+  animateBesideTimeline,
+  content,
+  expect,
+  newAsset,
+  openTimelineMenu,
+  showTab,
+  test,
+} from "./support.ts";
 
 const panel = (page: Page) => content(page, "timeline");
 const stage = (page: Page) => panel(page).getByRole("group", { name: "时间轴", exact: true });
@@ -66,7 +74,7 @@ test("is on and turns pages by default, and the way stays through a reload", asy
   await showTab(page, "timeline");
   await expect(stage(page)).toHaveAttribute("data-follow", "center");
   // The menu bar has the same, with which way it is.
-  await page.locator("header").getByRole("button", { name: "时间轴", exact: true }).click();
+  await openTimelineMenu(page, "缩放和跟随");
   const pageWay = page.getByRole("menuitemradio", { name: "跟随播放头：翻页" });
   await expect(pageWay).toHaveAttribute("aria-checked", "false");
   await pageWay.click();

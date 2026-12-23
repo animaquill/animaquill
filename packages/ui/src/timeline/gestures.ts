@@ -150,7 +150,7 @@ export interface Preview {
   readonly boundary?: { readonly section: string; readonly seconds: number };
   /** What the picture shows while the drag goes on, see `HeldPreview`. */
   readonly held?: HeldPreview;
-  /** How far the drag went, in frames, over the clip it is about: a number, never words. */
+  /** How far the drag went and what that makes, see `PreviewDelta`. */
   readonly delta?: PreviewDelta;
 }
 
@@ -164,12 +164,21 @@ export interface HeldPreview {
   readonly seconds: number;
 }
 
-/** A count of frames shown over a clip while it is dragged, such as "+12". */
+/**
+ * How far a drag went and what that makes, shown next to the pointer while it goes on: numbers of
+ * frames, which the timeline writes as it writes times.
+ */
 export interface PreviewDelta {
-  readonly row: Row;
-  /** Where its middle is, in seconds. */
-  readonly seconds: number;
   readonly frames: number;
+  /**
+   * What `now` is: when the clip starts, how long it is, where the cut is, or where in its content
+   * the clip begins.
+   */
+  readonly of: "start" | "length" | "cut" | "content";
+  readonly now: number;
+  /** The pointer, in pixels from the top left of the timeline area. */
+  readonly x: number;
+  readonly y: number;
 }
 
 /** Something people do with the mouse, from pressing the button to letting go. */
@@ -423,7 +432,7 @@ export class MoveGesture implements Gesture {
     const landing = this.#land(pointer);
     this.#beside = this.#besideAt(pointer, landing);
     this.#landing = this.#beside ? landing : (this.#avoidOthers(landing) ?? this.#landing);
-    this.#showPreview();
+    this.#showPreview(pointer);
   }
 
   /**
@@ -631,7 +640,7 @@ export class MoveGesture implements Gesture {
     return subtract(clipStart(this.#grabbed.clip), clipStart(first.box.clip));
   }
 
-  #showPreview(): void {
+  #showPreview(pointer: Pointer): void {
     const landing = this.#landing;
     if (!landing) return;
     const delta = landing.seconds - this.#grabbed.start;
@@ -668,7 +677,18 @@ export class MoveGesture implements Gesture {
     const aside = this.#copying ? new Set<string>() : this.#ids;
     const shift = this.#inserting ? { shift: { at: first, by: last - first, rows, aside } } : {};
     const beside = besides.size > 0 ? { besides: [...besides.values()] } : {};
-    this.#host.setPreview({ clips, covered, ...copying, ...shift, ...beside, ...lineOf(landing) });
+    const { rate } = this.#host.model;
+    const start = framesIn(clipStart(this.#grabbed.clip), rate);
+    const now = framesIn(landing.exact(), rate);
+    this.#host.setPreview({
+      clips,
+      covered,
+      ...copying,
+      ...shift,
+      ...beside,
+      ...lineOf(landing),
+      delta: { frames: now - start, of: "start", now, x: pointer.x, y: pointer.y },
+    });
   }
 }
 
@@ -818,16 +838,20 @@ export class TrimGesture implements Gesture {
     }
     const exactBy = subtract(this.#landing.exact(), this.#exactEdge());
     const { model } = this.#host;
-    const trimmed = this.#trimmed(this.#box, by);
+    const before = subtract(clipEnd(this.#box.clip), clipStart(this.#box.clip));
+    const length = this.#edge === "end" ? add(before, exactBy) : subtract(before, exactBy);
     this.#host.setPreview({
       clips,
       ...this.#shiftAfter(seconds),
       ...lineOf(this.#landing),
       ...(this.#ripple && { held: this.#held(exactBy) }),
       delta: {
-        row: this.#row,
-        seconds: (trimmed.start + trimmed.end) / 2,
-        frames: framesIn(exactBy, model.rate),
+        // How much longer it gets, at either edge.
+        frames: framesIn(subtract(length, before), model.rate),
+        of: "length",
+        now: framesIn(length, model.rate),
+        x: pointer.x,
+        y: pointer.y,
       },
     });
   }

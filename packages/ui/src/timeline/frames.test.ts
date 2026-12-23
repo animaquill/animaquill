@@ -1,6 +1,7 @@
 import { formatTime, parseTime } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import {
+  formatOffset,
   formatTimecode,
   frameAt,
   frameContaining,
@@ -55,6 +56,16 @@ describe("frames", () => {
     for (const frame of [0, 1, 29, 30, 1799, 107_892]) {
       expect(frameAt(frameSeconds(frame, rate), rate)).toBe(frame);
     }
+  });
+});
+
+describe("how far something moved", () => {
+  it.each([
+    [0, "0:00/00"],
+    [42, "+0:01/12"],
+    [-15, "−0:00/15"],
+  ])("%d frames is %s", (frames, text) => {
+    expect(formatOffset(frames, frameRate("30"))).toBe(text);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { MenuAction } from "../workbench/actions.ts";
-import type { MenuItem } from "./Menu.tsx";
+import type { MenuItem } from "../parts/Menu.tsx";
 
 interface Nested {
   readonly item: MenuItem;

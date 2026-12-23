@@ -32,7 +32,7 @@ import {
   type PointerEvent,
 } from "react";
 import { effectsOf } from "@animaquill/core";
-import { JOIN_ALIGNS, mediaOfTrack } from "@animaquill/schema";
+import { mediaOfTrack } from "@animaquill/schema";
 import { useTranslation } from "react-i18next";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
@@ -48,9 +48,8 @@ import {
   SOUND_DRAG_TYPE,
 } from "../panels/AssetsPanel.tsx";
 import type zhCN from "../i18n/zh-CN.json";
-import type { TimelineAction } from "./actions.ts";
 import { RULER_HEIGHT, type TimelineEditor, type VisibleClip } from "./editor.ts";
-import { formatTimecode } from "./frames.ts";
+import { formatTimecode, frameAt } from "./frames.ts";
 import type { Pointer } from "./gestures.ts";
 import { signedFrames, type ClipBox, type Row, type TimelineModel } from "./model.ts";
 import { TimelinePainter } from "./paint.ts";
@@ -65,17 +64,25 @@ import { pointerOf, useStage } from "./stage.ts";
 import { ToolButton } from "./ToolButton.tsx";
 import { FollowControl } from "./FollowControl.tsx";
 import { nameOfTrack, useTrackName } from "../mixer/names.ts";
-import { RippleToolIcon, RollToolIcon, SlideToolIcon, SlipToolIcon } from "./ToolIcons.tsx";
-import {
-  MarkerBubble,
-  MarkerList,
-  SectionBand,
-  markerMenu,
-  useShowsSections,
-} from "./MarkersAndSections.tsx";
+import { MarkerBubble, MarkerList, SectionBand, useShowsSections } from "./MarkersAndSections.tsx";
 import { holds } from "../workbench/hands.ts";
 import styles from "./TimelinePanel.module.css";
 import { ZoomBar } from "./ZoomBar.tsx";
+import { formatCombo } from "../workbench/keys.ts";
+import { ClipNameBox } from "./ClipNameBox.tsx";
+import { TimeBox } from "./TimeBox.tsx";
+import { TrimTools } from "./TrimTools.tsx";
+import {
+  clipMenu,
+  emptyMenu,
+  joinMenu,
+  markerMenu,
+  rulerMenu,
+  trackMenu,
+  transitionMenu,
+  type MenuGroups,
+  type MenuSite,
+} from "./menus.ts";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -88,7 +95,7 @@ interface PopupState {
   readonly x: number;
   readonly y: number;
   readonly label: string;
-  readonly groups: readonly (readonly MenuItem[])[];
+  readonly groups: MenuGroups;
 }
 
 type ShowMenu = (popup: PopupState) => void;
@@ -130,9 +137,9 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
     <div className={styles.toolbarArea}>
       <div className={styles.toolbar} role="toolbar" aria-label={t("timeline.toolbar")}>
         {/* The tools start where the timeline starts. */}
-        <span className={styles.axes} style={{ width: headerWidth }}>
-          {t("timeline.axes")}
-        </span>
+        <div className={styles.cornerTime} style={{ width: headerWidth }}>
+          <TimeBox editor={editor} />
+        </div>
         <div className={styles.middle}>
           <div className={styles.zone} role="group" aria-label={t("timeline.zone.tools")}>
             <ToolButton
@@ -151,38 +158,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
               pressed={tool === "razor"}
               onClick={() => editor.setTool("razor")}
             />
-            <ToolButton
-              name={t("timeline.action.toolRipple")}
-              usage={t("timeline.help.toolRipple")}
-              action="toolRipple"
-              icon={RippleToolIcon}
-              pressed={tool === "ripple"}
-              onClick={() => editor.setTool("ripple")}
-            />
-            <ToolButton
-              name={t("timeline.action.toolRoll")}
-              usage={t("timeline.help.toolRoll")}
-              action="toolRoll"
-              icon={RollToolIcon}
-              pressed={tool === "roll"}
-              onClick={() => editor.setTool("roll")}
-            />
-            <ToolButton
-              name={t("timeline.action.toolSlip")}
-              usage={t("timeline.help.toolSlip")}
-              action="toolSlip"
-              icon={SlipToolIcon}
-              pressed={tool === "slip"}
-              onClick={() => editor.setTool("slip")}
-            />
-            <ToolButton
-              name={t("timeline.action.toolSlide")}
-              usage={t("timeline.help.toolSlide")}
-              action="toolSlide"
-              icon={SlideToolIcon}
-              pressed={tool === "slide"}
-              onClick={() => editor.setTool("slide")}
-            />
+            <TrimTools editor={editor} />
           </div>
           <div className={styles.zone} role="group" aria-label={t("timeline.zone.switches")}>
             <ToolButton
@@ -488,27 +464,10 @@ function TrackHeader({
           x: event.clientX,
           y: event.clientY,
           label: name,
-          groups: [
-            [
-              { id: "rename", label: t("timeline.renameTrack"), run: () => setRenaming(true) },
-              {
-                id: "up",
-                label: t("timeline.moveTrackUp"),
-                run: () => editor.shiftTrack(row.id, -1),
-              },
-              {
-                id: "down",
-                label: t("timeline.moveTrackDown"),
-                run: () => editor.shiftTrack(row.id, 1),
-              },
-              {
-                id: "remove",
-                label: t("timeline.removeTrack"),
-                disabled: track.locked === true,
-                run: () => void remove(),
-              },
-            ],
-          ],
+          groups: trackMenu({ editor, t }, row, {
+            rename: () => setRenaming(true),
+            remove: () => void remove(),
+          }),
         });
       }}
     >
@@ -853,16 +812,20 @@ function ClipList({ editor }: { editor: TimelineEditor }) {
           className={styles.clipItem}
           role="option"
           aria-selected={selection.has(box.id)}
-          aria-label={t("timeline.clipLabel", {
-            name: labelOf(box),
-            track: trackNameOf(row),
-            start: timecode(box.start),
-            end: timecode(box.end),
-          })}
+          aria-label={[
+            t("timeline.clipLabel", {
+              name: labelOf(box),
+              track: trackNameOf(row),
+              start: timecode(box.start),
+              end: timecode(box.end),
+            }),
+            ...(box.clip.hidden === true ? [t("timeline.disabled")] : []),
+          ].join("，")}
           {...effectsMark(box)}
           {...syncMark(box)}
           data-flash={editor.flashesOn(box.id) || undefined}
           data-blocked={editor.flashOf("blocked", box.id) > 0 || undefined}
+          data-off={box.clip.hidden === true || undefined}
           data-ai-changed={editor.marked.has(box.id) || undefined}
           style={{ left, top, width, height }}
         />
@@ -896,7 +859,7 @@ function Surface({
 }) {
   const { t } = useTranslation();
   const workbench = useWorkbench();
-  const { input, media, keyframes, sounds } = workbench;
+  const { input, media, clipPictures, keyframes, keybindings, sounds } = workbench;
   const labelOf = useClipLabel();
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -917,36 +880,40 @@ function Surface({
     {
       paint: (element) => {
         const painter = new LanePainter(lanes, keyframes.labelOfValue);
-        return new TimelinePainter(
-          element,
-          editor,
-          (box) => labels.current(box),
-          (clip) => media.peaksOf(clip),
-          (clip) => media.stripOfClip(clip),
-          (clip) => sounds.stateOf(clip)?.state === "failed",
-          (transition, use, row) =>
+        return new TimelinePainter(element, editor, {
+          labelOf: (box) => labels.current(box),
+          peaksOf: (clip) => media.peaksOf(clip),
+          stripOf: (clip) =>
+            // A video and an image that moves have frames of their file.
+            media.stripOfClip(clip) ?? clipPictures.stripOf(clip),
+          hasFailed: (clip) => sounds.stateOf(clip)?.state === "failed",
+          transitionLabelOf: (transition, use, row) =>
             transitionName(t, transition, use, mediaOfTrack(row.track.kind)),
-          (types) => types.map((type) => effectName(t, type)).join(EFFECT_NAMES_SEPARATOR),
-          (kind, number) =>
+          effectNamesOf: (types) =>
+            types.map((type) => effectName(t, type)).join(EFFECT_NAMES_SEPARATOR),
+          newTrackName: (kind, number) =>
             t("timeline.dropNewTrack", { track: t(`timeline.track.${kind}`, { number }) }),
-          (context, theme, sharp) => {
+          besideName: (row, side) =>
+            t("timeline.newTrackBeside", {
+              track: nameOfTrack(t, row),
+              side: t(`timeline.side.${side}`),
+            }),
+          deltaText: (of, time) => t(`timeline.delta.${of}`, { time }),
+          below: (context, theme, sharp) => {
             painter.paint(context, theme, sharp);
             lanes.paintRanges(context, theme);
             paintMarquee(context, lanes, theme);
             paintSnapLine(context, lanes, theme, sharp);
           },
-          (row, side) =>
-            t("timeline.newTrackBeside", {
-              track: nameOfTrack(t, row),
-              side: t(`timeline.side.${side}`),
-            }),
-        );
+        });
       },
       repaintOn: (listener) => {
         const stopMedia = media.subscribe(listener);
+        const stopPictures = clipPictures.subscribe(listener);
         const stopSounds = sounds.subscribe(listener);
         return () => {
           stopMedia();
+          stopPictures();
           stopSounds();
         };
       },
@@ -1046,175 +1013,115 @@ function Surface({
     });
   };
 
+  /** The menu key or Shift+F10 came: the menu is about what is selected, as there is no pointer. */
+  const menuKey = useRef(false);
   const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
     event.preventDefault();
+    const { pointerType = "" } = event.nativeEvent as globalThis.PointerEvent;
     // A finger gets its menu from a long press, which TouchController decides on.
-    if (input.isTouch((event.nativeEvent as globalThis.PointerEvent).pointerType ?? "")) return;
+    if (input.isTouch(pointerType)) return;
     const box = event.currentTarget.getBoundingClientRect();
-    openMenu(pointerOf(event, event.currentTarget), box);
+    const byKey = menuKey.current;
+    menuKey.current = false;
+    if (byKey) openMenu(editor.menuPlace(), box, true);
+    else openMenu(pointerOf(event, event.currentTarget), box);
   };
 
-  const openMenu = (pointer: Pointer, box: DOMRect) => {
-    if (popups.open(pointer, box)) return;
-    const body = editor.bodyAt(pointer);
-    const onKey = body && editor.onClips?.menu?.(pointer, body);
-    if (onKey) {
-      setVolumeKey({ x: onKey.x + box.left, y: onKey.y + box.top, bubble: false });
-      return;
+  const site: MenuSite = {
+    editor,
+    t,
+    keyOf: (action) => {
+      const combo = keybindings.keysFor(`timeline.${action}`)[0];
+      return combo && formatCombo(combo, keybindings.platform);
+    },
+    hasCode: (clip) => workbench.codeOfClip(clip) !== undefined,
+    openCode: (clip) => workbench.openClipCode(clip),
+    isInAssets: (clip) => workbench.resourceOfClip(clip) !== undefined,
+    showInAssets: (clip) => workbench.showClipInAssets(clip),
+    openProperties: () => workbench.layout.openPanel("properties"),
+    soundFailed: (clip) => sounds.stateOf(clip)?.state === "failed",
+    retrySound: (clip) => sounds.retry(clip),
+  };
+
+  const openMenu = (pointer: Pointer, stageBox: DOMRect, byKey = false) => {
+    if (!byKey) {
+      if (popups.open(pointer, stageBox)) return;
+      const body = editor.bodyAt(pointer);
+      const onKey = body && editor.onClips?.menu?.(pointer, body);
+      if (onKey) {
+        setVolumeKey({ x: onKey.x + stageBox.left, y: onKey.y + stageBox.top, bubble: false });
+        return;
+      }
     }
+    const { label, groups } = menuAt(pointer);
+    if (groups.length === 0) return;
+    showMenu({ x: pointer.x + stageBox.left, y: pointer.y + stageBox.top, label, groups });
+  };
+
+  /** Selects what is at a place, and says what its menu has, see menus.ts. */
+  const menuAt = (pointer: Pointer): { readonly label: string; readonly groups: MenuGroups } => {
     const hit = editor.hitAt(pointer);
-    const x = pointer.x + box.left;
-    const y = pointer.y + box.top;
-    if (hit.kind === "marker") {
-      editor.selectMarker(hit.box.id);
-      showMenu(markerMenu(editor, hit.box, x, y, (key) => t(key as never)));
-      return;
+    const seconds = Math.max(editor.timeAt(pointer.x), 0);
+    const frame = frameAt(seconds, model.rate);
+    switch (hit.kind) {
+      case "marker":
+        editor.selectMarker(hit.box.id);
+        return { label: t("timeline.marker.title"), groups: markerMenu(site, hit.box) };
+      case "ruler":
+      case "marks":
+      case "end":
+        return { label: t("timeline.menu.ruler"), groups: rulerMenu(site, frame) };
+      case "join":
+        editor.selectJoin(hit.join.id);
+        return {
+          label: t("transition.uses.join"),
+          groups: joinMenu(site, hit.join, hit.row),
+        };
+      case "clip": {
+        const { box, row, transition } = hit;
+        if (transition) {
+          editor.selectTransition(box.id, transition);
+          return {
+            label: t(`transition.uses.${transition}`),
+            groups: transitionMenu(site, box, row, transition),
+          };
+        }
+        if (!editor.getSnapshot().selection.has(box.id)) editor.selectOnly(box.id);
+        return { label: t("timeline.clips"), groups: clipMenu(site, box, row, frame) };
+      }
+      case "lane":
+      case "empty": {
+        const row = hit.kind === "lane" ? hit.row : undefined;
+        const gap = row !== undefined && !row.track.locked && editor.selectGapAt(pointer);
+        return {
+          label: t("timeline.menu.empty"),
+          groups: emptyMenu(site, { row, seconds, frame, gap }),
+        };
+      }
     }
+  };
+
+  /** A double click opens what is there: the code of a clip, its file, or its properties. */
+  const onDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+    const pointer = pointerOf(event, event.currentTarget);
+    if (pointer.y >= RULER_HEIGHT && popups.doubleClick(pointer)) return;
+    const hit = editor.hitAt(pointer);
+    if (hit.kind === "marker") editor.editMarker(hit.box.id);
+    // The other tools do something with each click, and Shift and Ctrl choose more than one.
+    if (editor.getSnapshot().tool !== "select" || pointer.shift || pointer.mod) return;
     if (hit.kind === "join") {
-      const { join, row } = hit;
-      editor.selectJoin(join.id);
-      if (row.track.locked) return;
-      const current = join.join.transition;
-      const align = current.align ?? "center";
-      // Where it is around the cut, and taking it away. Another one takes its place from the
-      // transitions tab.
-      showMenu({
-        x,
-        y,
-        label: t("transition.uses.join"),
-        groups: [
-          JOIN_ALIGNS.map((place) => ({
-            id: `align-${place}`,
-            label: t(`transition.align.${place}`),
-            selected: align === place,
-            run: () => editor.updateJoin(join.id, { align: place }),
-          })),
-          [
-            {
-              id: "deleteJoin",
-              label: t("transition.delete"),
-              run: () => editor.removeJoin(join.id),
-            },
-          ],
-        ],
-      });
-    } else if (hit.kind === "clip" && hit.transition && !hit.row.track.locked) {
-      const { transition } = hit;
-      editor.selectTransition(hit.box.id, transition);
-      showMenu({
-        x,
-        y,
-        label: t(`transition.uses.${transition}`),
-        groups: [
-          [
-            {
-              id: "deleteTransition",
-              label: t("transition.delete"),
-              run: () => editor.setTransition(hit.box.id, transition, null),
-            },
-          ],
-        ],
-      });
-    } else if (hit.kind === "clip" && !hit.row.track.locked) {
-      if (!editor.getSnapshot().selection.has(hit.box.id)) editor.selectOnly(hit.box.id);
-      const item = (id: TimelineAction, run: () => void, disabled = false) => ({
-        id,
-        label: t(`timeline.action.${id}`),
-        run,
-        disabled,
-      });
-      const { extras } = editor;
-      const properties =
-        extras?.canOpen(hit.box) === true
-          ? [
-              {
-                id: "properties",
-                label: t(
-                  extras.isOpen(hit.box) ? "timeline.closeProperties" : "timeline.openProperties",
-                ),
-                run: () => extras.toggle(hit.box),
-              },
-            ]
-          : [];
-      // One of the two, whichever Ctrl+L would do, and moving back in step where it is not.
-      const links = [
-        ...(editor.linkAction
-          ? [
-              {
-                id: "toggleLink",
-                label: t(`timeline.${editor.linkAction}`),
-                run: () => editor.toggleLink(),
-              },
-            ]
-          : []),
-        ...(editor.outOfSync(hit.box.id)
-          ? [
-              {
-                id: "moveIntoSync",
-                label: t("timeline.moveIntoSync"),
-                run: () => editor.moveIntoSync(hit.box.id),
-              },
-            ]
-          : []),
-      ];
-      showMenu({
-        x,
-        y,
-        label: t("timeline.clips"),
-        groups: [
-          [
-            item("copy", () => editor.copySelection()),
-            item("cut", () => editor.cutSelection()),
-            item("paste", () => editor.paste(), !editor.hasClipboard),
-          ],
-          ...(properties.length > 0 ? [properties] : []),
-          [
-            item("split", () => editor.splitAtPlayhead(), !editor.canSplit),
-            {
-              id: "delete",
-              label: t("timeline.deleteClips"),
-              run: () => editor.deleteSelection(),
-              disabled: false,
-            },
-          ],
-          ...(links.length > 0 ? [links] : []),
-          ...(sounds.stateOf(hit.box.clip)?.state === "failed"
-            ? [[{ id: "retry", label: t("sound.retry"), run: () => sounds.retry(hit.box.clip) }]]
-            : []),
-        ],
-      });
-    } else if (hit.kind === "lane" && !hit.row.track.locked && !hit.row.gone) {
-      const color =
-        hit.row.track.kind === "video"
-          ? [
-              {
-                id: "add",
-                label: t("timeline.color"),
-                run: () => editor.addColorClip({ row: hit.row, seconds: hit.seconds }),
-              },
-              {
-                id: "addScene",
-                label: t("timeline.scene"),
-                run: () => editor.createScene({ lane: hit.row.top + 1, seconds: hit.seconds }),
-              },
-            ]
-          : [];
-      showMenu({
-        x,
-        y,
-        label: t("timeline.clips"),
-        groups: [
-          [
-            ...color,
-            {
-              id: "paste",
-              label: t("timeline.action.paste"),
-              run: () => editor.paste(),
-              disabled: !editor.hasClipboard,
-            },
-          ],
-        ],
-      });
+      editor.selectJoin(hit.join.id);
+      site.openProperties();
+    } else if (hit.kind === "clip" && !hit.expander && !hit.handle) {
+      if (hit.transition) {
+        editor.selectTransition(hit.box.id, hit.transition);
+        site.openProperties();
+        return;
+      }
+      const { clip } = hit.box;
+      if (site.hasCode(clip)) site.openCode(clip);
+      else if (site.isInAssets(clip)) site.showInAssets(clip);
+      else site.openProperties();
     }
   };
 
@@ -1236,12 +1143,13 @@ function Surface({
         role="group"
         aria-label={t("panel.timeline.title")}
         {...events}
-        onDoubleClick={(event) => {
-          const pointer = pointerOf(event, event.currentTarget);
-          const hit = pointer.y < RULER_HEIGHT ? editor.hitAt(pointer) : undefined;
-          if (hit?.kind === "marker") editor.editMarker(hit.box.id);
-          else popups.doubleClick(pointer);
+        onKeyDown={({ key, shiftKey }) => {
+          menuKey.current = key === "ContextMenu" || (key === "F10" && shiftKey);
         }}
+        onPointerDownCapture={() => {
+          menuKey.current = false;
+        }}
+        onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
         // The browser goes by the last of the two, and the one under the pointer changes as the
         // drop shows: without this a drop right after would not come.
@@ -1260,6 +1168,7 @@ function Surface({
         <MarkerList editor={editor} />
         <DropStatus editor={editor} />
         <KeyList area={lanes} />
+        <ClipNameBox editor={editor} />
         {model.boxes.size === 0 && <p className={styles.hint}>{t("timeline.emptyHint")}</p>}
         <div
           ref={playhead}

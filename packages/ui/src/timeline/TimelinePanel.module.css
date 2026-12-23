@@ -21,15 +21,75 @@
   border-bottom: 1px solid var(--aq-border);
 }
 
-/* The first to give way where it is narrow: buttons are for use, this only says what is under it. */
-.axes {
+/*
+ * Where the playhead is, over the headers of the tracks. The first to give way where it is narrow,
+ * down to the time itself: buttons are for use.
+ */
+.cornerTime {
+  display: flex;
   flex: 0 1 auto;
-  min-width: 0;
-  padding-left: 8px;
+  align-items: center;
+  min-width: calc(92px * var(--aq-size-scale));
+  padding: 0 4px;
   overflow: hidden;
-  color: var(--aq-text-muted);
-  text-overflow: ellipsis;
+}
+
+.time,
+.timeInput {
+  height: calc(24px * var(--aq-size-scale));
+  min-width: 0;
+  padding: 0 6px;
+  color: var(--aq-now);
+  font: inherit;
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-14);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-control);
+}
+
+.time {
+  overflow: hidden;
+  cursor: text;
+}
+
+.time:focus-visible {
+  outline-offset: -2px;
+}
+
+.time:hover {
+  background: var(--aq-bg-input);
+  border-color: var(--aq-border);
+}
+
+.timeInput {
+  width: 100%;
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-input);
+  border-color: var(--aq-you);
+  outline: none;
+}
+
+.timeInput[aria-invalid] {
+  color: var(--aq-danger-text);
+  border-color: var(--aq-danger-text);
+}
+
+/* The name of a clip, open to change where the clip shows it. */
+.clipName {
+  position: absolute;
+  z-index: 3;
+  height: calc(20px * var(--aq-size-scale));
+  padding: 0 5px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-clip);
+  outline: none;
 }
 
 .middle {
@@ -635,6 +695,18 @@
 
 .follow .switch {
   padding-right: 3px;
+}
+
+/* A tool and a narrow arrow right beside it for the ones that share its place. */
+.split {
+  display: inline-flex;
+  align-items: stretch;
+  margin-right: 6px;
+}
+
+.split .button {
+  padding-right: 4px;
+  border-radius: var(--aq-radius-control) 0 0 var(--aq-radius-control);
 }
 
 .followArrow {

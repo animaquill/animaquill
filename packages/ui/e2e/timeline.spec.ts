@@ -5,6 +5,7 @@ import {
   content,
   expect,
   newAsset,
+  openTimelineMenu,
   waitSaved,
   tab,
   test,
@@ -118,8 +119,8 @@ test.describe("adding clips", () => {
   });
 
   test("can be done from the menu bar", async ({ page }) => {
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    await page.getByRole("menuitem", { name: "添加纯色片段" }).click();
+    const menu = await openTimelineMenu(page, "添加");
+    await menu.getByRole("menuitem", { name: "添加纯色片段" }).click();
     await expect(clips(page)).toHaveCount(1);
   });
 
@@ -828,7 +829,7 @@ test.describe("deleting", () => {
     await page.keyboard.press("Home");
     await settle(page);
     await page.mouse.click(...(await middleOf(clips(page).first())), { button: "right" });
-    await page.getByRole("menuitem", { name: "删除片段" }).click();
+    await page.getByRole("menuitem", { name: "删除", exact: true }).click();
     await expect(clips(page)).toHaveCount(0);
   });
 });
@@ -854,7 +855,11 @@ test.describe("menus", () => {
     await page.keyboard.press("Home");
     await settle(page);
     await page.mouse.click(...(await middleOf(clips(page).first())), { button: "right" });
-    await page.keyboard.press("End");
+    // Down to it from the first: the menu ends with the properties, and no longer with this.
+    const remove = page.getByRole("menuitem", { name: "删除", exact: true });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(remove).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(clips(page)).toHaveCount(0);
   });
@@ -1005,8 +1010,8 @@ test.describe("behind another tab", () => {
   test("zooming with its tab closed does no harm", async ({ page }) => {
     await tab(page, "timeline").click({ button: "middle" });
     await expect(tab(page, "timeline")).toHaveCount(0);
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    await page.getByRole("menuitem", { name: "放大" }).click();
+    const menu = await openTimelineMenu(page, "缩放和跟随");
+    await menu.getByRole("menuitem", { name: "放大" }).click();
     await page.getByRole("button", { name: "视图" }).click();
     await page.getByRole("menuitem", { name: "时间轴" }).click();
     await expect(stage(page)).toBeVisible();
@@ -1412,7 +1417,8 @@ test.describe("the toolbar", () => {
 
   test("keeps tools, switches and actions apart", async ({ page }) => {
     const zone = (name: string) => panel(page).getByRole("group", { name, exact: true });
-    await expect(zone("工具").getByRole("button")).toHaveCount(6);
+    // Two tools, and the four that trim behind one button with an arrow.
+    await expect(zone("工具").getByRole("button")).toHaveCount(4);
     await expect(zone("开关").getByRole("button")).toHaveCount(4);
     await expect(zone("操作").getByRole("button", { name: "在播放头切割" })).toBeVisible();
   });

@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
-import { content, expect, resourcesIn, test, newAsset, showTab } from "./support.ts";
+import {
+  content,
+  expect,
+  resourcesIn,
+  test,
+  newAsset,
+  openTimelineMenu,
+  showTab,
+} from "./support.ts";
 
 /** In and out, and J, K and L. */
 
@@ -104,22 +112,16 @@ test.describe("in and out", () => {
   test("are in the menu, with their keys, and greyed out while there is nothing to clear", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    const menu = page.getByRole("menu");
+    const menu = await openTimelineMenu(page, "入点和出点");
     await expect(menu.getByRole("menuitem", { name: /^标记入点/ })).toContainText("I");
     await expect(menu.getByRole("menuitem", { name: /^标记出点/ })).toContainText("O");
     await expect(menu.getByRole("menuitem", { name: /^清除入点和出点/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^清除入点$/ })).toBeDisabled();
     await menu.getByRole("menuitem", { name: /^标记入点/ }).click();
     await expect(inPoint(page)).toBeVisible();
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    await expect(
-      page.getByRole("menu").getByRole("menuitem", { name: /^清除入点$/ }),
-    ).toBeEnabled();
-    await page
-      .getByRole("menu")
-      .getByRole("menuitem", { name: /^清除入点$/ })
-      .click();
+    const again = await openTimelineMenu(page, "入点和出点");
+    await expect(again.getByRole("menuitem", { name: /^清除入点$/ })).toBeEnabled();
+    await again.getByRole("menuitem", { name: /^清除入点$/ }).click();
     await expect(inPoint(page)).toHaveCount(0);
   });
 });
@@ -388,13 +390,13 @@ test.describe("markers", () => {
   });
 
   test("are in the menu, with their keys", async ({ page }) => {
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    const menu = page.getByRole("menu");
+    const menu = await openTimelineMenu(page, "标记和段落");
     await expect(menu.getByRole("menuitem", { name: /^添加标记/ })).toContainText("M");
     await expect(menu.getByRole("menuitem", { name: /^转到下一个标记/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^在播放头分段/ })).toBeDisabled();
     // Delete takes away whatever is selected: markers, transitions, keys or clips.
-    await expect(menu.getByRole("menuitem", { name: /^删除(?!片段)/ })).toHaveCount(1);
+    const all = page.getByRole("menu", { name: "时间轴", exact: true });
+    await expect(all.getByRole("menuitem", { name: /^删除(?!片段)/ })).toHaveCount(1);
     await menu.getByRole("menuitem", { name: /^添加标记/ }).click();
     await expect(markers(page)).toHaveCount(1);
   });
@@ -405,11 +407,8 @@ test.describe("sections", () => {
     await stage(page).focus();
     await page.keyboard.press("Home");
     await stepRight(page, frame);
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    await page
-      .getByRole("menu")
-      .getByRole("menuitem", { name: /^在播放头分段/ })
-      .click();
+    const menu = await openTimelineMenu(page, "标记和段落");
+    await menu.getByRole("menuitem", { name: /^在播放头分段/ }).click();
   }
 
   test("show once there are two, whose boundary drags, and merge back into one", async ({
@@ -483,11 +482,8 @@ test.describe("markers and sections in light colours", () => {
     await stage(page).focus();
     await page.keyboard.press("Home");
     await stepRight(page, 60);
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    await page
-      .getByRole("menu")
-      .getByRole("menuitem", { name: /^在播放头分段/ })
-      .click();
+    const menu = await openTimelineMenu(page, "标记和段落");
+    await menu.getByRole("menuitem", { name: /^在播放头分段/ }).click();
     await expect(band(page)).toBeVisible();
     await shootTop(page, "sections-light.png");
   });
@@ -972,9 +968,9 @@ test.describe("ripple edits", () => {
   test("are in the menu, with their keys, and greyed out while there is nothing to do", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem", { name: /^波纹删除/ })).toBeDisabled();
+    const menu = await openTimelineMenu(page, "修剪和插入");
+    const all = page.getByRole("menu", { name: "时间轴", exact: true });
+    await expect(all.getByRole("menuitem", { name: /^波纹删除/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^抬起/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^提取/ })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: /^抬起/ })).toContainText(";");
@@ -1157,12 +1153,13 @@ test.describe("ripple trims", () => {
   test("are in the menu, with their keys, and greyed out while there is nothing to do", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "时间轴", exact: true }).click();
-    const menu = page.getByRole("menu");
+    const menu = await openTimelineMenu(page, "修剪和插入");
+    const all = page.getByRole("menu", { name: "时间轴", exact: true });
+    await expect(all.getByRole("menuitem", { name: /^插入粘贴/ })).toBeDisabled();
+    await expect(all.getByRole("menuitem", { name: /^插入粘贴/ })).toContainText("V");
     for (const [name, key] of [
       ["波纹修剪开头到播放头", "Q"],
       ["波纹修剪结尾到播放头", "W"],
-      ["插入粘贴", "V"],
       ["插入选中的素材", ","],
       ["覆盖选中的素材", "."],
     ]) {
@@ -1170,7 +1167,10 @@ test.describe("ripple trims", () => {
       await expect(item).toBeDisabled();
       await expect(item).toContainText(key as string);
     }
-    await expect(menu.getByRole("menuitemradio", { name: /^波纹编辑工具/ })).toContainText("B");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    const tools = await openTimelineMenu(page, "工具");
+    await expect(tools.getByRole("menuitemradio", { name: /^波纹编辑工具/ })).toContainText("B");
   });
 });
 

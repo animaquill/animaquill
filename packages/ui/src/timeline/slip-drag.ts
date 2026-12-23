@@ -121,7 +121,6 @@ const ONE_FRAME = (rate: FrameRate) => frameTime(1, rate);
 export class SlipGesture implements Gesture {
   readonly #host: GestureHost;
   readonly #box: ClipBox;
-  readonly #row: Row;
   readonly #press: Pointer;
   readonly #items: readonly Placed[];
   readonly #bounds = new Bounds();
@@ -132,7 +131,6 @@ export class SlipGesture implements Gesture {
   constructor(host: GestureHost, box: ClipBox, row: Row, press: Pointer, done?: () => void) {
     this.#host = host;
     this.#box = box;
-    this.#row = row;
     this.#press = press;
     this.#done = done;
     this.#items = [{ box, row }, ...partnersOf(host.model, box, press.alt)];
@@ -169,9 +167,11 @@ export class SlipGesture implements Gesture {
       clips,
       held: { clips: held, seconds },
       delta: {
-        row: this.#row,
-        seconds: (start + end) / 2,
         frames: -framesIn(by, model.rate),
+        of: "content",
+        now: framesIn(add(clipOffset(this.#box.clip), by), model.rate),
+        x: pointer.x,
+        y: pointer.y,
       },
     });
   }
@@ -212,7 +212,6 @@ interface Sliding extends Placed {
 export class SlideGesture implements Gesture {
   readonly #host: GestureHost;
   readonly #box: ClipBox;
-  readonly #row: Row;
   readonly #press: Pointer;
   readonly #items: readonly Sliding[];
   readonly #bounds = new Bounds();
@@ -224,7 +223,6 @@ export class SlideGesture implements Gesture {
   constructor(host: GestureHost, box: ClipBox, row: Row, press: Pointer, done?: () => void) {
     this.#host = host;
     this.#box = box;
-    this.#row = row;
     this.#press = press;
     this.#done = done;
     const { model } = host;
@@ -306,9 +304,11 @@ export class SlideGesture implements Gesture {
       clips,
       held: { clips: held, seconds: toSeconds(add(clipStart(box.clip), by)) },
       delta: {
-        row: this.#row,
-        seconds: (box.start + box.end) / 2 + shift,
         frames: framesIn(by, model.rate),
+        of: "start",
+        now: framesIn(add(clipStart(box.clip), by), model.rate),
+        x: pointer.x,
+        y: pointer.y,
       },
       ...(snapped ? { snap: snapped.seconds } : {}),
     });
@@ -362,7 +362,6 @@ interface Cut {
  */
 export class RollGesture implements Gesture {
   readonly #host: GestureHost;
-  readonly #row: Row;
   readonly #press: Pointer;
   readonly #cuts: readonly Cut[];
   readonly #bounds = new Bounds();
@@ -380,7 +379,6 @@ export class RollGesture implements Gesture {
     done?: () => void,
   ) {
     this.#host = host;
-    this.#row = row;
     this.#press = press;
     this.#done = done;
     const { model } = host;
@@ -460,7 +458,13 @@ export class RollGesture implements Gesture {
     host.setPreview({
       clips,
       held: { clips: held, seconds: cut },
-      delta: { row: this.#row, seconds: cut, frames: framesIn(by, model.rate) },
+      delta: {
+        frames: framesIn(by, model.rate),
+        of: "cut",
+        now: framesIn(add(main.at, by), model.rate),
+        x: pointer.x,
+        y: pointer.y,
+      },
       ...(point && !home ? { snap: point.seconds } : {}),
     });
   }

@@ -6,3 +6,8 @@
 - 选中不等于能改：改片段的操作要走 `TimelineEditor` 的 `#changeable`，不要直接用选中集合。连带改到锁定轨道上的东西（切割时链接的片段）也由界面挡住，比如 `clip.split` 的 `keep`。
 - 音量线在 `volume-line.ts`（不碰 DOM）和 `../keyframes/volume-lines.ts`（`ClipExtras`），加关键帧的修饰键只在 `ADD_KEY_MODIFIER` 一处。
 - 命令怎么处理衔接转场见 `packages/core/CLAUDE.md`。
+- 右键菜单都从 `menus.ts`（不碰 DOM）来，按点到的东西分组。现在做不了的不放进去，不放灰的。
+- 片段的颜色按 `clip-kinds.ts` 的七种取 `--aq-clip-*`。画在画布上的颜色都从 `stage-painter.ts` 的 `readTheme` 来，不写死。
+- 停用的片段用变淡和划掉的眼睛说，不画斜线：斜线留给 AI 还没做到的那半截。
+- 场景和图片片段的缩略图由 `../media/clip-pictures.ts`（`ClipPictures`）做：只给看得见的片段、停手以后、用单独的看不见的导出合成器，播放、拖动、导出、有对话框时让路。画布每帧都问 `stripOf`，它不能算东西，也不能渲染。
+- 缩略图不能耗掉预览、导出和 AI 看画面共用的场景来源：只用固定的一个（`pictureOrigin`），卡死过一次这个页面里就不再渲场景（存过的照读），失败按场景和版本记，预览里停掉的、还没跑起来的和安全模式按住的都不碰；跑之前先记进打开记录（`noteStarting`），否则把页面带崩的场景下次打开还会自己跑。

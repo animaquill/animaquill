@@ -7,6 +7,7 @@ import {
   test as base,
   type BrowserContext,
   type Frame,
+  type Locator,
   type Page,
 } from "@playwright/test";
 
@@ -157,6 +158,21 @@ export async function chooseFromMenu(page: Page, menu: string, item: string) {
   }
   await header.getByRole("button", { name: menu, exact: true }).click();
   await page.getByRole("menu").getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/**
+ * Opens one of the menus inside the menu of the timeline, such as "标记和段落", and resolves to it.
+ * What people do all the time is right in the menu; the rest is in these by what it is about.
+ */
+export async function openTimelineMenu(page: Page, inside: string): Promise<Locator> {
+  await page.locator("header").getByRole("button", { name: "时间轴", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "时间轴", exact: true })
+    .getByRole("menuitem", { name: inside, exact: true })
+    .click();
+  const menu = page.getByRole("menu", { name: inside, exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
 /** Creates a project the way people do. */

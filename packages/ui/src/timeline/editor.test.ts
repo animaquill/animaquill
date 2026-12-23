@@ -5714,7 +5714,7 @@ describe("nudging, slipping, sliding and rolling", () => {
     expect(editor.held?.clips.get("f")).toEqual({ start: "2", duration: "2", offset: "1.5" });
     expect(editor.held?.clips.get("s")).toEqual({ start: "2", duration: "2", offset: "1.5" });
     expect(editor.held?.seconds).toBe(2);
-    expect(editor.preview?.delta?.frames).toBe(-15);
+    expect(editor.preview?.delta).toMatchObject({ frames: -15, of: "content", now: 45 });
     // Over the second half, the last frame.
     editor.drag(at(3.5));
     expect(editor.held?.seconds).toBeCloseTo(4 - 1 / 30, 6);
@@ -5757,7 +5757,7 @@ describe("nudging, slipping, sliding and rolling", () => {
     expect(editor.preview?.clips?.get("c")).toMatchObject({ start: 3.5, end: 5 });
     expect(editor.held?.clips.get("c")).toEqual({ start: "3.5", duration: "1.5", offset: "3.5" });
     expect(editor.held?.seconds).toBe(2.5);
-    expect(editor.preview?.delta?.frames).toBe(15);
+    expect(editor.preview?.delta).toMatchObject({ frames: 15, of: "start", now: 75 });
     editor.release(at(3.0));
     expect([span(clip("a")), span(clip("b")), span(clip("c"))]).toEqual([
       "0+2.5@0",
@@ -5791,7 +5791,7 @@ describe("nudging, slipping, sliding and rolling", () => {
     expect(editor.preview?.clips?.get("b")).toMatchObject({ start: 2.5, end: 4 });
     expect(editor.preview?.clips?.get("sb")).toMatchObject({ start: 3.5, end: 5 });
     expect(editor.held?.seconds).toBe(2.5);
-    expect(editor.preview?.delta?.frames).toBe(15);
+    expect(editor.preview?.delta).toMatchObject({ frames: 15, of: "cut", now: 75 });
     editor.release(edge(at(2.5), -2));
     expect([span(clip("a")), span(clip("b")), span(clip("sa")), span(clip("sb"))]).toEqual([
       "0+2.5@0",
@@ -5876,6 +5876,122 @@ describe("nudging, slipping, sliding and rolling", () => {
     expect(editor.preview?.delta?.frames).toBe(-30);
     editor.release(edge(at(3), -2));
     expect(editor.held).toBeUndefined();
+  });
+});
+
+describe("what a drag says next to the pointer", () => {
+  it("is how far a clip moved and where it starts now", async () => {
+    const { editor, addClip, at } = await setup();
+    addClip("a", 1, 2);
+    editor.press(at(2));
+    editor.drag(at(3));
+    const to = at(4);
+    editor.drag(to);
+    expect(editor.preview?.delta).toEqual({ frames: 60, of: "start", now: 90, x: to.x, y: to.y });
+    editor.release(to);
+    expect(editor.preview).toBeUndefined();
+  });
+
+  it("is how much longer or shorter a clip gets, and how long it is now", async () => {
+    const { editor, addClip, at } = await setup();
+    addClip("a", 1, 2);
+    const grab = { ...at(3), x: at(3).x - 2 };
+    editor.press(grab);
+    editor.drag({ ...grab, x: at(2.5).x - 2 });
+    editor.drag({ ...grab, x: at(2).x - 2 });
+    expect(editor.preview?.delta).toMatchObject({ frames: -30, of: "length", now: 30 });
+    editor.cancelDrag();
+    // At its start, dragging to the right makes it shorter.
+    const start = { ...at(1), x: at(1).x + 2 };
+    editor.press(start);
+    editor.drag({ ...start, x: at(1.3).x + 2 });
+    editor.drag({ ...start, x: at(1.5).x + 2 });
+    expect(editor.preview?.delta).toMatchObject({ frames: -15, of: "length", now: 45 });
+    editor.cancelDrag();
+  });
+});
+
+describe("names of clips, and turning them off", () => {
+  it("names a clip and its partner, and takes the name away again", async () => {
+    const { editor, addClip, clip, audio, store } = await setup();
+    addClip("v", 0, 2, undefined, { link: "L" });
+    addClip("s", 0, 2, audio, { link: "L" });
+    editor.selectOnly("v");
+    editor.renameClip(editor.clipToRename);
+    expect(editor.getSnapshot().renaming).toBe("v");
+    editor.nameClip("v", "  开场 ");
+    expect([clip("v").name, clip("s").name]).toEqual(["开场", "开场"]);
+    store.undo();
+    expect([clip("v").name, clip("s").name]).toEqual([undefined, undefined]);
+    store.redo();
+    editor.nameClip("v", " ");
+    expect([clip("v").name, clip("s").name]).toEqual([undefined, undefined]);
+  });
+
+  it("closes the name of a clip that goes", async () => {
+    const { editor, addClip, store } = await setup();
+    addClip("a", 0, 2);
+    editor.renameClip("a");
+    store.execute({ type: "clip.remove", params: { timeline: "main", clips: ["a"] } });
+    expect(editor.getSnapshot().renaming).toBeUndefined();
+  });
+
+  it("does not rename on a locked track, nor several clips that are not one thing", async () => {
+    const { editor, addClip, store, video } = await setup();
+    addClip("a", 0, 2);
+    addClip("b", 2, 2);
+    editor.selectAll();
+    expect(editor.clipToRename).toBeUndefined();
+    store.execute({
+      type: "track.update",
+      params: { timeline: "main", track: video, changes: { locked: true } },
+    });
+    editor.renameClip("a");
+    expect(editor.getSnapshot().renaming).toBeUndefined();
+    expect(editor.enableAction).toBeUndefined();
+  });
+
+  it("turns all of them off where some are on, in one step", async () => {
+    const { editor, addClip, clip, store } = await setup();
+    addClip("a", 0, 2, undefined, { hidden: true });
+    addClip("b", 2, 2);
+    editor.selectAll();
+    editor.toggleEnabled();
+    expect([clip("a").hidden, clip("b").hidden]).toEqual([true, true]);
+    store.undo();
+    expect([clip("a").hidden, clip("b").hidden]).toEqual([true, undefined]);
+    editor.selectOnly("a");
+    editor.toggleEnabled();
+    expect(clip("a").hidden).toBeUndefined();
+  });
+});
+
+describe("the trimming tool used last", () => {
+  it("stays on the button, also in the next window", async () => {
+    const { editor, saved } = await setup();
+    expect(editor.getSnapshot().trimTool).toBe("ripple");
+    editor.setTool("slip");
+    editor.setTool("select");
+    expect(editor.getSnapshot().trimTool).toBe("slip");
+    expect([...saved.values()]).toContainEqual(expect.objectContaining({ trimTool: "slip" }));
+  });
+});
+
+describe("where the menu key opens a menu", () => {
+  it("is on what is selected, or at the playhead", async () => {
+    const { editor, addClip, onRuler } = await setup();
+    addClip("a", 0, 2);
+    addClip("b", 4, 2);
+    editor.selectOnly("b");
+    expect(editor.hitAt(editor.menuPlace())).toMatchObject({ kind: "clip", box: { id: "b" } });
+    editor.clearSelection();
+    editor.goTo(90);
+    expect(editor.hitAt(editor.menuPlace())).toMatchObject({ kind: "lane" });
+    editor.selectGapAt({ ...onRuler(3), y: editor.menuPlace().y });
+    expect(editor.getSnapshot().gap).toBeDefined();
+    expect(editor.hitAt(editor.menuPlace())).toMatchObject({ kind: "lane" });
+    editor.selectMarker(editor.addMarker(200));
+    expect(editor.hitAt(editor.menuPlace())).toMatchObject({ kind: "marker" });
   });
 });
 

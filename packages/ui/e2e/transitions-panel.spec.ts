@@ -487,6 +487,53 @@ test("take the place of one, as long as it was, and go with Delete or a button",
   await expect(properties(page).getByRole("region", { name: "推入" })).toHaveCount(0);
 });
 
+test("have a menu, and a double click opens what people can set", async ({ page }) => {
+  await open(page);
+  const timeline = content(page, "timeline").getByRole("group", { name: "时间轴", exact: true });
+  const region = properties(page).getByRole("region", { name: "推入" });
+  const choice = (name: string) => page.getByRole("menu").getByText(name, { exact: true });
+  const rightClick = async (at: { x: number; y: number }) => {
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await expect(page.getByRole("menu")).toBeVisible();
+  };
+  // At the edge of a clip.
+  await drag(page, "推入", await onTop(page, 2, 0.2));
+  await expect(region).toBeVisible();
+  await timeline.focus();
+  await page.keyboard.press("Escape");
+  await expect(region).toHaveCount(0);
+  const edge = await onTop(page, 2, 0.1);
+  await page.mouse.dblclick(edge.x, edge.y);
+  await expect(region).toBeVisible();
+  await rightClick(edge);
+  await choice("属性").click();
+  await expect(region).toBeVisible();
+  await rightClick(edge);
+  await choice("删除转场").click();
+  await expect(region).toHaveCount(0);
+  // On the cut between two, where it can also go to either side.
+  const joined = properties(page).getByText("红 → 绿");
+  const green = await boxOf(clips(page).nth(1));
+  await drag(page, "叠化", { x: green.x + 1, y: green.y + green.height / 2 });
+  await expect(joined).toBeVisible();
+  const cut = await onTop(page, 1, 0.02);
+  await rightClick(cut);
+  await expect(page.getByRole("menuitemradio")).toHaveCount(3);
+  await expect(page.getByRole("menuitemradio", { checked: true })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await timeline.focus();
+  await page.keyboard.press("Escape");
+  await expect(joined).toHaveCount(0);
+  await page.mouse.dblclick(cut.x, cut.y);
+  await expect(joined).toBeVisible();
+  // The menu key is about it too, as it is selected.
+  await timeline.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menuitemradio")).toHaveCount(3);
+  await choice("删除转场").click();
+  await expect(joined).toHaveCount(0);
+});
+
 test("work from the keyboard: arrows move, Enter puts one on", async ({ page }) => {
   await open(page);
   await page.mouse.click(...xy(await onClip(page, 2, 0.5)));

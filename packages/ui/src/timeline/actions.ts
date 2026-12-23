@@ -1,5 +1,5 @@
 import type zhCN from "../i18n/zh-CN.json";
-import type { Action, ActionRegistry } from "../workbench/actions.ts";
+import type { Action, ActionMenu, ActionRegistry } from "../workbench/actions.ts";
 import type { TimelineEditor } from "./editor.ts";
 
 export type TimelineAction = keyof typeof zhCN.timeline.action;
@@ -19,6 +19,52 @@ export interface LaneKeys {
   cutSelected(): void;
   paste(): void;
 }
+
+/** The groups of the menu of the timeline, by what is in them. */
+type MenuGroup =
+  | "clipboard"
+  | "edit"
+  | "clip"
+  | "add"
+  | "tracks"
+  | "trim"
+  | "marked"
+  | "chosen"
+  | "nudge"
+  | "slip"
+  | "tools"
+  | "switches"
+  | "play"
+  | "marks"
+  | "goToMarks"
+  | "markers"
+  | "sections"
+  | "zoom"
+  | "rows"
+  | "follow";
+
+/** The groups that are in menus of their own: which one, and with what together there. */
+const SUBMENUS: Partial<
+  Record<MenuGroup, readonly [id: keyof typeof zhCN.timeline.submenu, part: string]>
+> = {
+  add: ["add", "clips"],
+  tracks: ["add", "tracks"],
+  trim: ["trim", "trim"],
+  marked: ["trim", "marked"],
+  chosen: ["trim", "chosen"],
+  nudge: ["move", "nudge"],
+  slip: ["move", "slip"],
+  tools: ["tools", "tools"],
+  switches: ["tools", "switches"],
+  play: ["play", "play"],
+  marks: ["marks", "marks"],
+  goToMarks: ["marks", "goTo"],
+  markers: ["markers", "markers"],
+  sections: ["markers", "sections"],
+  zoom: ["view", "zoom"],
+  rows: ["view", "rows"],
+  follow: ["view", "follow"],
+};
 
 /** Keys as people know them from Premiere. Everything can be changed in the list of shortcuts. */
 export function registerTimelineActions(
@@ -40,6 +86,21 @@ export function registerTimelineActions(
     for (const box of boxes) if (extras?.isOpen(box) === closing) extras.toggle(box);
   };
 
+  /**
+   * Where the groups are in the menu of the timeline: what people do all the time is right there,
+   * and the rest in menus of its own by what it is about, so that the menu fits on any screen.
+   */
+  const placeOf = (group: MenuGroup): Pick<ActionMenu, "group" | "submenu" | "last"> => {
+    const place = SUBMENUS[group];
+    if (!place) return { group };
+    const [id, part] = place;
+    return {
+      group: "more",
+      last: true,
+      submenu: { id, title: (t) => t(`timeline.submenu.${id}`), part },
+    };
+  };
+
   const add = (
     id: TimelineAction,
     run: () => void,
@@ -47,7 +108,7 @@ export function registerTimelineActions(
       group,
       ...extra
     }: Pick<Action, "keys" | "repeats" | "enabled" | "selected" | "release"> & {
-      readonly group?: string;
+      readonly group?: MenuGroup;
     } = {},
   ) =>
     actions.register({
@@ -59,76 +120,16 @@ export function registerTimelineActions(
       enabled: hasTimeline,
       ...(group === undefined
         ? {}
-        : { menu: { name: "timeline", group, title: (t) => t(`timeline.action.${id}`) } }),
+        : {
+            menu: {
+              name: "timeline",
+              ...placeOf(group),
+              title: (t) => t(`timeline.action.${id}`),
+            },
+          }),
       ...extra,
     });
 
-  add("addColor", () => editor.addColorClip(), { group: "add" });
-  add("addScene", () => editor.createScene(), { group: "add" });
-  add("addSound", () => editor.createSound(), { group: "add" });
-  add("addVideoTrack", () => editor.addTrack("video"), { group: "add" });
-  add("addAudioTrack", () => editor.addTrack("audio"), { group: "add" });
-  add("addCaptionTrack", () => editor.addTrack("caption"), { group: "add" });
-
-  add("split", () => editor.splitAtPlayhead(), {
-    keys: ["mod+k"],
-    enabled: () => editor.canSplit,
-    group: "edit",
-  });
-  // Ctrl+L, as in Premiere. Chrome and Firefox give it to the page first, and the address bar
-  // does not get it when the page keeps it (tried with real key presses, 2026-11-17). The menu
-  // says which of the two it does now.
-  actions.register({
-    id: "timeline.toggleLink",
-    title: (t) => t("timeline.command", { action: t("timeline.action.toggleLink") }),
-    run: () => editor.toggleLink(),
-    keys: ["mod+l"],
-    scope: "timeline",
-    enabled: () => editor.canLink || editor.canUnlink,
-    menu: {
-      name: "timeline",
-      group: "edit",
-      title: (t) => t(`timeline.${editor.linkAction ?? "link"}`),
-    },
-  });
-  add(
-    "delete",
-    () => {
-      if (hasKeys()) keys.deleteSelected();
-      else editor.deleteSelection();
-    },
-    {
-      keys: ["delete", "backspace"],
-      enabled: () => hasKeys() || editor.canChangeSelection,
-      group: "edit",
-    },
-  );
-  // Premiere closes what goes with Shift+Delete; on a Mac keyboard that is Shift+Backspace.
-  add("rippleDelete", () => editor.rippleDelete(), {
-    keys: ["shift+delete", "shift+backspace"],
-    enabled: () => !hasKeys() && editor.canRippleDelete,
-    group: "edit",
-  });
-  // Lift and extract between in and out, with the keys of Premiere.
-  add("lift", () => editor.lift(), { keys: [";"], enabled: () => editor.canLift, group: "edit" });
-  add("extract", () => editor.extract(), {
-    keys: ["'"],
-    enabled: () => editor.canLift,
-    group: "edit",
-  });
-  // Ripple trims to the playhead, Q and W as in Premiere.
-  add("rippleTrimStart", () => editor.rippleTrimToPlayhead("start"), {
-    keys: ["q"],
-    enabled: () => editor.canRippleTrim,
-    group: "edit",
-  });
-  add("rippleTrimEnd", () => editor.rippleTrimToPlayhead("end"), {
-    keys: ["w"],
-    enabled: () => editor.canRippleTrim,
-    group: "edit",
-  });
-  add("selectAll", () => editor.selectAll(), { keys: ["mod+a"], group: "edit" });
-  add("toggleProperties", toggleProperties, { keys: ["u"], enabled: hasSelection, group: "edit" });
   const whileSelected = () => hasTimeline() && (hasSelection() || hasKeys());
   add(
     "copy",
@@ -170,6 +171,13 @@ export function registerTimelineActions(
     group: "clipboard",
   });
 
+  add("addColor", () => editor.addColorClip(), { group: "add" });
+  add("addScene", () => editor.createScene(), { group: "add" });
+  add("addSound", () => editor.createSound(), { group: "add" });
+  add("addVideoTrack", () => editor.addTrack("video"), { group: "tracks" });
+  add("addAudioTrack", () => editor.addTrack("audio"), { group: "tracks" });
+  add("addCaptionTrack", () => editor.addTrack("caption"), { group: "tracks" });
+
   // Nudging clips by frames, with the keys of Premiere. Alt+Left is Back in a browser on Windows:
   // it stays taken as long as there is a timeline, also with nothing selected, so that a slip of
   // the hand does not leave the page (Chrome and Firefox give it to the page first, tried with real
@@ -194,18 +202,88 @@ export function registerTimelineActions(
     group: "nudge",
   });
   for (const [id, run, key, group] of [
-    ["slipLeft", () => editor.slip(-1), "mod+alt+left", "nudge"],
-    ["slipRight", () => editor.slip(1), "mod+alt+right", "nudge"],
+    ["slipLeft", () => editor.slip(-1), "mod+alt+left", "slip"],
+    ["slipRight", () => editor.slip(1), "mod+alt+right", "slip"],
     ["slipLeftFive", () => editor.slip(-5), "mod+alt+shift+left", undefined],
     ["slipRightFive", () => editor.slip(5), "mod+alt+shift+right", undefined],
-    ["slideLeft", () => editor.slide(-1), "alt+,", "nudge"],
-    ["slideRight", () => editor.slide(1), "alt+.", "nudge"],
+    ["slideLeft", () => editor.slide(-1), "alt+,", "slip"],
+    ["slideRight", () => editor.slide(1), "alt+.", "slip"],
     ["slideLeftFive", () => editor.slide(-5), "alt+shift+,", undefined],
     ["slideRightFive", () => editor.slide(5), "alt+shift+.", undefined],
   ] as const) {
     add(id, run, { keys: [key], repeats: true, enabled: canNudge, ...(group && { group }) });
   }
 
+  add("split", () => editor.splitAtPlayhead(), {
+    keys: ["mod+k"],
+    enabled: () => editor.canSplit,
+    group: "edit",
+  });
+  // Ctrl+L, as in Premiere. Chrome and Firefox give it to the page first, and the address bar
+  // does not get it when the page keeps it (tried with real key presses, 2026-11-17). The menu
+  // says which of the two it does now.
+  actions.register({
+    id: "timeline.toggleLink",
+    title: (t) => t("timeline.command", { action: t("timeline.action.toggleLink") }),
+    run: () => editor.toggleLink(),
+    keys: ["mod+l"],
+    scope: "timeline",
+    enabled: () => editor.canLink || editor.canUnlink,
+    menu: {
+      name: "timeline",
+      group: "clip",
+      title: (t) => t(`timeline.${editor.linkAction ?? "link"}`),
+    },
+  });
+  // F2 as for a name anywhere in Windows; Shift+E as in Premiere.
+  add("renameClip", () => editor.renameClip(editor.clipToRename), {
+    keys: ["f2"],
+    enabled: () => editor.clipToRename !== undefined,
+    group: "clip",
+  });
+  add("toggleEnabled", () => editor.toggleEnabled(), {
+    keys: ["shift+e"],
+    enabled: () => editor.enableAction !== undefined,
+    group: "clip",
+  });
+  add(
+    "delete",
+    () => {
+      if (hasKeys()) keys.deleteSelected();
+      else editor.deleteSelection();
+    },
+    {
+      keys: ["delete", "backspace"],
+      enabled: () => hasKeys() || editor.canChangeSelection,
+      group: "edit",
+    },
+  );
+  // Premiere closes what goes with Shift+Delete; on a Mac keyboard that is Shift+Backspace.
+  add("rippleDelete", () => editor.rippleDelete(), {
+    keys: ["shift+delete", "shift+backspace"],
+    enabled: () => !hasKeys() && editor.canRippleDelete,
+    group: "edit",
+  });
+  // Lift and extract between in and out, with the keys of Premiere.
+  add("lift", () => editor.lift(), { keys: [";"], enabled: () => editor.canLift, group: "marked" });
+  add("extract", () => editor.extract(), {
+    keys: ["'"],
+    enabled: () => editor.canLift,
+    group: "marked",
+  });
+  // Ripple trims to the playhead, Q and W as in Premiere.
+  add("rippleTrimStart", () => editor.rippleTrimToPlayhead("start"), {
+    keys: ["q"],
+    enabled: () => editor.canRippleTrim,
+    group: "trim",
+  });
+  add("rippleTrimEnd", () => editor.rippleTrimToPlayhead("end"), {
+    keys: ["w"],
+    enabled: () => editor.canRippleTrim,
+    group: "trim",
+  });
+  add("selectAll", () => editor.selectAll(), { keys: ["mod+a"], group: "edit" });
+  add("toggleProperties", toggleProperties, { keys: ["u"], enabled: hasSelection, group: "clip" });
   add("toolSelect", () => editor.setTool("select"), {
     keys: ["v"],
     selected: () => editor.getSnapshot().tool === "select",
@@ -238,20 +316,20 @@ export function registerTimelineActions(
     selected: () => editor.getSnapshot().tool === "slide",
     group: "tools",
   });
-  add("toggleSnapping", () => editor.toggleSnapping(), { keys: ["s"], group: "tools" });
+  add("toggleSnapping", () => editor.toggleSnapping(), { keys: ["s"], group: "switches" });
   // O is for the out, as in Premiere, which has no such switch. People can give it a key.
-  add("toggleOverwriting", () => editor.toggleOverwriting(), { group: "tools" });
-  add("toggleInserting", () => editor.toggleInserting(), { group: "tools" });
-  add("toggleMultiSelecting", () => editor.toggleMultiSelecting(), { group: "tools" });
+  add("toggleOverwriting", () => editor.toggleOverwriting(), { group: "switches" });
+  add("toggleInserting", () => editor.toggleInserting(), { group: "switches" });
+  add("toggleMultiSelecting", () => editor.toggleMultiSelecting(), { group: "switches" });
 
   add("zoomIn", () => editor.zoomIn(), { keys: ["="], repeats: true, group: "zoom" });
   add("zoomOut", () => editor.zoomOut(), { keys: ["-"], repeats: true, group: "zoom" });
   add("zoomToFit", () => editor.zoomToFit(), { keys: ["\\"], group: "zoom" });
-  add("rowsTaller", () => editor.rowsTaller(), { keys: ["shift+="], repeats: true, group: "zoom" });
+  add("rowsTaller", () => editor.rowsTaller(), { keys: ["shift+="], repeats: true, group: "rows" });
   add("rowsShorter", () => editor.rowsShorter(), {
     keys: ["shift+-"],
     repeats: true,
-    group: "zoom",
+    group: "rows",
   });
 
   // Space and J, K and L are for playing wherever people are, as are in and out.
@@ -259,14 +337,14 @@ export function registerTimelineActions(
     id: TimelineAction,
     run: () => void,
     extra: Pick<Action, "keys" | "enabled" | "release" | "repeats" | "selected"> = {},
-    group = "play",
+    group: MenuGroup = "play",
   ) =>
     actions.register({
       id: `timeline.${id}`,
       title: (t) => t("timeline.command", { action: t(`timeline.action.${id}`) }),
       run,
       enabled: hasTimeline,
-      menu: { name: "timeline", group, title: (t) => t(`timeline.action.${id}`) },
+      menu: { name: "timeline", ...placeOf(group), title: (t) => t(`timeline.action.${id}`) },
       ...extra,
     });
   actions.register({
@@ -275,7 +353,7 @@ export function registerTimelineActions(
     run: () => editor.togglePlayback(),
     keys: ["space"],
     enabled: hasTimeline,
-    menu: { name: "timeline", group: "play" },
+    menu: { name: "timeline", ...placeOf("play") },
   });
   const { shuttle } = editor;
   everywhere("shuttleBackward", () => shuttle.backward(), {
@@ -295,18 +373,23 @@ export function registerTimelineActions(
   // How the views go along with the playhead: wherever people are, as playing is. No keys, as in
   // Premiere; people can give them some. The way stays ticked while following is off.
   const follow = () => editor.getSnapshot().follow;
-  everywhere("toggleFollow", () => editor.toggleFollow(), { selected: () => follow().on }, "zoom");
+  everywhere(
+    "toggleFollow",
+    () => editor.toggleFollow(),
+    { selected: () => follow().on },
+    "follow",
+  );
   everywhere(
     "followPage",
     () => editor.setFollowMode("page"),
     { selected: () => follow().mode === "page" },
-    "zoom",
+    "follow",
   );
   everywhere(
     "followCenter",
     () => editor.setFollowMode("center"),
     { selected: () => follow().mode === "center" },
-    "zoom",
+    "follow",
   );
 
   // What is chosen in the assets tab goes in, or over what is there, at the in or the playhead,
@@ -316,13 +399,13 @@ export function registerTimelineActions(
     "insertChosen",
     () => editor.putChosen("insert"),
     { keys: [","], enabled: hasChosen },
-    "edit",
+    "chosen",
   );
   everywhere(
     "overwriteChosen",
     () => editor.putChosen("overwrite"),
     { keys: ["."], enabled: hasChosen },
-    "edit",
+    "chosen",
   );
 
   const hasIn = () => hasTimeline() && editor.marks.in !== undefined;
@@ -330,8 +413,13 @@ export function registerTimelineActions(
   everywhere("markIn", () => editor.markIn(), { keys: ["i"] }, "marks");
   everywhere("markOut", () => editor.markOut(), { keys: ["o"] }, "marks");
   everywhere("markClip", () => editor.markClip(), { keys: ["x"] }, "marks");
-  everywhere("goToIn", () => editor.goToIn(), { keys: ["shift+i"], enabled: hasIn }, "marks");
-  everywhere("goToOut", () => editor.goToOut(), { keys: ["shift+o"], enabled: hasOut }, "marks");
+  everywhere("goToIn", () => editor.goToIn(), { keys: ["shift+i"], enabled: hasIn }, "goToMarks");
+  everywhere(
+    "goToOut",
+    () => editor.goToOut(),
+    { keys: ["shift+o"], enabled: hasOut },
+    "goToMarks",
+  );
   // Premiere clears one end with Ctrl+Shift+I and Ctrl+Shift+O, which Chrome keeps for itself.
   everywhere("clearIn", () => editor.clearIn(), { enabled: hasIn }, "marks");
   everywhere("clearOut", () => editor.clearOut(), { enabled: hasOut }, "marks");

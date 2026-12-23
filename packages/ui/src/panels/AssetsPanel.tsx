@@ -79,10 +79,11 @@ const noProgress = () => NO_PROGRESS;
  */
 export function AssetsPanel() {
   const workbench = useWorkbench();
-  const { media, timeline, resourceHabits: habits } = workbench;
+  const { media, timeline, resourceHabits: habits, assetsTab } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   const project = useProject(store);
+  const { selected, revealed } = useSyncExternalStore(assetsTab.subscribe, assetsTab.getSnapshot);
   const importing = useSyncExternalStore(media.subscribe, media.getImporting);
   const copying = useSyncExternalStore(media.subscribe, media.getCopying);
   const folders = workbench.projectFolders;
@@ -99,9 +100,6 @@ export function AssetsPanel() {
   const [newMenu, setNewMenu] = useState<{ readonly x: number; readonly y: number }>();
   const newButton = useRef<HTMLButtonElement>(null);
   const [notice, say] = useNotice();
-  // What `,` and `.` put on the timeline goes with the tab: closed, it is no longer chosen.
-  useEffect(() => () => timeline.chooseMedia(undefined), [timeline]);
-
   const resources = useMemo(
     () =>
       project
@@ -111,6 +109,17 @@ export function AssetsPanel() {
         : [],
     [project],
   );
+
+  // What `,` and `.` put on the timeline, as Premiere's source does: what is chosen here, also from
+  // elsewhere. It goes with the tab: closed, nothing is.
+  const chosen = resources.find(({ id }) => id === selected)?.data;
+  const chosenKind = chosen && canDragProjectItem(chosen) ? chosen.kind : undefined;
+  const chosenId = chosen?.id;
+  useEffect(() => {
+    if (chosenKind === undefined || chosenId === undefined) return;
+    timeline.chooseMedia({ kind: chosenKind, id: chosenId });
+    return () => timeline.chooseMedia(undefined);
+  }, [timeline, chosenKind, chosenId]);
 
   const unavailable = ({ data }: Resource<ProjectItem>) =>
     canDragProjectItem(data) ? undefined : { reason: t("assetPanel.why.font"), draggable: false };
@@ -303,12 +312,9 @@ export function AssetsPanel() {
           unavailable={unavailable}
           Icon={ProjectIcon}
           onActivate={(resource) => addToTimeline(resource)}
-          // What `,` and `.` put on the timeline, as Premiere's source does.
-          onSelect={({ data }) =>
-            timeline.chooseMedia(
-              canDragProjectItem(data) ? { kind: data.kind, id: data.id } : undefined,
-            )
-          }
+          onSelect={({ id }) => assetsTab.select(id)}
+          selected={selected}
+          revealed={revealed}
           onPicture={halvesOf}
           menu={menuOf}
           notice={notice}
