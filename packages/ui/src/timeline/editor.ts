@@ -777,6 +777,10 @@ export class TimelineEditor implements TouchTarget {
   #playback: PlaybackStart | undefined;
   /** The frame playing stops on, as when it goes from in to out. */
   #stopAt: number | undefined;
+  /** A voice is being recorded, or is on its way onto the timeline, see `beginTake`. */
+  #take: "recording" | "ending" | undefined;
+  /** Asked first when people press play, see `setPlayKey`. */
+  #playKey: () => boolean = () => false;
   /** Which project, timeline and frame rate the marks are those of. */
   #marksOf: string | undefined;
   #edgeReach = EDGE_REACH;
@@ -1118,8 +1122,10 @@ export class TimelineEditor implements TouchTarget {
   /** The end of the timeline as it looks right now, which a drag can change. */
   get visibleDuration(): number {
     const { model } = this;
-    const end = this.#preview?.end ?? model?.duration ?? 0;
-    return model?.follows ? this.#withDragged(end) : end;
+    const own = this.#preview?.end ?? model?.duration ?? 0;
+    const end = model?.follows ? this.#withDragged(own) : own;
+    // A voice goes on past the end, and takes it along.
+    return this.#take && model ? Math.max(end, frameSeconds(this.#frame, model.rate)) : end;
   }
 
   /** The end, or that of clips dragged past it. */
@@ -1189,6 +1195,7 @@ export class TimelineEditor implements TouchTarget {
     if (dx === 0 && y === this.#scrollY) return;
     const outcome = dx === 0 ? undefined : this.#follower.scrolled(dx, since, this.playState);
     if (outcome?.kind === "scrub") {
+      if (this.isRecording) return;
       this.pause();
       this.#scrollTo(this.#scrollX, y);
       this.#playback = undefined;
@@ -1412,6 +1419,7 @@ export class TimelineEditor implements TouchTarget {
     this.#clipboardJoins = [];
     this.#chosenMedia = undefined;
     this.#beforeFit = undefined;
+    this.#take = undefined;
     this.pause();
     this.#refresh();
     if (this.#pixelsPerSecond === 0 && this.#width > 0) this.#fit();
@@ -1459,7 +1467,8 @@ export class TimelineEditor implements TouchTarget {
     };
     // A shorter timeline takes the playhead along. That came from elsewhere, such as another window,
     // so the view stays where it is: only what this window does moves it.
-    if (model) this.#frame = Math.min(this.#frame, frameAt(model.duration, model.rate));
+    if (model && !this.#take)
+      this.#frame = Math.min(this.#frame, frameAt(model.duration, model.rate));
     if (model && this.#gesture?.isStale?.(model)) this.#cancelGesture();
     this.#emitter.emit();
     this.#viewEmitter.emit();
@@ -1801,7 +1810,7 @@ export class TimelineEditor implements TouchTarget {
   /** Starts over at the end of the timeline, like every player. */
   togglePlayback(): void {
     const { model } = this;
-    if (!model) return;
+    if (!model || this.#playKey()) return;
     if (this.#snapshot.playing) {
       this.pause();
       return;
@@ -1812,13 +1821,53 @@ export class TimelineEditor implements TouchTarget {
 
   /** Plays at a rate: timeline seconds per real second, negative backwards. */
   play(rate: number): void {
-    if (!this.model || rate === 0 || !Number.isFinite(rate)) return;
+    if (!this.model || rate === 0 || !Number.isFinite(rate) || this.isRecording) return;
     this.#stopAt = undefined;
     this.#playback = undefined;
     this.#began = this.#clock.now();
     this.#snapshot = { ...this.#snapshot, playing: true, rate };
     this.#follower.started(this.playState);
     this.#emitter.emit();
+  }
+
+  /**
+   * Plays from the playhead for a voice that is recorded along with it, onto a row or, without one,
+   * a new track: past the end as well, and
+   * nothing but stopping moves the playhead until then. After that the playhead can still be past
+   * the end, until `endTake`.
+   */
+  beginTake(row?: Row): void {
+    const { model } = this;
+    if (!model || this.#take) return;
+    this.pause();
+    this.play(1);
+    this.#take = "recording";
+    // In sight while it grows: a new track comes under all there are.
+    const top = row?.top ?? model.height;
+    const visible = this.#height - RULER_HEIGHT;
+    if (top < this.#scrollY || top + (row?.height ?? REVEAL_MARGIN) > this.#scrollY + visible)
+      this.#scrollTo(this.#scrollX, top - visible / 2);
+  }
+
+  /** The voice is on the timeline now, or is not going to be: the end is the end again. */
+  endTake(): void {
+    if (!this.#take) return;
+    this.pause();
+    this.#take = undefined;
+    this.#refresh();
+  }
+
+  /** Whether playing goes along with a voice that is being recorded. */
+  get isRecording(): boolean {
+    return this.#take === "recording" && this.#snapshot.playing;
+  }
+
+  /**
+   * What the key and the button for playing do first, which says whether that was all: while a
+   * voice is about to be recorded, they call it off.
+   */
+  setPlayKey(first: () => boolean): void {
+    this.#playKey = first;
   }
 
   /** How fast it plays, or undefined when it does not. */
@@ -1828,6 +1877,7 @@ export class TimelineEditor implements TouchTarget {
 
   pause(): void {
     this.#stopAt = undefined;
+    if (this.#take) this.#take = "ending";
     if (this.#snapshot.playing) this.#setPlaying(false);
   }
 
@@ -1855,7 +1905,8 @@ export class TimelineEditor implements TouchTarget {
     }
     // The out frame is part of what is marked: it shows for as long as any other.
     const stop = this.#stopAt;
-    const last = stop ?? frameAt(model.duration, model.rate);
+    const end = this.#take ? Number.POSITIVE_INFINITY : frameAt(model.duration, model.rate);
+    const last = stop ?? end;
     this.#seekTo(Math.min(next, last), "playing");
     if (next >= (stop === undefined ? last : stop + 1)) this.pause();
   }
@@ -1865,12 +1916,14 @@ export class TimelineEditor implements TouchTarget {
    * `ViewFollower`: that is what keys, buttons and edits do.
    */
   seek(frame: number): void {
+    if (this.isRecording) return;
     this.#playback = undefined;
     this.#seekTo(frame, "step");
   }
 
   /** Moves the playhead to where people asked to look: it gets in view, also when not following. */
   goTo(frame: number): void {
+    if (this.isRecording) return;
     this.#playback = undefined;
     this.#seekTo(frame, "goto");
   }
@@ -1880,6 +1933,7 @@ export class TimelineEditor implements TouchTarget {
    * where scrolling there took it. That view stays where it is, and the others follow.
    */
   scrubTo(frame: number, by: object, cause: "pointer" | "scroll" = "pointer"): void {
+    if (this.isRecording) return;
     this.#playback = undefined;
     if (by === this) this.#dragSought = true;
     this.#seekTo(frame, cause, by);
@@ -1888,7 +1942,9 @@ export class TimelineEditor implements TouchTarget {
   #seekTo(frame: number, cause: PlayheadCause, by?: object): void {
     const model = this.model;
     if (!model) return;
-    const last = frameAt(this.visibleDuration, model.rate);
+    const last = this.isRecording
+      ? Number.POSITIVE_INFINITY
+      : frameAt(this.visibleDuration, model.rate);
     const next = clamp(Math.round(frame), 0, Math.max(last, 0));
     // Asked to look at where it is already, it still has to get in sight.
     if (next === this.#frame && cause !== "goto") return;
@@ -3043,6 +3099,64 @@ export class TimelineEditor implements TouchTarget {
     const duration = formatTime(subtract(end, start));
     const params = { timeline: model.id, section: last.id, duration };
     this.#run([{ type: "section.update", params }]);
+  }
+
+  /**
+   * Puts a recorded voice on the timeline from a frame on, on a track or a new one, with the call
+   * that adds its asset: all of it is one step to undo. A voice that goes on past an end
+   * that people set takes it along. Resolves to its clip, or nothing where that did not work, which
+   * people were told.
+   */
+  putTake(take: {
+    readonly asset: string;
+    readonly add: readonly CommandCall[];
+    readonly from: Rational;
+    readonly duration: Rational;
+    readonly track: string | undefined;
+    readonly name: string;
+    /** What a new track for it is called. */
+    readonly trackName: string;
+  }): { readonly clip: string; readonly track: string } | undefined {
+    const { model } = this;
+    const last = model && placedSections(model.state).at(-1);
+    if (!model || !last) return undefined;
+    const calls: CommandCall[] = [...take.add];
+    const track = take.track ?? newId("track");
+    if (take.track === undefined) {
+      const params = { timeline: model.id, id: track, kind: "audio", name: take.trackName };
+      calls.push({ type: "track.add", params });
+    }
+    const past = subtract(add(take.from, take.duration), timelineLength(model.state));
+    // One that follows what is on it is longer by itself.
+    if (!last.follows && compare(past, ZERO) > 0) {
+      const duration = formatTime(add(last.duration, past));
+      const params = { timeline: model.id, section: last.id, duration };
+      calls.push({ type: "section.update", params });
+    }
+    const clip = newId("clip");
+    calls.push({
+      type: "clip.add",
+      params: {
+        timeline: model.id,
+        track,
+        id: clip,
+        name: take.name,
+        start: formatTime(take.from),
+        duration: formatTime(take.duration),
+        source: { kind: "audio", media: { asset: take.asset } },
+      },
+    });
+    if (!this.#run(calls)) return undefined;
+    this.#select(new Set([clip]));
+    this.flash({ clips: new Set([clip]) });
+    return { clip, track };
+  }
+
+  /** Takes a recorded voice off the timeline again, for another one in its place. */
+  removeTake(clip: string): boolean {
+    const { model } = this;
+    if (!model?.boxes.has(clip)) return false;
+    return this.#run([{ type: "clip.remove", params: { timeline: model.id, clips: [clip] } }]);
   }
 
   /**

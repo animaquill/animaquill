@@ -15,7 +15,11 @@
 .button {
   position: absolute;
   right: 8px;
+  /* Up to the buttons in the middle. */
+  max-width: calc(50cqi - 80px * var(--aq-size-scale));
   height: calc(22px * var(--aq-size-scale));
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--aq-text-muted);
 }
 

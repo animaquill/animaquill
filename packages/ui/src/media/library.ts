@@ -6,6 +6,7 @@ import {
   type ClipState,
   type ProjectStore,
   type CommandFailure,
+  type CommandCall,
 } from "@animaquill/core";
 import { FolderError, type ProjectLibrary } from "@animaquill/host";
 import {
@@ -16,6 +17,7 @@ import {
   codecsIn,
   undecodableIn,
   whyUnreadable,
+  hashFile,
 } from "@animaquill/media";
 import { pictureFormatIn, readSvg } from "@animaquill/media/pictures";
 import {
@@ -57,6 +59,8 @@ export interface FilmStrip {
 
 /** Hashing reads a whole file into memory, and browsers stop somewhere around here. */
 const MAX_FILE_BYTES = 2 * 1024 ** 3;
+
+const SMALL_BYTES = 64 * 1024 ** 2;
 
 export interface MediaMessages {
   /** Files people brought in at once are done, one way or the other. */
@@ -574,6 +578,60 @@ export class MediaLibrary {
     }
     if (this.#session.store === store) this.#messages.imported(batch.found);
     return ids;
+  }
+
+  /**
+   * Keeps a voice that was recorded here with the files of the project, whatever its size, and
+   * resolves to its asset and the call that adds it, which is up to whoever puts it on the
+   * timeline: undoing takes back both at once. Resolves to nothing when it could not be kept,
+   * which people were told.
+   */
+  async keepTake(
+    file: File,
+    peaks: Uint8Array,
+  ): Promise<{ readonly id: string; readonly add: CommandCall } | undefined> {
+    const store = this.#session.store;
+    if (!store) return undefined;
+    const folder = this.#folder();
+    const id = newId("asset");
+    let place: { readonly path: string; readonly hash: string };
+    try {
+      if (folder) {
+        const { path, hash, written } = await folder.copyIn(file);
+        if (this.#session.store !== store) {
+          await folder.remove(path, written);
+          return undefined;
+        }
+        place = { path, hash };
+      } else {
+        // The browser is faster, and needs all of it in memory: minutes are fine, hours are not.
+        const hash = await (file.size <= SMALL_BYTES ? hashOf(file) : hashFile(file));
+        await this.#media(store).put(hash, file);
+        place = { path: `assets/${id}.wav`, hash };
+      }
+    } catch (error) {
+      console.warn("A recorded voice could not be kept", error);
+      const problem: FileProblem = folder ? notCopied(error) : { reason: "not-kept" };
+      this.#messages.failed({ name: file.name, problem });
+      return undefined;
+    }
+    if (this.#session.store !== store) return undefined;
+    // It showed while people spoke, so it does not have to be worked out again.
+    this.#peaks.set(place.hash, peaks);
+    const saving = this.#media(store).put(
+      peaksKey(place.hash),
+      new Blob([peaks as Uint8Array<ArrayBuffer>]),
+    );
+    saving.catch((error: unknown) => console.warn("A waveform could not be saved", error));
+    const facts = await probeMedia(file);
+    const asset = {
+      name: file.name,
+      kind: "audio",
+      ...place,
+      size: file.size,
+      ...(facts && { info: infoOf(facts) }),
+    };
+    return { id, add: { type: "asset.add", params: { id, asset } } };
   }
 
   #showProgress(): void {
