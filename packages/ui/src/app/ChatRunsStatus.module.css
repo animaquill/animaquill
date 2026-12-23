@@ -10,7 +10,7 @@
   white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -25,7 +25,7 @@
 
 .spin {
   flex: none;
-  color: var(--aq-link);
+  color: var(--aq-ai);
   animation: spin 1s linear infinite;
 }
 
@@ -35,8 +35,8 @@
   width: 7px;
   height: 7px;
   margin: 0 2px;
-  background: var(--aq-link);
-  border-radius: 50%;
+  background: var(--aq-ai);
+  border-radius: var(--aq-radius-round);
 }
 
 @keyframes spin {
@@ -74,7 +74,7 @@
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -106,7 +106,7 @@
   color: var(--aq-text-muted);
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -121,12 +121,12 @@
   color: var(--aq-text);
   font: inherit;
   text-align: center;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  background: var(--aq-bg-control);
+  border: 1px solid var(--aq-border-control);
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .stopAll:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }

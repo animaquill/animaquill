@@ -50,7 +50,7 @@
 }
 
 .running {
-  color: var(--aq-link);
+  color: var(--aq-text);
   animation: spin 1s linear infinite;
 }
 

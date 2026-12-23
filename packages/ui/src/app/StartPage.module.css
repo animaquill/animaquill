@@ -37,12 +37,12 @@
   font-weight: 600;
   background: var(--aq-accent);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
   cursor: pointer;
 }
 
 .newProject:hover {
-  filter: brightness(1.1);
+  background: var(--aq-accent-hover);
 }
 
 .block {
@@ -61,11 +61,11 @@
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .navItem[data-drop] {
-  outline: 2px solid var(--aq-accent);
+  outline: 2px solid var(--aq-you);
   outline-offset: -2px;
   background: var(--aq-bg-hover);
 }
@@ -82,7 +82,7 @@
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
   cursor: pointer;
 }
 
@@ -92,7 +92,7 @@
 
 .navButton[aria-current="page"] {
   color: var(--aq-text-strong);
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-selected);
 }
 
 .navIcon {
@@ -115,6 +115,7 @@
 .count {
   color: var(--aq-text-muted);
   font-size: var(--aq-font-12);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -132,7 +133,7 @@
   padding: 0;
   color: var(--aq-text-muted);
   background: var(--aq-bg-panel);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   opacity: 0;
 }
 
@@ -165,8 +166,8 @@
   color: var(--aq-text-strong);
   font: inherit;
   background: var(--aq-bg-input);
-  border: 1px solid var(--aq-accent);
-  border-radius: 6px;
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-card);
   outline: 0;
 }
 
@@ -228,11 +229,11 @@
   color: var(--aq-text-muted);
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .search:focus-within {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
 }
 
 .search input {
@@ -253,14 +254,14 @@
   padding: 0 12px;
   color: var(--aq-text);
   border: 1px solid var(--aq-border);
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .display {
   display: flex;
   overflow: hidden;
   border: 1px solid var(--aq-border);
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .display button {
@@ -276,7 +277,7 @@
 
 .display button[aria-pressed="true"] {
   color: var(--aq-text-strong);
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-selected);
 }
 
 /* ---- making projects */
@@ -296,7 +297,7 @@
   text-align: left;
   background: var(--aq-bg-panel);
   border: 1px solid var(--aq-border);
-  border-radius: 12px;
+  border-radius: var(--aq-radius-card);
   cursor: pointer;
   transition:
     border-color 120ms,
@@ -306,12 +307,12 @@
 .newCard[data-new="open"] {
   background: transparent;
   border-style: dashed;
-  border-color: var(--aq-timeline-tick);
+  border-color: var(--aq-border-strong);
 }
 
 .newCard:hover:enabled {
   background: var(--aq-bg-raised);
-  border-color: var(--aq-timeline-tick);
+  border-color: var(--aq-border-strong);
 }
 
 .newCard:disabled {
@@ -415,12 +416,12 @@
   text-decoration: none;
   background: none;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--aq-radius-dialog);
   cursor: pointer;
 }
 
 .cardLink:focus-visible {
-  outline: 2px solid var(--aq-accent);
+  outline: 2px solid var(--aq-you);
   outline-offset: 3px;
 }
 
@@ -437,7 +438,7 @@
   background:
     radial-gradient(120% 90% at 20% 15%, var(--aq-cover-shine), transparent 60%),
     var(--cover, var(--aq-cover-1));
-  border-radius: 10px;
+  border-radius: var(--aq-radius-card);
   transition:
     transform 160ms ease,
     box-shadow 160ms ease;
@@ -484,9 +485,10 @@
   padding: 2px 6px;
   color: var(--aq-on-picture);
   font-size: var(--aq-font-12);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   background: var(--aq-overlay-halo);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .words {
@@ -545,7 +547,7 @@
   color: var(--aq-on-alert);
   font-weight: 600;
   background: var(--aq-alert);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .star,
@@ -558,7 +560,7 @@
   color: var(--aq-on-picture);
   background: var(--aq-overlay-halo);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
   cursor: pointer;
 }
 
@@ -606,12 +608,12 @@
 .more [role="menu"] {
   min-width: 200px;
   padding: 6px;
-  border-radius: 10px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .more [role^="menuitem"] {
   min-height: calc(34px * var(--aq-size-scale));
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 /* ---- the projects as a list */
@@ -685,7 +687,7 @@
   font-size: var(--aq-font-12);
   font-weight: 600;
   background: var(--cover, var(--aq-cover-1));
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .swatch[data-picture] {
@@ -754,8 +756,8 @@
   color: var(--aq-text-muted);
   text-align: center;
   background: color-mix(in srgb, var(--aq-bg-chrome) 85%, transparent);
-  border: 2px dashed var(--aq-accent);
-  border-radius: 8px;
+  border: 2px dashed var(--aq-you);
+  border-radius: var(--aq-radius-dialog);
   pointer-events: none;
 }
 
@@ -799,19 +801,20 @@
   font: inherit;
   background: var(--aq-accent);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   cursor: pointer;
 }
 
 .secondary,
 .quiet {
   color: var(--aq-text);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
 }
 
 .secondary:hover,
 .quiet:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .waiting {
@@ -822,7 +825,7 @@
   padding: 16px;
   background: var(--aq-bg-panel);
   border: 1px solid var(--aq-border);
-  border-radius: 10px;
+  border-radius: var(--aq-radius-card);
 }
 
 .waiting p {

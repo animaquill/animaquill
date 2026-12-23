@@ -5,7 +5,7 @@
 
 .dialog {
   width: min(600px, calc(100vw - 32px));
-  border-radius: 12px;
+  border-radius: var(--aq-radius-dialog);
   font-size: var(--aq-font-13);
 }
 
@@ -26,13 +26,13 @@
   color: var(--aq-text-strong);
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   transition: border-color 120ms;
 }
 
 .dialog input:not([type]):focus,
 .dialog input[type="text"]:focus {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
 }
 
 .dialog input[aria-invalid="true"] {
@@ -56,7 +56,7 @@
   background-size: 5px 5px;
   background-repeat: no-repeat;
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   outline: 0;
   cursor: pointer;
   appearance: none;
@@ -68,7 +68,7 @@
 }
 
 .dialog select:focus-visible {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
 }
 
 @supports (appearance: base-select) {
@@ -93,13 +93,13 @@
     color: var(--aq-text);
     background: var(--aq-bg-menu);
     border: 1px solid var(--aq-border);
-    border-radius: 8px;
+    border-radius: var(--aq-radius-dialog);
     box-shadow: var(--aq-shadow);
   }
 
   .dialog option {
     padding: 6px 10px;
-    border-radius: 5px;
+    border-radius: var(--aq-radius-control);
   }
 
   .dialog option::checkmark {
@@ -108,8 +108,8 @@
 
   .dialog option:hover,
   .dialog option:focus-visible {
-    color: var(--aq-on-accent);
-    background: var(--aq-accent);
+    color: var(--aq-text-strong);
+    background: var(--aq-bg-selected);
   }
 
   .dialog option:checked {
@@ -196,7 +196,7 @@ p.formatProblem[class] {
   text-overflow: ellipsis;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .placeName[data-none] {
@@ -209,14 +209,15 @@ p.formatProblem[class] {
   padding: 4px 14px;
   color: var(--aq-text);
   white-space: nowrap;
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .placeButton:hover:not(:disabled) {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .placeButton:disabled {

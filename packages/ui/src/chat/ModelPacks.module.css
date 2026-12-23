@@ -32,7 +32,7 @@
   margin: 0 0 14px;
   padding: 8px;
   border: 1px solid var(--aq-danger);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .sensitive h3 {
@@ -83,7 +83,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--aq-bg-input);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .flagged pre {
@@ -149,14 +149,14 @@
   padding: 0 3px;
   color: var(--aq-warning);
   border: 1px dashed var(--aq-warning);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 /* An update from another author or place than the version installed. */
 .origin {
   padding: 6px 8px;
   border: 1px solid var(--aq-danger);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .origin h3 {
@@ -183,12 +183,12 @@
   font: inherit;
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .pickers select:focus,
 .pickers input:focus {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
   outline: none;
 }
 
@@ -234,7 +234,7 @@
   flex-direction: column;
   min-height: 0;
   color: var(--aq-text);
-  background: var(--aq-bg-panel, var(--aq-bg));
+  background: var(--aq-bg-panel);
 }
 
 .layerBar {
@@ -263,7 +263,7 @@
   gap: 2px;
   align-items: center;
   padding: 2px 4px 2px 0;
-  color: var(--aq-match);
+  color: var(--aq-text);
   font: inherit;
   background: none;
   border: 0;
@@ -313,7 +313,7 @@
   display: inline-flex;
   overflow: hidden;
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .layer .sideSwitch button {
@@ -324,15 +324,15 @@
 }
 
 .layer .sideSwitch button[aria-checked="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
 }
 
 .card {
   margin: 0 0 8px;
   padding: 6px 8px;
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .cardFlagged {
@@ -373,7 +373,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--aq-bg-input);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .layer .sameRow {
@@ -384,7 +384,7 @@
   color: var(--aq-text-muted);
   text-align: left;
   border: 1px dashed var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .sameRow summary {
@@ -427,12 +427,12 @@
   font-size: var(--aq-font-11);
   white-space: nowrap;
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .badge[data-kind="update"] {
-  color: var(--aq-link);
-  border-color: var(--aq-accent);
+  color: var(--aq-text-strong);
+  border-color: var(--aq-border-strong);
 }
 
 .actions {
@@ -452,15 +452,16 @@
   font: inherit;
   white-space: nowrap;
   text-decoration: none;
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .actions > button:hover,
 .actions .buttonLink:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .actions > button:disabled {
@@ -474,13 +475,16 @@
 }
 
 .actions > button.danger {
-  color: var(--aq-on-accent);
+  color: var(--aq-on-danger);
   background: var(--aq-danger);
 }
 
 .linkButton {
   padding: 0;
-  color: var(--aq-match);
+  color: var(--aq-link);
+  text-decoration: underline;
+  text-decoration-color: var(--aq-you-line);
+  text-underline-offset: 3px;
   font: inherit;
   background: none;
   border: 0;
@@ -521,13 +525,13 @@
 
 .pageTabs > button[aria-selected="true"] {
   color: var(--aq-text-strong);
-  border-bottom-color: var(--aq-accent);
+  border-bottom-color: var(--aq-text-strong);
 }
 
 .intro {
   padding: 12px 14px;
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 /* The repository belongs to another account than when it was installed. */
@@ -602,8 +606,8 @@
   flex: none;
   width: 6px;
   height: 6px;
-  background: var(--aq-accent);
-  border-radius: 50%;
+  background: var(--aq-text-strong);
+  border-radius: var(--aq-radius-round);
 }
 
 .listDot[data-state="rate"] {
@@ -635,7 +639,7 @@
   align-self: flex-start;
   overflow: hidden;
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .segments > button {
@@ -656,8 +660,8 @@
 }
 
 .segments > button[aria-checked="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
 }
 
 .installGo {

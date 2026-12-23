@@ -20,7 +20,7 @@
   font-size: var(--aq-font-12);
   background: var(--aq-bg-menu);
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   box-shadow: var(--aq-shadow);
   pointer-events: auto;
 }
@@ -53,11 +53,12 @@
 .notice button {
   flex: none;
   padding: 1px 8px;
-  color: var(--aq-on-accent);
+  color: var(--aq-text-strong);
   font: inherit;
-  background: var(--aq-accent);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 

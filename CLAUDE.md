@@ -26,7 +26,7 @@ AI 为主、人工为辅的视频编辑器。没有后端、没有账号：项�
    - 1.0.0 发布前的例外（发布时删掉这一条）：不升版本、不写迁移、可以改 fixtures，去掉的字段记进 `RETIRED`。
 5. **预览和导出是同一条渲染路径**，每帧的结果只由时间和输入决定。
 6. **包的依赖只能往下**，比如 `ui` 依赖 `host`，反过来不行。import 写完整的扩展名，Node.js 才能直接运行源码。
-7. **界面文字只放 `packages/ui/src/i18n`，颜色和字号只用 `packages/ui/src/theme/tokens.css`。**
+7. **界面文字只放 `packages/ui/src/i18n`，颜色、字号和圆角只用 `packages/ui/src/theme/tokens.css`。**
 8. **依赖只用宽松许可证**，名单是 `packages/web/src/licenses.ts` 的 `ALLOWED`，不在里面构建会失败。
 9. **仓库是公开的**：不提交密钥、服务器信息和个人数据；注释和文档不引用仓库外的文档，要说依据就把道理写出来。
 

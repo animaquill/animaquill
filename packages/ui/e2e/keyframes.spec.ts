@@ -609,8 +609,8 @@ test.describe("with changes written right away", () => {
           const covered: number[] = [];
           for (let y = from; y < to; y += 1) {
             const [red = 0, green = 0, blue = 0] = pixels?.slice(y * 4, y * 4 + 3) ?? [];
-            // The curve is a light blue, and only it.
-            if (red < 90 && green > 130 && blue > 200) covered.push(y);
+            // The curve is close to white, and in this column only it.
+            if (Math.min(red, green, blue) > 200) covered.push(y);
           }
           const [first, last] = [covered[0], covered.at(-1)];
           if (first === undefined || last === undefined) return undefined;

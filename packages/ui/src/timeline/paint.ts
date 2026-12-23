@@ -37,7 +37,7 @@ import type { BesideTrack, Preview } from "./gestures.ts";
 import type { Side } from "./new-track.ts";
 import { StagePainter, type Theme } from "./stage-painter.ts";
 
-const CLIP_RADIUS = 3;
+const CLIP_RADIUS = 2;
 const LABEL_MIN_WIDTH = 28;
 const LABEL_PADDING = 6;
 const LABEL_PLATE_PADDING = 3;
@@ -51,6 +51,7 @@ const SYNC_PADDING = 3;
 /** Room on each side of the number of frames that a drag went. */
 const DELTA_PADDING = 5;
 const EDGE_HANDLE = 6;
+const EDGE_ALPHA = 0.6;
 /** The mark of a clip with effects. */
 /** The band of effects along the bottom of a clip, and a thin one on a low track. */
 const EFFECT_BAND_HEIGHT = 13;
@@ -510,12 +511,13 @@ export class TimelinePainter extends StagePainter {
     const width = Math.max(this.sharp(editor.xAt(end)) - left, 2);
     context.save();
     context.globalAlpha = faint ? 0.35 : 0.55;
-    context.fillStyle =
+    const fill =
       kind === "audio"
         ? this.theme.sound
         : kind === "caption"
           ? this.theme.caption
           : this.theme.picture;
+    context.fillStyle = fill;
     context.beginPath();
     context.roundRect(left, top, width, height, CLIP_RADIUS);
     context.fill();
@@ -533,7 +535,7 @@ export class TimelinePainter extends StagePainter {
       context.beginPath();
       context.rect(left, top, width, height);
       context.clip();
-      context.fillStyle = "#ffffff";
+      context.fillStyle = readableOn(fill);
       context.fillText(label, left + LABEL_PADDING, top + Math.min(height / 2, 12));
     }
     context.restore();
@@ -657,7 +659,7 @@ export class TimelinePainter extends StagePainter {
 
     // What AI just changed: a corner, out of the way of the name and the transitions.
     if (editor.marked.has(box.id) && width >= AI_MARK * 2) {
-      context.fillStyle = ON_CLIP;
+      context.fillStyle = this.theme.ai;
       context.beginPath();
       context.moveTo(right - AI_MARK - 1, top + 1);
       context.lineTo(right - 1, top + 1);
@@ -667,9 +669,13 @@ export class TimelinePainter extends StagePainter {
     }
 
     if (look.edge) {
-      context.fillStyle = "#ffffff66";
+      // In the hand of the person, over a clip of any colour.
+      const before = context.globalAlpha;
+      context.globalAlpha = before * EDGE_ALPHA;
+      context.fillStyle = this.theme.selected;
       const x = look.edge === "start" ? left : right - EDGE_HANDLE;
       context.fillRect(x, top, EDGE_HANDLE, height);
+      context.globalAlpha = before;
     }
     const choice = editor.getSnapshot().transition;
     const chosen = choice !== undefined && !isJoinChoice(choice) && choice.clip === box.id;
@@ -678,9 +684,9 @@ export class TimelinePainter extends StagePainter {
     }
     if (look.selected) {
       context.strokeStyle = this.theme.selected;
-      context.lineWidth = 1.5;
+      context.lineWidth = 2;
       context.beginPath();
-      context.roundRect(left + 0.75, top + 0.75, width - 1.5, height - 1.5, CLIP_RADIUS);
+      context.roundRect(left + 1, top + 1, width - 2, height - 2, CLIP_RADIUS - 1);
       context.stroke();
     }
     context.globalAlpha = alpha;
@@ -1079,7 +1085,7 @@ export class TimelinePainter extends StagePainter {
         context.beginPath();
         context.rect(from, y, room, size);
         context.clip();
-        context.fillStyle = "#ffffff";
+        context.fillStyle = readableOn(this.theme.effect);
         context.font = `600 ${10 * this.theme.fontScale}px ${this.theme.font}`;
         context.textBaseline = "middle";
         context.fillText(fitText(context, names, room), from, y + size / 2 + 0.5);
@@ -1120,7 +1126,7 @@ export class TimelinePainter extends StagePainter {
     const { context } = this;
     context.save();
     context.globalAlpha *= share * 0.4;
-    context.fillStyle = color === this.theme.flash ? "#ffffff" : color;
+    context.fillStyle = color;
     context.beginPath();
     context.roundRect(left, top, width, height, CLIP_RADIUS);
     context.fill();

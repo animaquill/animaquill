@@ -9,7 +9,7 @@
   color: var(--aq-text-muted);
   background: transparent;
   border: 1px solid currentColor;
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
   cursor: pointer;
 }
 
@@ -28,7 +28,7 @@
   width: 40%;
   height: 40%;
   background: currentColor;
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
 }
 
 /* On top of everything in what records, and in the way of nothing. */

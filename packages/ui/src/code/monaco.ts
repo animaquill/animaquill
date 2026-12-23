@@ -95,7 +95,18 @@ function defineTheme(): void {
       "editor.background": token("--aq-bg-panel"),
       "editorWidget.background": token("--aq-bg-menu"),
       "editorWidget.border": token("--aq-border"),
-      focusBorder: token("--aq-accent"),
+      focusBorder: token("--aq-you"),
+      // Monaco's own are blue: the person's hand, and neutral greys for what is on.
+      "editor.selectionBackground": token("--aq-you-soft-hover"),
+      "editorCursor.foreground": token("--aq-you"),
+      "list.activeSelectionBackground": token("--aq-bg-selected"),
+      "list.activeSelectionForeground": token("--aq-text-strong"),
+      "editorSuggestWidget.selectedBackground": token("--aq-bg-selected"),
+      "editorSuggestWidget.selectedForeground": token("--aq-text-strong"),
+      "editorSuggestWidget.highlightForeground": token("--aq-match"),
+      "editorSuggestWidget.focusHighlightForeground": token("--aq-match"),
+      "textLink.foreground": token("--aq-link"),
+      "textLink.activeForeground": token("--aq-link"),
     },
   });
 }

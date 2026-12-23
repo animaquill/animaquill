@@ -22,7 +22,7 @@
   display: flex;
   justify-content: space-between;
   background: var(--aq-scrollbar);
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .barX .thumb {
@@ -43,7 +43,7 @@
 .handle {
   flex: none;
   background: var(--aq-text-muted);
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .handle:hover {

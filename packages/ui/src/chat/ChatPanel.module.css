@@ -15,14 +15,14 @@
   padding: 3px 8px;
   color: var(--aq-text);
   font: inherit;
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .panel button:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .panel button:disabled {
@@ -39,7 +39,7 @@
   font: inherit;
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .panel .icon {
@@ -83,7 +83,7 @@
   color: var(--aq-text-strong);
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 12px;
+  border-radius: var(--aq-radius-round);
   box-shadow: var(--aq-shadow);
   transform: translateX(-50%);
 }
@@ -104,7 +104,7 @@
 
 .tool {
   min-width: 0;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .tool[data-state="failed"] .toolName,
@@ -138,7 +138,7 @@
 }
 
 .tool[data-state="running"] .toolIcon {
-  color: var(--aq-link);
+  color: var(--aq-ai);
 }
 
 /* One line: a long one ends in "…", and says all of itself on hover. */
@@ -163,6 +163,7 @@
 .toolMs {
   flex: none;
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -284,6 +285,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--aq-text-strong);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -299,11 +301,11 @@
   width: 12px;
   height: 12px;
   border: 1px solid var(--aq-border);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .switchOn {
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
 }
 
 .switchOff {
@@ -337,7 +339,7 @@
 }
 
 .curveAfter {
-  stroke: var(--aq-accent);
+  stroke: var(--aq-ai);
 }
 
 .dotBefore {
@@ -345,7 +347,7 @@
 }
 
 .dotAfter {
-  fill: var(--aq-accent);
+  fill: var(--aq-ai);
 }
 
 .keyList {
@@ -365,6 +367,7 @@
 
 .keyTime {
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -383,7 +386,7 @@
   font-family: Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
   line-height: 1.5;
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .hunkGap {
@@ -481,11 +484,14 @@
 .panel .link {
   padding: 0 4px;
   color: var(--aq-link);
+  text-decoration: underline;
+  text-decoration-color: var(--aq-you-line);
+  text-underline-offset: 3px;
   background: none;
 }
 
 .panel .link:hover {
-  text-decoration: underline;
+  text-decoration-color: currentColor;
   background: none;
 }
 
@@ -538,17 +544,18 @@
   white-space: nowrap;
   vertical-align: baseline;
   text-decoration: none;
-  background: var(--aq-accent-soft);
-  border: 1px solid var(--aq-accent-line);
-  border-radius: 4px;
+  background: var(--aq-bg-chip);
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .chip:hover {
-  background: var(--aq-accent-soft-hover);
+  background: var(--aq-bg-chip-hover);
 }
 
 .chip[data-kind="time"] {
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -600,7 +607,7 @@
   overflow: hidden;
   background: var(--aq-picture-backdrop);
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .pictureThumb img {
@@ -637,7 +644,7 @@
   color: var(--aq-text-strong);
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
 }
 
 /* What a picture is, for those who listen; on its title for those who point. */
@@ -689,9 +696,9 @@
 
 /* A turn a search went to, and the words it found, for a while. */
 [data-found-turn] {
-  outline: 1px solid var(--aq-match);
+  outline: 1px solid var(--aq-you);
   outline-offset: 4px;
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 ::highlight(chat-found) {
@@ -744,7 +751,7 @@
   padding: 8px 10px;
   text-align: left;
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .serviceButtonText {
@@ -764,7 +771,7 @@
   align-items: flex-start;
   padding: 8px;
   border: 1px solid var(--aq-warning);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .missing p {
@@ -795,13 +802,13 @@
   text-align: left;
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .panel .suggestion:hover {
   color: var(--aq-text-strong);
-  background: var(--aq-accent-soft);
-  border-color: var(--aq-accent-line);
+  background: var(--aq-bg-hover);
+  border-color: var(--aq-border-strong);
 }
 
 .panel .suggestion > svg {
@@ -834,9 +841,9 @@
   align-items: center;
   justify-content: center;
   color: var(--aq-text-strong);
-  background: var(--aq-accent-soft);
-  border: 2px dashed var(--aq-accent);
-  border-radius: 6px;
+  background: var(--aq-you-soft);
+  border: 2px dashed var(--aq-you);
+  border-radius: var(--aq-radius-card);
   pointer-events: none;
 }
 
@@ -863,7 +870,7 @@
   overflow: hidden;
   background: var(--aq-picture-backdrop);
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   cursor: zoom-in;
 }
 
@@ -873,7 +880,7 @@
 }
 
 .panel .lookThumb:hover {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-border-strong);
 }
 
 .lookThumb img {
@@ -892,7 +899,7 @@
   font-size: var(--aq-font-10);
   line-height: calc(14px * var(--aq-font-scale));
   background: var(--aq-picture-label);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 /* Where a part shown large is on the picture. */
@@ -912,7 +919,7 @@
 }
 
 .lookWhereRegion {
-  fill: var(--aq-accent);
+  fill: var(--aq-ai);
   fill-opacity: 0.6;
 }
 
@@ -947,7 +954,7 @@
   color: var(--aq-text);
   background: var(--aq-bg-panel);
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .lookViewerHead {
@@ -982,7 +989,7 @@
   font: inherit;
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -1039,7 +1046,7 @@
   height: 34px;
   margin: 2px 6px 6px 24px;
   background: var(--aq-bg-raised);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -1051,7 +1058,7 @@
 
 .listenLevel {
   fill: none;
-  stroke: var(--aq-accent);
+  stroke: var(--aq-ai);
   stroke-width: 0.7;
 }
 
@@ -1122,7 +1129,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--aq-bg-raised);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 /* Back to before a turn: what goes, under the message, as the card of a task looks. */
@@ -1136,7 +1143,7 @@
   padding: 6px 8px;
   border: 1px solid var(--aq-border);
   background: var(--aq-bg-panel);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .goBackDone {
@@ -1178,6 +1185,7 @@
 .goBackCount {
   flex: none;
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 

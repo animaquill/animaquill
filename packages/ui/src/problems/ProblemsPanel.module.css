@@ -24,14 +24,15 @@
   padding: 2px 8px;
   color: var(--aq-text);
   font-size: var(--aq-font-12);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .toolbar button:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .groups {
@@ -66,7 +67,7 @@
   line-height: calc(16px * var(--aq-font-scale));
   text-align: center;
   background: var(--aq-bg-input);
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .row {
@@ -112,7 +113,7 @@
   flex: none;
   padding: 0 4px;
   border: 1px solid color-mix(in srgb, var(--aq-warning) 60%, transparent);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   color: var(--aq-warning);
   font-size: var(--aq-font-11);
   white-space: nowrap;
@@ -140,15 +141,16 @@
   flex: none;
   margin-right: 8px;
   padding: 1px 8px;
-  color: var(--aq-on-accent);
+  color: var(--aq-text-strong);
   font: inherit;
   font-size: var(--aq-font-12);
-  background: var(--aq-accent);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
 .action:hover {
-  filter: brightness(1.1);
+  background: var(--aq-bg-control-hover);
 }

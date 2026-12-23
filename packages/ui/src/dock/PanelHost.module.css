@@ -24,6 +24,6 @@
   color: var(--aq-on-accent);
   background: var(--aq-accent);
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }

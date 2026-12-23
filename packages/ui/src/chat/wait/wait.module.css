@@ -1,6 +1,6 @@
-/* What waits for people: a change to allow, a question of AI, a plan, all one card: a line of the
-   accent at its left on a soft ground, its title, what it is about, and its buttons at its foot on
-   the right, the main one in the accent. Rules start from a class of their own, so that they go
+/* What waits for people: a change to allow, a question of AI, a plan, all one card: framed in
+   the colour of people, whose turn it is, its title, what it is about, and its buttons at its foot on
+   the right, the main one in the colour of AI, which it sets to work. Rules start from a class of their own, so that they go
    over the buttons of the chat as they are by default (`.panel button`). */
 
 .card {
@@ -8,15 +8,14 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  background: var(--aq-accent-soft);
-  border: 1px solid var(--aq-accent-line);
-  border-left: 3px solid var(--aq-accent);
-  border-radius: 8px;
+  background: var(--aq-bg-raised);
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-dialog);
   outline: none;
 }
 
 .card:focus-visible {
-  box-shadow: 0 0 0 2px var(--aq-accent-line);
+  box-shadow: 0 0 0 2px var(--aq-you);
 }
 
 .inner {
@@ -35,7 +34,7 @@
 
 .head svg {
   flex: none;
-  color: var(--aq-link);
+  color: var(--aq-text-muted);
 }
 
 .title {
@@ -50,11 +49,11 @@
 
 /* The rows of a change, as on the card of changes, on the ground of this card. */
 .body [data-testid="chat-changes"] {
-  border-top-color: var(--aq-accent-line);
+  border-top-color: var(--aq-border);
 }
 
 .body [data-testid="chat-change"] {
-  border-bottom-color: var(--aq-accent-line);
+  border-bottom-color: var(--aq-border);
 }
 
 .foot {
@@ -64,7 +63,7 @@
   align-items: center;
   justify-content: flex-end;
   padding: 8px 10px;
-  border-top: 1px solid var(--aq-accent-line);
+  border-top: 1px solid var(--aq-border);
 }
 
 .footText {
@@ -84,24 +83,23 @@
   padding: 0 10px;
   color: var(--aq-text-strong);
   white-space: nowrap;
-  background: var(--aq-bg-raised);
-  border: 1px solid var(--aq-border);
-  border-radius: 5px;
+  background: var(--aq-bg-control);
+  border: 1px solid var(--aq-border-control);
+  border-radius: var(--aq-radius-control);
 }
 
 .card .button:hover:not(:disabled) {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .card .button[data-primary] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-  border-color: var(--aq-accent);
+  color: var(--aq-on-ai);
+  background: var(--aq-ai-fill);
+  border-color: var(--aq-ai-edge);
 }
 
 .card .button[data-primary]:hover:not(:disabled) {
-  background: var(--aq-accent);
-  filter: brightness(1.1);
+  background: var(--aq-ai-fill-hover);
 }
 
 /* The question: what AI asks, and its answers in a row. */
@@ -146,19 +144,20 @@
   min-width: 0;
   padding: 3px 4px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .card .step:hover,
 .card .step:focus-within {
   background: var(--aq-bg-raised);
-  border-color: var(--aq-accent-line);
+  border-color: var(--aq-border-strong);
 }
 
 .number {
   flex: none;
   min-width: 16px;
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   line-height: 20px;
   text-align: right;
@@ -193,7 +192,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: none;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: text;
 }
 
@@ -211,7 +210,7 @@
   padding: 0;
   color: var(--aq-text-muted);
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   opacity: 0;
 }
 
@@ -235,7 +234,7 @@
   align-self: flex-start;
   margin: 0 10px 6px 30px;
   padding: 0;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   background: none;
 }
 
@@ -263,7 +262,7 @@
   color: var(--aq-text-muted);
   text-align: left;
   background: transparent;
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .done > button.doneHead:hover {
@@ -305,7 +304,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--aq-bg-input);
-  border-radius: 10px 10px 4px 10px;
+  border-radius: var(--aq-radius-card);
 }
 
 .declinedLabel {
@@ -339,7 +338,7 @@
 
 .paused button.inlineButton {
   padding: 0;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   font: inherit;
   background: none;
   border: 0;

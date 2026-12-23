@@ -2,10 +2,11 @@
 
 不碰 DOM 的逻辑写成单独的类或纯函数，用单元测试盯住；组件只管显示。更细的规则在 `src/chat`、`src/folder`、`src/timeline`、`src/local-ai/bridge` 自己的 `CLAUDE.md`。
 
-## 文字、颜色和字号
+## 文字、颜色和控件
 
 - 界面文字都放在 `src/i18n`，不写在组件里。
-- 颜色和字号只用 `src/theme/tokens.css` 的变量。新的颜色深色、浅色两套都给值（`tokens.test.ts` 查漏掉的和文字的对比度）；画面上和自带颜色上的东西用两套一样的（`--aq-on-picture` 这类）。
+- 颜色、字号和圆角只用 `src/theme/tokens.css` 的变量（`styles.test.ts` 查写死的）。新的颜色深色、浅色两套都给值（`tokens.test.ts` 查漏掉的和文字的对比度）；画面上和自带颜色上的东西用两套一样的（`--aq-on-picture` 这类）。
+- 颜色按意思分工，不混用：`--aq-you` 是人选中、拖动、吸附的东西；`--aq-ai` 一组只给 AI 的标记和让 AI 开工的按钮；`--aq-now` 只给播放头和当前时间；`--aq-accent` 只给其他主按钮；开着和选中的选项用 `--aq-on`、`--aq-bg-selected`。
 - 字号用 `--aq-font-N`，跟着设置里的界面字号缩放。放字的行、按钮、输入框的固定高度写成 `calc(Npx * var(--aq-size-scale))`，“大”档跟着变高。
 - 画布、代码编辑器这类只读一次变量的，用 `theme/watch.ts` 的 `onAppearanceChange` 在切换主题和字号时重读。
 

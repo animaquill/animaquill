@@ -24,7 +24,7 @@
   color: var(--aq-text-strong);
   font-weight: 600;
   background: transparent;
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .head .title:hover,
@@ -57,8 +57,8 @@
   font: inherit;
   font-weight: 600;
   background: var(--aq-bg-input);
-  border: 1px solid var(--aq-accent-line);
-  border-radius: 5px;
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-control);
   outline: none;
 }
 
@@ -69,7 +69,7 @@
   padding: 0;
   color: var(--aq-text-muted);
   background: transparent;
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .head .iconButton:hover:not(:disabled),
@@ -88,7 +88,7 @@
   min-width: 0;
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
   box-shadow: var(--aq-shadow);
 }
 
@@ -113,7 +113,7 @@
   text-align: left;
   white-space: nowrap;
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .head .menu button:hover:not(:disabled),
@@ -192,12 +192,12 @@
   min-width: 0;
   padding: 5px 8px;
   color: var(--aq-text);
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .option[data-active] {
-  background: var(--aq-accent-soft);
+  background: var(--aq-bg-selected);
 }
 
 .option[aria-disabled="true"] {
@@ -210,14 +210,14 @@
   flex: none;
   justify-content: center;
   width: 14px;
-  color: var(--aq-link);
+  color: var(--aq-ai);
 }
 
 .dot {
   width: 7px;
   height: 7px;
-  background: var(--aq-link);
-  border-radius: 50%;
+  background: var(--aq-ai);
+  border-radius: var(--aq-radius-round);
 }
 
 .spin {
@@ -274,7 +274,7 @@
 .hitText mark {
   color: inherit;
   background: color-mix(in srgb, var(--aq-star) 45%, transparent);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .foot {
@@ -285,7 +285,7 @@
 
 .popover .footButton {
   padding: 0;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   background: transparent;
 }
 
@@ -319,7 +319,7 @@
   padding: 3px 6px;
   color: var(--aq-text);
   background: transparent;
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .page .back:hover {
@@ -344,7 +344,7 @@
   gap: 4px;
   align-items: center;
   min-width: 0;
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .row:hover,
@@ -395,7 +395,7 @@
 .rowMeta mark {
   color: inherit;
   background: color-mix(in srgb, var(--aq-star) 45%, transparent);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .rowActions {
@@ -423,7 +423,7 @@
   padding: 0;
   color: var(--aq-text-muted);
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .page .iconButton:hover:not(:disabled) {
@@ -440,7 +440,7 @@
   padding: 6px 8px;
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .confirmText {
@@ -465,7 +465,7 @@
 }
 
 .page .danger {
-  color: var(--aq-on-accent);
+  color: var(--aq-on-danger);
   background: var(--aq-danger);
 }
 

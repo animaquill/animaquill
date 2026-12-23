@@ -43,8 +43,8 @@
   background: linear-gradient(
     to right,
     transparent 2px,
-    var(--aq-accent) 2px,
-    var(--aq-accent) 4px,
+    var(--aq-you) 2px,
+    var(--aq-you) 4px,
     transparent 4px
   );
 }

@@ -10,7 +10,7 @@
   overflow: hidden;
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .head {
@@ -45,7 +45,7 @@
   white-space: nowrap;
   background: transparent;
   border: 1px solid var(--aq-border);
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 .card .textButton:hover {
@@ -53,9 +53,9 @@
 }
 
 .card .textButton[aria-pressed="true"] {
-  color: var(--aq-link);
-  background: var(--aq-accent-soft);
-  border-color: var(--aq-accent-line);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
+  border-color: var(--aq-border-control);
 }
 
 .card .textButton[aria-disabled="true"] {
@@ -177,6 +177,7 @@
   color: var(--aq-text-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -211,7 +212,7 @@
   padding: 0;
   color: var(--aq-text-muted);
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .changes .go:hover:not(:disabled) {
@@ -222,7 +223,7 @@
 .changes .more {
   align-self: stretch;
   padding: 5px 10px;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   text-align: left;
   background: transparent;
   border-top: 1px solid var(--aq-border);
@@ -288,7 +289,7 @@
 .card .link {
   flex: none;
   padding: 0;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   white-space: nowrap;
   background: none;
 }

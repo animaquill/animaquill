@@ -3,11 +3,12 @@
   padding: 0 6px;
   color: inherit;
   font: inherit;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -44,7 +45,7 @@
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -61,12 +62,12 @@
 }
 
 .choice[aria-checked="true"] {
-  background: var(--aq-accent);
+  background: var(--aq-bg-selected);
 }
 
 .choice[aria-checked="true"],
 .choice[aria-checked="true"] span {
-  color: var(--aq-on-accent);
+  color: var(--aq-text-strong);
 }
 
 .note {

@@ -24,15 +24,16 @@
   padding: 1px 8px;
   color: var(--aq-text);
   font-size: var(--aq-font-12);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
 .button:hover {
   color: var(--aq-text-strong);
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .button[aria-pressed="true"] {

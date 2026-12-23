@@ -2,11 +2,12 @@
   padding: 0 6px;
   color: inherit;
   font: inherit;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -35,10 +36,11 @@
   padding: 2px 6px;
   color: var(--aq-text-strong);
   font: inherit;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .custom {
@@ -58,20 +60,21 @@
   padding: 3px 0;
   color: var(--aq-text);
   font: inherit;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .rate:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .rate[aria-checked="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
 }
 
 .apply {
@@ -82,7 +85,7 @@
   white-space: nowrap;
   background: var(--aq-accent);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 

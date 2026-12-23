@@ -57,15 +57,15 @@ test.describe("a system in light colours", () => {
   test("follows the system by default, and as it changes", async ({ page }) => {
     await expect(root(page)).toHaveAttribute("data-theme", "light");
     await expect(root(page)).toHaveAttribute("data-font-size", "normal");
-    expect(await background(page)).toBe("rgb(243, 243, 243)");
+    expect(await background(page)).toBe("rgb(236, 236, 236)");
     await showTab(page, "timeline");
-    await expect.poll(() => timelineColor(page)).toBe("248,248,248");
+    await expect.poll(() => timelineColor(page)).toBe("238,238,238");
 
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(root(page)).toHaveAttribute("data-theme", "dark");
-    expect(await background(page)).toBe("rgb(24, 24, 24)");
+    expect(await background(page)).toBe("rgb(23, 23, 23)");
     // The canvas draws again in the colours of the other theme.
-    await expect.poll(() => timelineColor(page)).toBe("28,28,28");
+    await expect.poll(() => timelineColor(page)).toBe("32,32,32");
 
     await page.emulateMedia({ colorScheme: "light" });
     await expect(root(page)).toHaveAttribute("data-theme", "light");
@@ -87,7 +87,7 @@ test.describe("a system in light colours", () => {
     await page.reload();
     await expect(page.locator("header").first()).toBeVisible();
     await expect(root(page)).toHaveAttribute("data-theme", "dark");
-    expect(await background(page)).toBe("rgb(24, 24, 24)");
+    expect(await background(page)).toBe("rgb(23, 23, 23)");
   });
 });
 
@@ -100,7 +100,7 @@ test("light, chosen, shows at once, and in another window too", async ({ page, c
   await openGeneral(page);
   await choose(page, "颜色主题", "浅色");
   await expect(root(page)).toHaveAttribute("data-theme", "light");
-  expect(await background(page)).toBe("rgb(243, 243, 243)");
+  expect(await background(page)).toBe("rgb(236, 236, 236)");
   await expect(settingsOf(page)).toBeVisible();
   await expect(root(other)).toHaveAttribute("data-theme", "light");
 

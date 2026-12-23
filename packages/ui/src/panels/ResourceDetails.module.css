@@ -39,7 +39,7 @@
   overflow: hidden;
   color: var(--aq-text-muted);
   background: var(--aq-bg-chrome);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   aspect-ratio: 16 / 9;
 }
 
@@ -67,7 +67,7 @@
   padding: 4px 6px;
   color: var(--aq-text);
   background: color-mix(in srgb, var(--aq-danger) 18%, transparent);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .quiet {
@@ -113,7 +113,7 @@
 .tags li {
   padding: 0 6px;
   background: var(--aq-bg-input);
-  border-radius: 8px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .actions {
@@ -128,15 +128,16 @@
   padding: 2px 8px;
   color: var(--aq-text);
   font: inherit;
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .actions button:hover:not(:disabled),
 .uses button:hover:not(:disabled) {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .actions button:disabled,

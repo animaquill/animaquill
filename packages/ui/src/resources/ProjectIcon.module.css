@@ -5,7 +5,7 @@
 }
 
 .wave {
-  --wave: var(--aq-accent);
+  --wave: var(--aq-clip-voice-ink);
   --line: var(--aq-text-strong);
   width: 100%;
   height: 100%;
@@ -19,7 +19,7 @@
   color: var(--aq-on-picture);
   font-size: var(--aq-font-11);
   background: var(--aq-picture-badge);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 /* How the proxy of a video is: quiet once there is one, clear while it is on its way or missing. */
@@ -31,11 +31,11 @@
   color: var(--aq-on-picture);
   font-size: var(--aq-font-11);
   background: var(--aq-picture-badge);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .proxy[data-state="making"] {
-  background: color-mix(in srgb, var(--aq-accent) 70%, var(--aq-shade));
+  background: var(--aq-picture-viewer);
 }
 
 .proxy[data-state="failed"] {
@@ -51,5 +51,5 @@
   color: var(--aq-on-picture);
   font-size: var(--aq-font-11);
   background: color-mix(in srgb, var(--aq-danger) 75%, var(--aq-shade));
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }

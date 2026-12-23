@@ -80,7 +80,7 @@
   white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -89,8 +89,8 @@
 }
 
 .button[aria-pressed="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
 }
 
 .switch {
@@ -102,7 +102,7 @@
   background: none;
   border: 0;
   border-bottom: 2px solid transparent;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--aq-radius-control) var(--aq-radius-control) 0 0;
   cursor: pointer;
 }
 
@@ -111,8 +111,8 @@
 }
 
 .switch[aria-pressed="true"] {
-  color: var(--aq-match);
-  border-bottom-color: var(--aq-match);
+  color: var(--aq-text-strong);
+  border-bottom-color: var(--aq-text-strong);
 }
 
 .button[aria-disabled="true"] {
@@ -126,7 +126,7 @@
   width: 96px;
   height: 16px;
   margin: 0 2px;
-  accent-color: var(--aq-accent);
+  accent-color: var(--aq-on);
   cursor: pointer;
 }
 
@@ -171,7 +171,7 @@
 }
 
 .headerDivider:hover {
-  background: var(--aq-accent);
+  background: var(--aq-you);
 }
 
 .corner {
@@ -203,7 +203,7 @@
   left: 0;
   height: 2px;
   margin-top: -1px;
-  background: var(--aq-match);
+  background: var(--aq-you);
   pointer-events: none;
 }
 
@@ -224,8 +224,8 @@
   color: var(--aq-text-strong);
   font: inherit;
   background: var(--aq-bg-input);
-  border: 1px solid var(--aq-accent);
-  border-radius: 3px;
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-control);
   outline: none;
 }
 
@@ -240,7 +240,7 @@
   color: var(--aq-text-muted);
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -254,11 +254,11 @@
 }
 
 .header[data-effect-drop] {
-  box-shadow: inset 0 0 0 2px var(--aq-accent);
+  box-shadow: inset 0 0 0 2px var(--aq-you);
 }
 
 .header[data-selected] {
-  background: var(--aq-accent-soft);
+  background: var(--aq-bg-selected);
 }
 
 /* Muted and soloed as the mixer has them: one colour each, filled. */
@@ -300,7 +300,7 @@
 }
 
 .stage:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--aq-accent);
+  box-shadow: inset 0 0 0 1px var(--aq-you);
 }
 
 .canvas {
@@ -317,7 +317,8 @@
   bottom: 0;
   left: 0;
   width: 1px;
-  background: var(--aq-timeline-playhead);
+  background: var(--aq-now);
+  box-shadow: 0 0 0 1px var(--aq-now-edge);
   pointer-events: none;
   will-change: transform;
 }
@@ -331,23 +332,33 @@
 }
 
 .snapped,
-.snapped::before {
-  background: var(--aq-timeline-snap);
+.snapped::after {
+  background: var(--aq-you);
 }
 
 /*
  * The handle sits in the lower part of the ruler, under the timecodes, as in Premiere: on top it
- * covered the timecode of a whole second whenever the playhead stood near one.
+ * covered the timecode of a whole second whenever the playhead stood near one. The dark edge of
+ * the line goes around it: the same shape, a pixel larger, under it.
  */
-.playhead::before {
+.playhead::before,
+.playhead::after {
   position: absolute;
   top: 0;
   left: -5px;
   width: 11px;
   height: 12px;
-  background: var(--aq-timeline-playhead);
+  background: var(--aq-now);
   clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
   content: "";
+}
+
+.playhead::before {
+  top: -1px;
+  left: -6px;
+  width: 13px;
+  height: 14px;
+  background: var(--aq-now-edge);
 }
 
 /* Clips are drawn on a canvas. This is the same list for screen readers, in the same places. */
@@ -433,7 +444,7 @@
   font: inherit;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   outline: none;
 }
 
@@ -447,7 +458,7 @@
 
 .markerInput:focus,
 .markerNote:focus {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
 }
 
 .swatches {
@@ -460,7 +471,7 @@
   height: 20px;
   padding: 0;
   border: 1px solid var(--aq-border);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
   cursor: pointer;
 }
 
@@ -471,7 +482,7 @@
 }
 
 .swatch:focus-visible {
-  outline: 2px solid var(--aq-accent);
+  outline: 2px solid var(--aq-you);
   outline-offset: 2px;
 }
 
@@ -534,8 +545,8 @@
   color: var(--aq-text-strong);
   font: inherit;
   background: var(--aq-bg-input);
-  border: 1px solid var(--aq-accent);
-  border-radius: 3px;
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-control);
   outline: none;
 }
 
@@ -563,7 +574,7 @@
 .boundary:hover::after {
   left: 3px;
   width: 3px;
-  background: var(--aq-accent);
+  background: var(--aq-you);
 }
 
 /* Where a drag onto other clips makes a new track, on the line the canvas draws. */
@@ -573,11 +584,11 @@
   padding: 0 6px;
   font-size: calc(11px * var(--aq-size-scale));
   line-height: 16px;
-  color: var(--aq-timeline-selected);
+  color: var(--aq-you);
   pointer-events: none;
   background: var(--aq-bg-panel);
-  border: 1px dashed var(--aq-timeline-selected);
-  border-radius: 4px;
+  border: 1px dashed var(--aq-you);
+  border-radius: var(--aq-radius-control);
   transform: translateY(-50%);
 }
 
@@ -603,7 +614,7 @@
   left: 0;
   height: 2px;
   margin-top: -1px;
-  background: var(--aq-timeline-selected);
+  background: var(--aq-you);
   pointer-events: none;
 }
 
@@ -629,7 +640,7 @@
   color: var(--aq-text-muted);
   background: none;
   border: 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--aq-radius-control) var(--aq-radius-control) 0;
   cursor: pointer;
 }
 

@@ -21,14 +21,15 @@
   gap: 5px;
   padding: 3px 9px;
   color: var(--aq-text);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .panel button:not(.event):hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .panel button:disabled {
@@ -43,6 +44,7 @@
 
 .elapsed {
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -89,6 +91,7 @@
   color: var(--aq-text-strong);
   font-size: var(--aq-font-18);
   font-weight: 500;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -125,13 +128,13 @@
   height: 8px;
   overflow: hidden;
   background: var(--aq-bg-input);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .bar,
 .slowBar {
   height: 100%;
-  background: var(--aq-accent);
+  background: var(--aq-on);
 }
 
 .slowBar {
@@ -140,6 +143,7 @@
 
 .count {
   text-align: right;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -180,6 +184,7 @@ button.event:hover {
 .when,
 .detail {
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -223,7 +228,7 @@ button.event:hover {
   overflow: auto;
   font-size: var(--aq-font-11);
   background: var(--aq-bg-input);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .errors {
@@ -259,5 +264,5 @@ button.event:hover {
   overflow: auto;
   font-size: var(--aq-font-11);
   background: var(--aq-bg-input);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }

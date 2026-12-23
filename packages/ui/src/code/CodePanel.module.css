@@ -27,7 +27,7 @@
 .tab[data-active] {
   color: var(--aq-text-strong);
   background: var(--aq-bg-panel);
-  box-shadow: inset 0 1px 0 var(--aq-accent);
+  box-shadow: inset 0 1px 0 var(--aq-text-strong);
 }
 
 .name {
@@ -48,7 +48,7 @@
   color: inherit;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   opacity: 0;
   cursor: pointer;
 }
@@ -84,15 +84,16 @@
 .message button {
   padding: 2px 8px;
   color: var(--aq-text);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .conflict button:hover,
 .message button:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .stage {

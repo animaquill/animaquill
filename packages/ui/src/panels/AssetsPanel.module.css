@@ -8,7 +8,7 @@
 }
 
 .dropping {
-  box-shadow: inset 0 0 0 2px var(--aq-accent);
+  box-shadow: inset 0 0 0 2px var(--aq-you);
 }
 
 .toolbar {
@@ -28,15 +28,16 @@
   gap: 4px;
   padding: 2px 8px;
   color: var(--aq-text);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .toolbar .tool:hover,
 .toolbar .tool[aria-expanded="true"] {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 /* Too narrow for the two buttons with their words, at the size of words people chose: icons. */
@@ -72,10 +73,10 @@
   height: calc(22px * var(--aq-size-scale));
   color: var(--aq-on-picture);
   background: color-mix(in srgb, var(--aq-shade) 65%, transparent);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: grab;
 }
 
 .half:hover {
-  background: var(--aq-accent);
+  background: var(--aq-shade);
 }

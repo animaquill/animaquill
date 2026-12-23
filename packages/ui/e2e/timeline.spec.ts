@@ -987,8 +987,8 @@ test.describe("behind another tab", () => {
     await expect(content(page, "problems")).toBeVisible();
     await showTab(page, "timeline");
     await expect(stage(page)).toBeVisible();
-    await expect.poll(() => pixelAt(page, 2, 5)).toEqual([24, 24, 24]);
-    await expect.poll(() => pixelAt(page, 400, 250)).toEqual([22, 22, 22]);
+    await expect.poll(() => pixelAt(page, 2, 5)).toEqual([37, 37, 37]);
+    await expect.poll(() => pixelAt(page, 400, 250)).toEqual([23, 23, 23]);
   });
 
   test("a reload does not stop anything, and it draws its real colours", async ({ page }) => {
@@ -999,7 +999,7 @@ test.describe("behind another tab", () => {
     await expect(content(page, "problems")).toBeVisible();
     await showTab(page, "timeline");
     await expect(clips(page)).toHaveCount(1);
-    await expect.poll(() => pixelAt(page, 2, 5)).toEqual([24, 24, 24]);
+    await expect.poll(() => pixelAt(page, 2, 5)).toEqual([37, 37, 37]);
   });
 
   test("zooming with its tab closed does no harm", async ({ page }) => {
@@ -1206,8 +1206,9 @@ test.describe("explaining itself", () => {
       // The handle is in the lower part of the ruler, and the line goes down from it to the end.
       expect(box.y - area.y).toBeCloseTo(16, 0);
       expect(box.y + box.height).toBeCloseTo(area.y + area.height, 0);
-      expect(handle.top).toBe(0);
-      expect(16 + handle.height).toBeLessThanOrEqual(28);
+      // Its dark edge is a pixel outside of it.
+      expect(handle.top).toBe(-1);
+      expect(16 + handle.top + handle.height).toBeLessThanOrEqual(29);
     };
     await addColor(page);
     await settle(page);
@@ -1238,7 +1239,7 @@ test.describe("explaining itself", () => {
     await page.mouse.move(box.x + 40, y);
     await page.mouse.down();
     await page.mouse.move(line.x + 40 + 3, y, { steps: 8 });
-    await expect(playhead(page)).toHaveCSS("background-color", "rgb(255, 210, 63)");
+    await expect(playhead(page)).toHaveCSS("background-color", "rgb(247, 247, 247)");
     await page.keyboard.press("Escape");
     await page.mouse.up();
   });
@@ -1529,11 +1530,12 @@ test.describe("the status bar", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("leaves the version to the title bar and the about box", async ({ page, devPage }) => {
+  test("leaves the version to the about box", async ({ page, devPage }) => {
     // The site has a version of its own, which only the release knows.
     const version = devPage ? "dev" : String.raw`\d+\.\d+\.\d+`;
+    // The title bar has it only on the start page: beside a project it is about the project.
     await expect(bar(page).getByText(new RegExp(version))).toHaveCount(0);
-    await expect(page.getByRole("banner").getByText(new RegExp(version))).toBeVisible();
+    await expect(page.getByRole("banner").getByText(new RegExp(version))).toHaveCount(0);
     await page.getByRole("button", { name: "帮助" }).click();
     await page.getByRole("menuitem", { name: "关于 AnimaQuill" }).click();
     // The group "关于" of the settings.

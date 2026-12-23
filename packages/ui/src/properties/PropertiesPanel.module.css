@@ -76,10 +76,11 @@
 .hintButton {
   flex: none;
   padding: 1px 8px;
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
@@ -118,19 +119,19 @@
   padding: 0 6px;
   color: var(--aq-text);
   font: inherit;
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
 .preset:hover {
-  border-color: var(--aq-timeline-tick);
+  border-color: var(--aq-border-strong);
 }
 
 .preset[aria-pressed="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
 }
 
 .preset:disabled {
@@ -179,12 +180,12 @@
 }
 
 .curveHandleLine {
-  stroke: var(--aq-timeline-handle);
+  stroke: var(--aq-you);
   stroke-width: 1;
 }
 
 .curveHandle {
-  fill: var(--aq-timeline-handle);
+  fill: var(--aq-you);
   cursor: grab;
 }
 
@@ -257,10 +258,11 @@
   padding: 0 6px;
   color: var(--aq-text);
   font: inherit;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .number {
@@ -280,7 +282,7 @@
 }
 
 .number[data-animated] {
-  color: var(--aq-match);
+  color: var(--aq-text-strong);
 }
 
 .number[data-tried],
@@ -290,7 +292,7 @@
 
 .number:hover,
 .choice:hover {
-  border-color: var(--aq-timeline-tick);
+  border-color: var(--aq-border-strong);
 }
 
 .rows[data-readonly] .number:hover,
@@ -316,12 +318,12 @@
   font: inherit;
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .text:hover,
 .text:focus {
-  border-color: var(--aq-timeline-tick);
+  border-color: var(--aq-border-strong);
   outline: none;
 }
 
@@ -346,7 +348,7 @@
   text-align: left;
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
@@ -355,17 +357,17 @@
   width: 10px;
   height: 10px;
   border: 1px solid var(--aq-text-muted);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   content: "";
 }
 
 .switch[aria-checked="true"]::before {
-  background: var(--aq-accent);
-  border-color: var(--aq-accent);
+  background: var(--aq-on);
+  border-color: var(--aq-on);
 }
 
 .switch:hover {
-  border-color: var(--aq-timeline-tick);
+  border-color: var(--aq-border-strong);
 }
 
 .switch[data-tried] {
@@ -396,7 +398,7 @@
   padding: 1px;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
@@ -407,6 +409,7 @@
 .colorText {
   overflow: hidden;
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -468,7 +471,7 @@
   color: var(--aq-text-muted);
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -483,9 +486,14 @@
   cursor: default;
 }
 
-.rowButton[aria-pressed="true"],
 .keyed {
-  color: var(--aq-match);
+  color: var(--aq-text-strong);
+}
+
+/* A key right at the playhead: the one people hold. */
+.rowButton[aria-pressed="true"],
+.rowButton[aria-pressed="true"] .keyed {
+  color: var(--aq-you);
 }
 
 .row[data-tried] .rowButton[aria-pressed="true"],
@@ -506,7 +514,7 @@
 .effect {
   position: relative;
   margin: 2px 0 6px;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .effect[data-off] .row {
@@ -525,8 +533,8 @@
 @keyframes fresh {
   0%,
   40% {
-    background: color-mix(in srgb, var(--aq-accent) 28%, transparent);
-    box-shadow: 0 0 0 1px var(--aq-accent);
+    background: color-mix(in srgb, var(--aq-you) 28%, transparent);
+    box-shadow: 0 0 0 1px var(--aq-you);
   }
   100% {
     background: transparent;
@@ -537,7 +545,7 @@
 @media (prefers-reduced-motion: reduce) {
   .effect[data-fresh] {
     animation: none;
-    box-shadow: 0 0 0 1px var(--aq-accent);
+    box-shadow: 0 0 0 1px var(--aq-you);
   }
 }
 
@@ -555,7 +563,7 @@
   right: 0;
   left: 0;
   height: 2px;
-  background: var(--aq-accent);
+  background: var(--aq-you);
   content: "";
 }
 
@@ -582,7 +590,7 @@
   height: calc(22px * var(--aq-size-scale));
   padding: 0;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   background: none;
   color: var(--aq-text-muted);
   cursor: grab;
@@ -594,7 +602,7 @@
 }
 
 .effectGrip:focus-visible {
-  outline: 1px solid var(--aq-accent);
+  outline: 1px solid var(--aq-you);
 }
 
 .effectToggle {
@@ -653,7 +661,7 @@
   left: 0;
   height: 4px;
   background: var(--aq-bg-input);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   transform: translateY(-50%);
 }
 
@@ -676,12 +684,12 @@
   width: 8px;
   height: 12px;
   background: var(--aq-text);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   transform: translate(-50%, -50%);
 }
 
 .slider[data-animated] .sliderKnob {
-  background: var(--aq-match);
+  background: var(--aq-text-strong);
 }
 
 .slider[data-tried] .sliderKnob {
@@ -695,12 +703,13 @@
 .panText {
   flex: none;
   width: 34px;
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .panText[data-animated] {
-  color: var(--aq-match);
+  color: var(--aq-text-strong);
 }
 
 .panText[data-tried] {
@@ -714,7 +723,7 @@
   margin: 4px 0;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   touch-action: none;
   user-select: none;
 }
@@ -733,13 +742,13 @@
 
 .graphCurve {
   fill: none;
-  stroke: var(--aq-accent);
+  stroke: var(--aq-timeline-curve);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
 
 .graphKnee {
-  fill: var(--aq-accent);
+  fill: var(--aq-you);
   stroke: var(--aq-bg-panel);
   stroke-width: 1.5;
   cursor: ew-resize;
@@ -751,24 +760,24 @@
 
 .graphPoint circle {
   fill: var(--aq-bg-panel);
-  stroke: var(--aq-accent);
+  stroke: var(--aq-text-strong);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
 
 .graphPoint[data-on] circle {
-  fill: var(--aq-accent);
+  fill: var(--aq-on);
 }
 
 .graphPoint text {
-  font-size: 9px;
+  font-size: var(--aq-font-10);
   text-anchor: middle;
-  fill: var(--aq-accent);
+  fill: var(--aq-text-strong);
   pointer-events: none;
 }
 
 .graphPoint[data-on] text {
-  fill: var(--aq-on-accent);
+  fill: var(--aq-on-knob);
 }
 
 /* A graph and the meter of what is taken off, side by side. */
@@ -785,7 +794,7 @@
   margin: 4px 0;
   overflow: hidden;
   background: var(--aq-meter-bed);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .reductionAcross {
@@ -794,7 +803,7 @@
   margin: 6px 0;
   overflow: hidden;
   background: var(--aq-meter-bed);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .reductionBar {
@@ -815,13 +824,13 @@
 }
 
 .graphLabel {
-  font-size: 9px;
+  font-size: var(--aq-font-10);
   fill: var(--aq-text-muted);
   pointer-events: none;
 }
 
 .graphReading {
-  font-size: 10px;
+  font-size: var(--aq-font-10);
   font-weight: 600;
   fill: var(--aq-text-strong);
   pointer-events: none;
@@ -829,27 +838,27 @@
 
 .graphHandle {
   fill: var(--aq-bg-panel);
-  stroke: var(--aq-accent);
+  stroke: var(--aq-text-strong);
   stroke-width: 1.5;
   cursor: ns-resize;
 }
 
 .graphHandle:hover {
-  fill: var(--aq-accent);
+  fill: var(--aq-you);
 }
 
 .graphPoint[data-pass] text {
-  font-size: 8px;
+  font-size: calc(8px * var(--aq-font-scale));
 }
 
 .graphPoint rect {
   fill: var(--aq-bg-panel);
-  stroke: var(--aq-accent);
+  stroke: var(--aq-text-strong);
   stroke-width: 1.5;
 }
 
 .graphPoint[data-on] rect {
-  fill: var(--aq-accent);
+  fill: var(--aq-on);
 }
 
 /* The numbers of an equalizer under its graph, a band to a row. */
@@ -900,6 +909,7 @@
   flex: none;
   color: var(--aq-text-muted);
   font-size: var(--aq-font-11);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -935,7 +945,7 @@
   text-align: start;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -950,7 +960,7 @@
 }
 
 .sectionToggle:focus-visible {
-  outline: 1px solid var(--aq-accent);
+  outline: 1px solid var(--aq-you);
 }
 
 .sectionChevron {

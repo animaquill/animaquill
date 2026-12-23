@@ -31,7 +31,7 @@
 }
 
 .strip[data-selected] {
-  background: var(--aq-accent-soft);
+  background: var(--aq-bg-selected);
 }
 
 .master {
@@ -55,7 +55,7 @@
   white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .name {
@@ -78,8 +78,8 @@
   font: inherit;
   font-size: var(--aq-font-12);
   background: var(--aq-bg-input);
-  border: 1px solid var(--aq-accent);
-  border-radius: 3px;
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-control);
   outline: none;
 }
 
@@ -110,8 +110,8 @@
 }
 
 .knobBody {
-  fill: var(--aq-bg-input);
-  stroke: var(--aq-timeline-tick);
+  fill: var(--aq-bg-control);
+  stroke: var(--aq-border-strong);
   stroke-width: 1;
 }
 
@@ -127,19 +127,20 @@
 }
 
 .knob[data-animated] .knobPointer {
-  stroke: var(--aq-match);
+  stroke: var(--aq-text-strong);
 }
 
 .knobText {
   min-width: 34px;
   color: var(--aq-text-muted);
   font-size: var(--aq-font-11);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
 .knobText[data-animated] {
-  color: var(--aq-match);
+  color: var(--aq-text-strong);
 }
 
 /* The fader and the meter beside it fill what is left of the height. */
@@ -171,13 +172,13 @@
   left: 50%;
   width: 4px;
   background: var(--aq-bg-input);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   transform: translateX(-50%);
 }
 
 .fader:hover .faderGroove,
 .fader:focus-visible .faderGroove {
-  outline: 1px solid var(--aq-timeline-tick);
+  outline: 1px solid var(--aq-border-strong);
 }
 
 .faderUnity {
@@ -203,12 +204,12 @@
   height: 12px;
   background: var(--aq-text);
   border: 1px solid var(--aq-bg-panel);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   transform: translate(-50%, 50%);
 }
 
 .fader[data-animated] .faderCap {
-  background: var(--aq-match);
+  background: var(--aq-text-strong);
 }
 
 .fader[aria-readonly] .faderCap {
@@ -229,7 +230,7 @@
   padding: 0;
   background: var(--aq-meter-bed);
   border: 0;
-  border-radius: 1px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .clipLight[data-on] {
@@ -248,7 +249,7 @@
     var(--aq-meter-mid) 70% 90%,
     var(--aq-meter-high) 90% 100%
   );
-  border-radius: 1px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .meterCover {
@@ -277,20 +278,21 @@
   color: var(--aq-text);
   font: inherit;
   font-size: var(--aq-font-12);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   text-align: center;
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   outline: none;
 }
 
 .volumeBox:hover {
-  border-color: var(--aq-timeline-tick);
+  border-color: var(--aq-border-strong);
 }
 
 .volumeBox:focus {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
 }
 
 .volumeBox:read-only {
@@ -312,9 +314,10 @@
   font: inherit;
   font-weight: 600;
   font-size: var(--aq-font-11);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -373,7 +376,7 @@
   font-size: var(--aq-font-12);
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 button.reading {
@@ -385,6 +388,7 @@ button.reading:hover {
 }
 
 .readingValue {
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -394,7 +398,7 @@ button.reading:hover {
 }
 
 .master[data-selected] {
-  background: var(--aq-accent-soft);
+  background: var(--aq-bg-selected);
 }
 
 .masterName[aria-pressed="true"] {
@@ -419,7 +423,7 @@ button.reading:hover {
   height: calc(20px * var(--aq-size-scale));
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .slot[data-off] .slotName {
@@ -437,7 +441,7 @@ button.reading:hover {
   right: 0;
   left: 0;
   height: 2px;
-  background: var(--aq-accent);
+  background: var(--aq-you);
   content: "";
 }
 
@@ -462,7 +466,7 @@ button.reading:hover {
 
 .strip[data-effect-drop],
 .master[data-effect-drop] {
-  box-shadow: inset 0 0 0 2px var(--aq-accent);
+  box-shadow: inset 0 0 0 2px var(--aq-you);
 }
 
 .slotName {
@@ -490,7 +494,7 @@ button.reading:hover {
   padding: 0;
   background: var(--aq-text-muted);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
   opacity: 0.5;
   cursor: pointer;
 }
@@ -509,7 +513,7 @@ button.reading:hover {
   color: var(--aq-text-muted);
   background: none;
   border: 1px dashed var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 

@@ -48,19 +48,19 @@
   font-size: var(--aq-font-12);
   background: var(--aq-bg-input);
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   outline: none;
 }
 
 .search:focus {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
 }
 
 .ranges {
   display: flex;
   flex: none;
   background: var(--aq-bg-input);
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .range {
@@ -70,7 +70,7 @@
   white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
@@ -79,8 +79,8 @@
 }
 
 .range[aria-checked="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
 }
 
 .rows {

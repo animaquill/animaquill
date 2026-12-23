@@ -24,7 +24,7 @@
   min-width: 0;
   color: var(--aq-text-muted);
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .area button:hover {
@@ -33,7 +33,7 @@
 }
 
 .area button:focus-visible {
-  outline: 1px solid var(--aq-accent);
+  outline: 1px solid var(--aq-you);
   outline-offset: 1px;
 }
 
@@ -51,7 +51,7 @@
   color: var(--aq-text-muted);
   background: var(--aq-bg-input);
   border: 1px dashed var(--aq-border);
-  border-radius: 10px;
+  border-radius: var(--aq-radius-dialog);
 }
 
 .elsewhereIcon {
@@ -82,11 +82,11 @@
   padding: 8px 8px 6px;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 10px;
+  border-radius: var(--aq-radius-card);
 }
 
 .card:focus-within {
-  border-color: var(--aq-accent-line);
+  border-color: var(--aq-border-strong);
 }
 
 .row {
@@ -104,7 +104,7 @@
   height: 26px;
   padding: 0;
   border: 1px solid var(--aq-border);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
 }
 
 /* Send, stop, queue: one round button. */
@@ -115,15 +115,15 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-  border-radius: 50%;
+  color: var(--aq-on-ai);
+  background: var(--aq-ai-fill);
+  box-shadow: inset 0 0 0 1px var(--aq-ai-edge);
+  border-radius: var(--aq-radius-round);
 }
 
 .area .send:hover {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-  filter: brightness(1.1);
+  color: var(--aq-on-ai);
+  background: var(--aq-ai-fill-hover);
 }
 
 /* Nothing to send: faint, and still a button: it puts the caret in the box. */
@@ -131,7 +131,7 @@
 .area .send[data-state="empty"]:hover {
   color: var(--aq-text-muted);
   background: var(--aq-bg-hover);
-  filter: none;
+  box-shadow: none;
 }
 
 .area .send[data-state="stop"],
@@ -151,9 +151,9 @@
   gap: 4px;
   width: auto;
   padding: 0 10px 0 8px;
-  color: var(--aq-on-accent);
+  color: var(--aq-on-danger);
   background: var(--aq-danger);
-  border-radius: 14px;
+  border-radius: var(--aq-radius-round);
 }
 
 .declineLong,
@@ -184,8 +184,8 @@
   font-size: var(--aq-font-10);
   line-height: calc(13px * var(--aq-font-scale));
   background: var(--aq-bg-raised);
-  border: 1px solid var(--aq-accent);
-  border-radius: 6px;
+  border: 1px solid var(--aq-border-strong);
+  border-radius: var(--aq-radius-card);
 }
 
 /* "先出方案" on: a pill, with × to switch it off. */
@@ -196,11 +196,11 @@
   align-items: center;
   height: 24px;
   padding: 0 2px 0 8px;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   font-size: var(--aq-font-11);
   white-space: nowrap;
-  background: var(--aq-accent-soft);
-  border-radius: 12px;
+  background: var(--aq-bg-selected);
+  border-radius: var(--aq-radius-control);
 }
 
 .area .modeOff {
@@ -209,12 +209,12 @@
   height: 20px;
   padding: 0;
   color: inherit;
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
 }
 
 .area .modeOff:hover {
   color: var(--aq-text-strong);
-  background: var(--aq-accent-soft-hover);
+  background: var(--aq-bg-hover);
 }
 
 /* The menus of the card's buttons: up from them. */
@@ -236,7 +236,7 @@
   padding: 4px;
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   box-shadow: var(--aq-shadow);
 }
 
@@ -288,7 +288,7 @@
 
 .menuCheck {
   flex: none;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
 }
 
 .menuNote {
@@ -333,7 +333,7 @@
   font-size: var(--aq-font-11);
   background: var(--aq-warning-soft);
   border: 1px solid var(--aq-warning-line);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .stripIcon {
@@ -349,7 +349,7 @@
 .area .textButton {
   flex: none;
   padding: 1px 6px;
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   font-size: var(--aq-font-11);
   white-space: nowrap;
 }
@@ -379,8 +379,8 @@
   font-size: var(--aq-font-11);
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-left: 2px solid var(--aq-accent);
-  border-radius: 6px;
+  border-left: 2px solid var(--aq-you);
+  border-radius: var(--aq-radius-card);
 }
 
 .queuedText {
@@ -410,10 +410,11 @@
   height: 20px;
   color: var(--aq-text);
   font-size: var(--aq-font-11);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .carry[data-off] {
@@ -467,7 +468,7 @@
   margin-left: 2px;
   padding: 0;
   color: var(--aq-text-muted);
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--aq-radius-control) var(--aq-radius-control) 0;
 }
 
 /* Taken off: the whole tag puts it back. */
@@ -480,7 +481,7 @@
   padding: 0 0 0 5px;
   color: inherit;
   font: inherit;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 /* The pointer over any of it lights the whole tag: the × and the click are for all of it. */
@@ -548,7 +549,7 @@
   padding: 4px;
   background: var(--aq-bg-raised);
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
   box-shadow: var(--aq-shadow);
 }
 
@@ -570,13 +571,13 @@
   padding: 4px 8px;
   color: var(--aq-text);
   font-size: var(--aq-font-12);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
   cursor: default;
 }
 
 .completeOption[aria-selected="true"] {
   color: var(--aq-text-strong);
-  background: var(--aq-accent-soft);
+  background: var(--aq-bg-selected);
 }
 
 .completeOption[aria-disabled="true"] {
@@ -584,7 +585,7 @@
 }
 
 .completeOption[data-kind="more"] {
-  color: var(--aq-link);
+  color: var(--aq-text-muted);
 }
 
 .completeIcon {

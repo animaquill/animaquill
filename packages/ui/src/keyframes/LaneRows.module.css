@@ -45,7 +45,7 @@
   color: var(--aq-text-muted);
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .chevron {
@@ -85,7 +85,7 @@
 
 .tallEdge:hover,
 .tallEdge:active {
-  background: var(--aq-accent);
+  background: var(--aq-you);
 }
 
 /* The name, and what it says about the property right after it. */
@@ -110,7 +110,7 @@
   text-overflow: ellipsis;
   background: none;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
@@ -126,10 +126,10 @@
   width: 16px;
   height: 16px;
   padding: 0;
-  color: var(--aq-match);
+  color: var(--aq-text-strong);
   background: none;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
@@ -148,6 +148,7 @@
   padding: 0 4px;
   overflow: hidden;
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -184,12 +185,12 @@
   height: 7px;
   margin: 0 3px;
   border: 1px solid var(--aq-text-muted);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
 }
 
 .source[data-source="keys"] {
-  background: var(--aq-match);
-  border-color: var(--aq-match);
+  background: var(--aq-text-strong);
+  border-color: var(--aq-text-strong);
 }
 
 .source[data-source="value"] {
@@ -223,7 +224,12 @@
 }
 
 .keyed {
-  color: var(--aq-match);
+  color: var(--aq-text-strong);
+}
+
+/* A key right at the playhead: the one people hold. */
+[aria-pressed="true"] > .keyed {
+  color: var(--aq-you);
 }
 
 .lane[data-tried] .keyed {

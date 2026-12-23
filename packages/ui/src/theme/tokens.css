@@ -1,9 +1,31 @@
+/*
+ * The digits of the editor: B612, made for the screens of cockpits (OFL, see LICENSES/b612.txt).
+ * Only digits and what goes with them come from it, by the range; everything else falls through.
+ */
+@font-face {
+  font-family: "AQ B612";
+  src: url("./fonts/b612-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+25, U+2B-3A, U+B0, U+D7, U+2212;
+}
+
+@font-face {
+  font-family: "AQ B612";
+  src: url("./fonts/b612-latin-700-normal.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+  unicode-range: U+25, U+2B-3A, U+B0, U+D7, U+2212;
+}
+
 :root {
   color-scheme: dark;
 
   --aq-font:
-    "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
-    system-ui, sans-serif;
+    "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui,
+    sans-serif;
+  /* Digits, times and scales, all of one width; letters and words fall through to the font above. */
+  --aq-font-num: "AQ B612", var(--aq-font);
 
   /*
    * The size of the words of the editor, as people chose it in the settings (see `Appearance`):
@@ -26,92 +48,163 @@
   --aq-font-28: calc(28px * var(--aq-font-scale));
 
   /*
+   * The corners, and there are no others (styles.test.ts): clips and swatches, controls, cards and
+   * menus, dialogs, and what is round.
+   */
+  --aq-radius-clip: 2px;
+  --aq-radius-control: 4px;
+  --aq-radius-card: 6px;
+  --aq-radius-dialog: 8px;
+  --aq-radius-round: 999px;
+
+  /*
    * The colours of the dark theme, which is also what shows before the editor knows which one
    * people chose. Every one of them has a value in the light theme below, and the pairs of text and
    * background are checked for contrast, see tokens.test.ts.
+   *
+   * The editor has no colour of its own, so that nothing sways how people see the colours of their
+   * picture: every grey is neutral. People are white (black in the light theme): what they chose,
+   * the focus, a handle or a slider they hold. AI is the one colour, the glow of an oscilloscope:
+   * where it is at work, and the buttons that set it to work, and nothing else. What is on, open or
+   * the current tab is neutral too, a step lighter than what is around it. The playhead has a red
+   * of its own.
    */
-  --aq-bg-chrome: #181818;
-  --aq-bg-panel: #1f1f1f;
-  --aq-bg-hover: #ffffff1a;
-  --aq-bg-menu: #1f1f1f;
-  --aq-border: #2b2b2b;
-  --aq-text: #cccccc;
-  --aq-text-strong: #ffffff;
-  --aq-text-muted: #a0a0a0;
-  --aq-accent: #0078d4;
-  --aq-on-accent: #ffffff;
-  /* The accent as words: links, and small buttons that are only words. */
-  --aq-link: #4daafc;
-  /* The accent, faint, behind what it marks, a line around it, and under the pointer. */
-  --aq-accent-soft: #0078d426;
-  --aq-accent-soft-hover: #0078d440;
-  --aq-accent-line: #0078d466;
-  --aq-match: #2aaaff;
-  /* What was found, on an option that is chosen, which has the colour of the accent. */
-  --aq-match-chosen: #ffffff40;
+  /* What shows between panels, the bars around them, the panels, and around the picture. */
+  --aq-bg-bed: #171717;
+  --aq-bg-chrome: #171717;
+  --aq-bg-panel: #252525;
+  --aq-bg-stage: #171717;
+  --aq-bg-hover: #ffffff12;
+  --aq-bg-pressed: #ffffff24;
+  --aq-bg-menu: #303030;
+  /* What stands on a panel as a card: a cover, what people said, a change. */
+  --aq-bg-raised: #313131;
+  /* What is sunk into a panel, to type or choose in. */
+  --aq-bg-input: #181818;
+  /* What stands up from a panel to press, under the pointer and pressed, and the edge around it. */
+  --aq-bg-control: #393939;
+  --aq-bg-control-hover: #474747;
+  --aq-bg-control-active: #585858;
+  --aq-control-edge: inset 0 1px 0 #ffffff0d;
+  /* What is chosen or open: a tab, a tool, a line of a menu; and the segment chosen in a sunk row. */
+  --aq-bg-selected: #4a4a4a;
+  --aq-bg-segment: #4a4a4a;
+  --aq-border: #383838;
+  /* Around what can be pressed or typed in, and around it under the pointer. */
+  --aq-border-control: #4c4c4c;
+  --aq-border-strong: #7c7c7c;
+  --aq-text: #d6d6d6;
+  --aq-text-strong: #f7f7f7;
+  --aq-text-muted: #ababab;
+  /* Links in words, which are underlined, since they have no colour. */
+  --aq-link: #f7f7f7;
+
+  /* The hand of the person: a line; faint, behind what it holds; under the pointer; a faint line. */
+  --aq-you: #f7f7f7;
+  --aq-you-soft: #ffffff1a;
+  --aq-you-soft-hover: #ffffff2e;
+  --aq-you-line: #ffffff80;
+  /* AI: lines and words. */
+  --aq-ai: #c8e98c;
+  /* AI, filled: its labels, and the buttons that set it to work. */
+  --aq-ai-fill: #c8e98c;
+  --aq-ai-fill-hover: #daf3ab;
+  --aq-ai-fill-active: #a4c26a;
+  --aq-ai-edge: #c8e98c00;
+  --aq-on-ai: #141414;
+  --aq-ai-soft: #c8e98c1f;
+  --aq-ai-line: #c8e98c73;
+  /* The playhead and the time at it, and nothing else; and the dark line on both sides of it. */
+  --aq-now: #ff6a45;
+  --aq-now-edge: #000000;
+  --aq-on-now: #141414;
+  /* The one button of a view that matters most, unless it sets AI to work, and nothing else. */
+  --aq-accent: #e4e4e4;
+  --aq-accent-hover: #ffffff;
+  --aq-accent-active: #b4b4b4;
+  --aq-on-accent: #121212;
+  /* A switch, a box to tick and the filled part of a slider: on, and off, each with what is on it. */
+  --aq-on: #f7f7f7;
+  --aq-on-knob: #181818;
+  --aq-off: #181818;
+  --aq-switch-knob: #ababab;
+  /* The marks along a slider and a ruler, and the lines over what AI has not come to yet. */
+  --aq-scale: #6e6e6e;
+  --aq-hatch: #ffffff1f;
+
+  /* The letters a search found, and what is behind them on an option that is chosen. */
+  --aq-match: #f0cd74;
+  --aq-match-chosen: #00000033;
   /* The words a search found in a conversation, on the colour of a star. */
   --aq-found-text: #000000;
-  --aq-warning: #cca700;
+  --aq-warning: #dcae4e;
   /* Words that warn, where the warning colour is too faint for words. */
-  --aq-warning-text: #e3b341;
-  --aq-warning-soft: #cca70014;
-  --aq-warning-line: #cca70040;
+  --aq-warning-text: #e6bd66;
+  --aq-warning-soft: #dcae4e1a;
+  --aq-warning-line: #dcae4e4d;
   /* What stands out as a warning on its own: a badge, a part of the status bar. */
-  --aq-alert: #cca700;
-  --aq-on-alert: #181818;
-  --aq-trial: #e2c08d;
+  --aq-alert: #dcae4e;
+  --aq-on-alert: #141414;
+  --aq-trial: #dcbf94;
   /* Words on the colour of trying out. */
-  --aq-on-trial: #1f1f1f;
-  --aq-danger: #c72e2e;
+  --aq-on-trial: #141414;
+  --aq-danger: #bb3239;
+  --aq-danger-hover: #cf4048;
+  --aq-danger-active: #93252b;
+  --aq-on-danger: #ffffff;
   /* What takes something away, as text on a dark background. */
-  --aq-danger-text: #ff8a8a;
+  --aq-danger-text: #ff9292;
+  --aq-danger-soft: #f04b551c;
+  --aq-danger-line: #f04b5566;
   /* Automatic keys are on: the switch, and a frame around what records, so that it is not forgotten. */
-  --aq-recording: #f14c4c;
+  --aq-recording: #f04b55;
   /* Inside the frame of recording, which tells it apart from red under it. */
   --aq-recording-edge: #000000b3;
   --aq-on-recording: #ffffff;
-  /* What worked, such as a test of a connection. */
-  --aq-success: #4cc38a;
-  /* The meters of the mixer: green, yellow and red as the level goes up, on their dark bed. */
-  --aq-meter-bed: #0d0d0d;
-  --aq-meter-low: #3fbf6f;
-  --aq-meter-mid: #e2c541;
-  --aq-meter-high: #f05252;
+  /* What worked, such as a test of a connection: a tick says it, not a colour. */
+  --aq-success: #d6d6d6;
+  /* The meters of the mixer: grey, yellow and red as the level goes up, on their dark bed. */
+  --aq-meter-bed: #0e0e0e;
+  --aq-meter-low: #b4b4b4;
+  --aq-meter-mid: #e0b64f;
+  --aq-meter-high: #f04b55;
   --aq-meter-tick: #ffffff38;
   /* A track that is muted or soloed, the same in the mixer and on the timeline. */
-  --aq-muted: #c72e2e;
+  --aq-muted: #bb3239;
   --aq-on-muted: #ffffff;
-  --aq-solo: #cca700;
-  --aq-on-solo: #181818;
-  --aq-bg-input: #313131;
-  --aq-shadow: 0 2px 8px #0000008c;
+  --aq-solo: #dcae4e;
+  --aq-on-solo: #141414;
+  --aq-shadow: 0 6px 20px #00000073;
   /* Under a strip of panels that slides over the others. */
   --aq-strip-shadow: rgb(0 0 0 / 70%);
   /* Behind a dialog, over what it covers: the plain one, and the settings'. */
   --aq-backdrop: #00000066;
   --aq-backdrop-settings: #0000008c;
-  /* The knob of a switch, on the accent when on and on the input colour when off. */
-  --aq-switch-knob: #ffffff;
+  /* The bubble that says what a control is: the other way round, so that it stands out. */
+  --aq-tip: #e4e4e4;
+  --aq-tip-text: #121212;
+  --aq-tip-muted: #4c4c4c;
   /* A block in what people write to AI: a moment, an object, lines of code. */
-  --aq-chip-text: #9cd3ff;
+  --aq-bg-chip: #ffffff1f;
+  --aq-bg-chip-hover: #ffffff33;
+  --aq-chip-text: #f7f7f7;
   /* Lines of code a block of the chat points at. */
-  --aq-pointed-lines: #2aaaff26;
+  --aq-pointed-lines: #ffffff17;
   --aq-scrollbar: #79797966;
-  --aq-scrollbar-hover: #646464b3;
-  --aq-scrollbar-active: #bfbfbf66;
+  --aq-scrollbar-hover: #8c8c8cb3;
+  --aq-scrollbar-active: #bfbfbf99;
 
-  /* The start page: a raised surface, the sign of a folder, and the colors a
-     project without a cover gets, chosen by its id, see start/cards.ts. */
-  --aq-bg-raised: #252526;
-  --aq-local: #ffb44a;
-  --aq-star: #ffb44a;
+  /* The start page: the sign of a folder, and the colors a project without a cover gets, chosen by
+     its id, see start/cards.ts. */
+  --aq-local: #ababab;
+  --aq-star: #e6bd66;
   --aq-cover-text: #ffffffd9;
   /* A cover under the pointer: a light from the top left, a ring and a shadow. */
-  --aq-cover-shine: #ffffff1f;
-  --aq-cover-ring: #ffffff2e;
-  --aq-cover-shadow: #00000066;
+  --aq-cover-shine: #ffffff00;
+  --aq-cover-ring: #f7f7f7;
+  --aq-cover-shadow: #00000000;
   /* What shows beside a cover that is not 16:9, as a portrait one. */
-  --aq-cover-backdrop: #0b0d12;
+  --aq-cover-backdrop: #0a0a0a;
   --aq-cover-1: #2d4a7a;
   --aq-cover-2: #2d6b55;
   --aq-cover-3: #7a3d2d;
@@ -135,13 +228,12 @@
   --aq-picture-viewer: #000000cc;
   --aq-picture-button: #000000d0;
   --aq-picture-fade: #000000d9;
-  /* The track of a ring that fills as something is on its way, on a picture. */
   /* How hard AI thinks, from low to the most. */
-  --aq-level-low: #60a5fa;
-  --aq-level-medium: #a78bfa;
-  --aq-level-high: #f472b6;
-  --aq-level-xhigh: #fb923c;
-  --aq-level-max: #ef4444;
+  --aq-level-low: #8c8c8c;
+  --aq-level-medium: #a8a8a8;
+  --aq-level-high: #c4c4c4;
+  --aq-level-xhigh: #e0e0e0;
+  --aq-level-max: #f7f7f7;
   /* The marks of the AI tools on a computer, in colours of their own. */
   --aq-tool-claude: #c15f3c;
   --aq-tool-codex: #3a3a3a;
@@ -150,32 +242,22 @@
   --aq-tool-vscode: #0065a9;
   --aq-tool-other: #5a5a5a;
 
-  /* The timeline and the keyframes, drawn on a canvas, which reads these, see stage-painter.ts.
-     The colours of clips are what the clips are, the same in both themes. */
-  --aq-timeline-background: #161616;
-  --aq-timeline-lane: #1c1c1c;
-  --aq-timeline-lane-locked: #232220;
+  /* The timeline and the keyframes, drawn on a canvas, which reads these, see stage-painter.ts. */
+  --aq-timeline-background: #171717;
+  --aq-timeline-lane: #202020;
+  --aq-timeline-lane-locked: #1b1b1b;
   --aq-timeline-parent: #00000033;
-  --aq-timeline-line: #2b2b2b;
-  --aq-timeline-ruler: #181818;
-  --aq-timeline-tick: #5f5f5f;
-  --aq-timeline-label: #9d9d9d;
-  --aq-timeline-picture: #3f6fb5;
-  --aq-timeline-sound: #3f9a7a;
-  --aq-timeline-caption: #a8873f;
-  --aq-timeline-selected: #ffffff;
-  --aq-timeline-playhead: #ff5c5c;
-  --aq-timeline-snap: #ffd23f;
-  --aq-timeline-covered: #e5484d;
+  --aq-timeline-line: #171717;
+  --aq-timeline-ruler: #252525;
+  --aq-timeline-tick: #707070;
+  --aq-timeline-label: #ababab;
+  --aq-timeline-covered: #f04b55;
   --aq-timeline-outside: #0000006b;
   --aq-timeline-end: #8a8a8a;
-  --aq-timeline-marquee: #2aaaff;
-  --aq-timeline-key: #9fb2c6;
-  --aq-timeline-key-summary: #6f7d8b;
-  --aq-timeline-curve: #2aaaff;
-  --aq-timeline-handle: #c8c8c8;
-  --aq-timeline-effect: #9a5ce6;
-  --aq-timeline-flash: #2aaaff;
+  --aq-timeline-key: #d6d6d6;
+  --aq-timeline-key-summary: #8c8c8c;
+  --aq-timeline-curve: #f7f7f7;
+  --aq-timeline-effect: #5d5075;
   /* Markers, in the eight colours they can have (timeline/markers.ts), and the band of sections. */
   --aq-timeline-marker-green: #4caf50;
   --aq-timeline-marker-red: #e5484d;
@@ -185,17 +267,49 @@
   --aq-timeline-marker-white: #e6e6e6;
   --aq-timeline-marker-blue: #4f8ff7;
   --aq-timeline-marker-cyan: #39c5cf;
-  --aq-timeline-section: #34414f;
-  --aq-timeline-section-alt: #26303b;
-  --aq-timeline-section-text: #c9d3de;
+  /* What is marked with in and out: the band on the ruler and its ends, and over the tracks. */
+  --aq-timeline-marked: #c4c4c4;
+  --aq-timeline-marked-lanes: #ffffff0f;
+  --aq-timeline-section: #3a3a3a;
+  --aq-timeline-section-alt: #2f2f2f;
+  --aq-timeline-section-text: #d6d6d6;
   /* Under the frames that a linked clip out of step says, on the clip: the same in both themes. */
   --aq-timeline-unsynced: #c62828;
 
+  /*
+   * The seven kinds of clips: the bar with the name, the bed under it, and the ink of waveforms and
+   * lines on that. What shows a picture is cool, what is heard is warm, and words have no colour;
+   * the bars differ in how light they are too, for who does not tell the colours apart.
+   */
+  --aq-clip-video: #3e5e79;
+  --aq-clip-video-bed: #273643;
+  --aq-clip-video-ink: #89beeb;
+  --aq-clip-scene: #6d5f86;
+  --aq-clip-scene-bed: #38323f;
+  --aq-clip-scene-ink: #c4b1ea;
+  --aq-clip-image: #225151;
+  --aq-clip-image-bed: #1d3434;
+  --aq-clip-image-ink: #71c9c8;
+  --aq-clip-text: #5a5a5a;
+  --aq-clip-text-bed: #3c3c3c;
+  --aq-clip-text-ink: #d6d6d6;
+  --aq-clip-voice: #845a43;
+  --aq-clip-voice-bed: #443228;
+  --aq-clip-voice-ink: #eab091;
+  --aq-clip-music: #764e5e;
+  --aq-clip-music-bed: #3b2a31;
+  --aq-clip-music-ink: #e4a1ba;
+  --aq-clip-sfx: #6f6236;
+  --aq-clip-sfx-bed: #3c3623;
+  --aq-clip-sfx-ink: #d0bc7e;
+  --aq-on-clip: #f7f7f7;
+
   /* What the preview draws over the picture: it has to stand out on any picture, in both themes. */
-  --aq-overlay-line: #2aaaff;
+  --aq-overlay-line: #ffffff;
   --aq-overlay-fill: #ffffff;
   --aq-overlay-halo: #000000a6;
-  --aq-overlay-path: #ffb44a;
+  --aq-overlay-path: #ffffff;
+  --aq-overlay-ai: #c8e98c;
   --aq-overlay-muted: #c8c8c8b3;
 }
 
@@ -206,85 +320,126 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --aq-bg-chrome: #f3f3f3;
-  --aq-bg-panel: #fbfbfb;
+  --aq-bg-bed: #cdcdcd;
+  --aq-bg-chrome: #ececec;
+  --aq-bg-panel: #f8f8f8;
+  --aq-bg-stage: #d4d4d4;
   --aq-bg-hover: #0000000f;
+  --aq-bg-pressed: #0000001f;
   --aq-bg-menu: #ffffff;
-  --aq-border: #e0e0e0;
-  --aq-text: #3b3b3b;
-  --aq-text-strong: #1a1a1a;
-  --aq-text-muted: #636363;
-  --aq-accent: #005fb8;
-  --aq-on-accent: #ffffff;
-  --aq-link: #005fb8;
-  --aq-accent-soft: #005fb81a;
-  --aq-accent-soft-hover: #005fb82e;
-  --aq-accent-line: #005fb859;
-  --aq-match: #0062c4;
-  --aq-match-chosen: #ffffff40;
+  --aq-bg-raised: #eeeeee;
+  --aq-bg-input: #e8e8e8;
+  --aq-bg-control: #ffffff;
+  --aq-bg-control-hover: #f0f0f0;
+  --aq-bg-control-active: #dcdcdc;
+  --aq-control-edge: inset 0 0 0 1px #0000002e, 0 1px 1px #0000000f;
+  --aq-bg-selected: #d9d9d9;
+  --aq-bg-segment: #ffffff;
+  --aq-border: #dcdcdc;
+  --aq-border-control: #c2c2c2;
+  --aq-border-strong: #858585;
+  --aq-text: #2a2a2a;
+  --aq-text-strong: #0a0a0a;
+  --aq-text-muted: #565656;
+  --aq-link: #0a0a0a;
+
+  --aq-you: #0a0a0a;
+  --aq-you-soft: #00000012;
+  --aq-you-soft-hover: #00000021;
+  --aq-you-line: #00000073;
+  --aq-ai: #436a00;
+  --aq-ai-fill: #bedb84;
+  --aq-ai-fill-hover: #cde79a;
+  --aq-ai-fill-active: #9dbb62;
+  --aq-ai-edge: #5b8420;
+  --aq-on-ai: #0f1405;
+  --aq-ai-soft: #a5d04638;
+  --aq-ai-line: #436a0080;
+  --aq-now: #d03a1c;
+  --aq-now-edge: #000000;
+  --aq-on-now: #ffffff;
+  --aq-accent: #242424;
+  --aq-accent-hover: #000000;
+  --aq-accent-active: #4a4a4a;
+  --aq-on-accent: #f8f8f8;
+  --aq-on: #1a1a1a;
+  --aq-on-knob: #ffffff;
+  --aq-off: #e8e8e8;
+  --aq-switch-knob: #6b6b6b;
+  --aq-scale: #8c8c8c;
+  --aq-hatch: #00000024;
+
+  --aq-match: #5e4200;
+  --aq-match-chosen: #ffffff66;
   --aq-found-text: #000000;
-  --aq-warning: #7a5900;
-  --aq-warning-text: #6e5000;
-  --aq-warning-soft: #bf8f0014;
-  --aq-warning-line: #bf8f0059;
-  --aq-alert: #fbe7a6;
-  --aq-on-alert: #5c4300;
-  --aq-trial: #8a5a00;
+  --aq-warning: #6b4c00;
+  --aq-warning-text: #5e4200;
+  --aq-warning-soft: #c3890026;
+  --aq-warning-line: #a8760066;
+  --aq-alert: #e3b341;
+  --aq-on-alert: #0f0f0f;
+  --aq-trial: #6b4712;
   --aq-on-trial: #ffffff;
-  --aq-danger: #b52a2a;
-  --aq-danger-text: #b3261e;
-  --aq-recording: #d42323;
+  --aq-danger: #b52a33;
+  --aq-danger-hover: #c93a43;
+  --aq-danger-active: #8c1c24;
+  --aq-on-danger: #ffffff;
+  --aq-danger-text: #9c1a24;
+  --aq-danger-soft: #b52a3314;
+  --aq-danger-line: #b52a3359;
+  --aq-recording: #cc2a36;
   --aq-recording-edge: #000000b3;
   --aq-on-recording: #ffffff;
-  --aq-success: #186a40;
-  --aq-meter-bed: #d9d9d9;
-  --aq-meter-low: #1d7f45;
-  --aq-meter-mid: #866200;
-  --aq-meter-high: #c62828;
+  --aq-success: #2a2a2a;
+  --aq-meter-bed: #dedede;
+  --aq-meter-low: #4a4a4a;
+  --aq-meter-mid: #806000;
+  --aq-meter-high: #cc2a36;
   --aq-meter-tick: #0000003d;
-  --aq-muted: #b52a2a;
+  --aq-muted: #b52a33;
   --aq-on-muted: #ffffff;
-  --aq-solo: #fbe7a6;
-  --aq-on-solo: #5c4300;
-  --aq-bg-input: #ececec;
-  --aq-shadow: 0 2px 8px #00000029;
+  --aq-solo: #e3b341;
+  --aq-on-solo: #0f0f0f;
+  --aq-shadow: 0 6px 20px #00000033, 0 0 0 1px #0000001a;
   --aq-strip-shadow: rgb(0 0 0 / 14%);
   --aq-backdrop: #00000033;
   --aq-backdrop-settings: #00000047;
-  --aq-switch-knob: #ffffff;
-  --aq-chip-text: #00509e;
-  --aq-pointed-lines: #005fb81f;
+  --aq-tip: #242424;
+  --aq-tip-text: #f8f8f8;
+  --aq-tip-muted: #b8b8b8;
+  --aq-bg-chip: #00000017;
+  --aq-bg-chip-hover: #00000026;
+  --aq-chip-text: #0a0a0a;
+  --aq-pointed-lines: #00000012;
   --aq-scrollbar: #64646459;
   --aq-scrollbar-hover: #646464b3;
   --aq-scrollbar-active: #00000099;
 
-  --aq-bg-raised: #ffffff;
-  --aq-local: #925000;
-  --aq-star: #e39b00;
-  --aq-cover-ring: #0000001f;
-  --aq-cover-shadow: #00000029;
+  --aq-local: #565656;
+  --aq-star: #c78a00;
+  --aq-level-low: #8a8a8a;
+  --aq-level-medium: #6e6e6e;
+  --aq-level-high: #525252;
+  --aq-level-xhigh: #333333;
+  --aq-level-max: #0a0a0a;
+  --aq-cover-ring: #0a0a0a;
+  --aq-cover-shadow: #00000000;
 
-  --aq-timeline-background: #f0f0f0;
-  --aq-timeline-lane: #f8f8f8;
-  --aq-timeline-lane-locked: #ecebe8;
+  --aq-timeline-background: #dcdcdc;
+  --aq-timeline-lane: #eeeeee;
+  --aq-timeline-lane-locked: #e4e4e4;
   --aq-timeline-parent: #0000000d;
-  --aq-timeline-line: #dddddd;
-  --aq-timeline-ruler: #f3f3f3;
-  --aq-timeline-tick: #a6a6a6;
-  --aq-timeline-label: #5c5c5c;
-  --aq-timeline-selected: #1a1a1a;
-  --aq-timeline-playhead: #e5383b;
-  --aq-timeline-snap: #d19a00;
-  --aq-timeline-covered: #e5484d;
-  --aq-timeline-outside: #00000012;
+  --aq-timeline-line: #d2d2d2;
+  --aq-timeline-ruler: #f8f8f8;
+  --aq-timeline-tick: #868686;
+  --aq-timeline-label: #565656;
+  --aq-timeline-covered: #cc2a36;
+  --aq-timeline-outside: #0000000f;
   --aq-timeline-end: #8a8a8a;
-  --aq-timeline-marquee: #0078d4;
-  --aq-timeline-key: #4f6478;
-  --aq-timeline-key-summary: #8796a5;
-  --aq-timeline-curve: #0078d4;
-  --aq-timeline-handle: #5c5c5c;
-  --aq-timeline-effect: #8447d6;
-  --aq-timeline-flash: #0078d4;
+  --aq-timeline-key: #2a2a2a;
+  --aq-timeline-key-summary: #707070;
+  --aq-timeline-curve: #0a0a0a;
+  --aq-timeline-effect: #ab9bcb;
   --aq-timeline-marker-green: #2e8b37;
   --aq-timeline-marker-red: #d0343a;
   --aq-timeline-marker-purple: #7a4fd8;
@@ -293,9 +448,34 @@
   --aq-timeline-marker-white: #8a8a8a;
   --aq-timeline-marker-blue: #1f6fd6;
   --aq-timeline-marker-cyan: #0f8c96;
-  --aq-timeline-section: #d2dceb;
-  --aq-timeline-section-alt: #e6ecf4;
-  --aq-timeline-section-text: #2f3c4b;
+  --aq-timeline-marked: #3f3f3f;
+  --aq-timeline-marked-lanes: #0000000a;
+  --aq-timeline-section: #d0d0d0;
+  --aq-timeline-section-alt: #dedede;
+  --aq-timeline-section-text: #2a2a2a;
+
+  --aq-clip-video: #98c3e8;
+  --aq-clip-video-bed: #cde1f2;
+  --aq-clip-video-ink: #1c5c8c;
+  --aq-clip-scene: #cbbdea;
+  --aq-clip-scene-bed: #e4def2;
+  --aq-clip-scene-ink: #614a87;
+  --aq-clip-image: #7cc4c4;
+  --aq-clip-image-bed: #c7e5e4;
+  --aq-clip-image-ink: #006060;
+  --aq-clip-text: #ffffff;
+  --aq-clip-text-bed: #f0f0f0;
+  --aq-clip-text-ink: #5c5c5c;
+  --aq-clip-voice: #eab99f;
+  --aq-clip-voice-bed: #f4ddd2;
+  --aq-clip-voice-ink: #7c3f1c;
+  --aq-clip-music: #dfa3ba;
+  --aq-clip-music-bed: #f1d6df;
+  --aq-clip-music-ink: #7c3856;
+  --aq-clip-sfx: #d3c38f;
+  --aq-clip-sfx-bed: #e8e2cc;
+  --aq-clip-sfx-ink: #645000;
+  --aq-on-clip: #141414;
 }
 
 /*
@@ -336,9 +516,13 @@ button {
   font: inherit;
 }
 
+::selection {
+  background: var(--aq-you-soft-hover);
+}
+
 :focus-visible {
-  outline: 1px solid var(--aq-accent);
-  outline-offset: -1px;
+  outline: 2px solid var(--aq-you);
+  outline-offset: 1px;
 }
 
 /*
@@ -361,7 +545,7 @@ button {
   background: var(--aq-scrollbar);
   background-clip: padding-box;
   border: 2px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--aq-radius-control);
 }
 
 ::-webkit-scrollbar-thumb:hover {

@@ -30,7 +30,7 @@
   font-size: var(--aq-font-13);
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 6px;
+  border-radius: var(--aq-radius-card);
 }
 
 .state[data-ok] svg {
@@ -64,7 +64,7 @@
   color: var(--aq-text-strong);
   font-size: var(--aq-font-11);
   background: var(--aq-bg-input);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
 }
 
 .stepBody {
@@ -114,20 +114,20 @@
   padding: 4px 10px;
   color: var(--aq-text);
   font: inherit;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  background: var(--aq-bg-control);
+  border: 1px solid var(--aq-border-control);
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .tabs button:hover:not([aria-selected="true"]) {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .tabs button[aria-selected="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
-  border-color: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
+  border-color: var(--aq-border-strong);
 }
 
 .panel {
@@ -150,7 +150,7 @@
   padding: 7px 8px 7px 10px;
   background: var(--aq-bg-chrome);
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .code pre,
@@ -170,7 +170,10 @@
 .copy {
   flex: none;
   padding: 0 4px;
-  color: var(--aq-match);
+  color: var(--aq-link);
+  text-decoration: underline;
+  text-decoration-color: var(--aq-you-line);
+  text-underline-offset: 3px;
   font: inherit;
   background: none;
   border: 0;
@@ -178,7 +181,7 @@
 }
 
 .copy:hover {
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 
 .more summary {
@@ -204,7 +207,7 @@
   font: inherit;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .muted {
@@ -227,7 +230,7 @@
   width: 8px;
   height: 8px;
   background: var(--aq-text-muted);
-  border-radius: 50%;
+  border-radius: var(--aq-radius-round);
 }
 
 .connected[data-on] .dot {
@@ -240,7 +243,7 @@
   color: var(--aq-on-accent);
   text-decoration: none;
   background: var(--aq-accent);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .uses {
@@ -262,7 +265,7 @@
   font-size: var(--aq-font-10);
   font-weight: 600;
   background: var(--aq-tool-claude);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .toolMark[data-tool="codex"] {

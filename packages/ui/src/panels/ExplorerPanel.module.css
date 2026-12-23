@@ -69,7 +69,7 @@
   color: var(--aq-text);
   white-space: nowrap;
   text-overflow: ellipsis;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   outline: 0;
   cursor: pointer;
 }
@@ -79,12 +79,12 @@
 }
 
 .node[aria-selected="true"] {
-  color: var(--aq-on-accent);
-  background: var(--aq-accent);
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-selected);
 }
 
 .node:focus-visible {
-  box-shadow: 0 0 0 1px var(--aq-accent);
+  box-shadow: 0 0 0 1px var(--aq-you);
 }
 
 .node[data-missing] svg {

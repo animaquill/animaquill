@@ -28,7 +28,7 @@ const THEMES = { dark, light } as const;
  * colours of their own, which are the same whatever the theme.
  */
 const SAME_IN_BOTH =
-  /^--aq-(font|size-scale|on-picture|shade|picture-|cover-(text|shine|backdrop|\d)|level-|tool-|overlay-|timeline-(picture|sound|caption|unsynced)$)/;
+  /^--aq-(font|size-scale|radius-|on-picture|shade|picture-|cover-(text|shine|backdrop|\d)|tool-|overlay-|timeline-unsynced$)/;
 
 type Rgba = readonly [number, number, number, number];
 
@@ -74,6 +74,11 @@ function colorOf(theme: Map<string, string>, surface: Surface): Rgba {
   return over(read(top), read(under));
 }
 
+/** The seven kinds of clips: the bar with the name, the bed under it, the ink of what is on that. */
+const CLIPS = ["video", "scene", "image", "text", "voice", "music", "sfx"].map(
+  (kind) => `clip-${kind}`,
+);
+
 /** Where words of the editor are: its surfaces, and those under the pointer. */
 const SURFACES: readonly Surface[] = [
   "bg-chrome",
@@ -104,15 +109,47 @@ const TEXTS = [
 /** Words on a colour of their own. */
 const PAIRS: readonly { text: string; on: Surface; large?: true }[] = [
   { text: "on-accent", on: "accent" },
-  { text: "on-accent", on: "danger" },
+  { text: "on-accent", on: "accent-hover" },
+  { text: "on-accent", on: "accent-active" },
+  // The other main button, which sets AI to work.
+  { text: "on-ai", on: "ai-fill" },
+  { text: "on-ai", on: "ai-fill-hover" },
+  { text: "on-ai", on: "ai-fill-active" },
+  { text: "on-danger", on: "danger" },
+  { text: "on-danger", on: "danger-hover" },
+  { text: "on-danger", on: "danger-active" },
+  // The time at the playhead, and on it.
+  { text: "now", on: "bg-panel" },
+  { text: "on-now", on: "now" },
+  // What is pressed, chosen or open is neutral, with strong words on it.
+  { text: "text-strong", on: "bg-control" },
+  { text: "text-strong", on: "bg-control-hover" },
+  { text: "text-strong", on: "bg-control-active" },
+  { text: "text-strong", on: "bg-selected" },
+  { text: "text-strong", on: "bg-segment" },
+  { text: "text", on: "bg-control" },
+  // The words a search found, on the option of the palette that is chosen.
+  { text: "text-strong", on: ["match-chosen", "bg-selected"] },
+  { text: "on-knob", on: "on" },
+  { text: "tip-text", on: "tip" },
+  { text: "tip-muted", on: "tip" },
+  { text: "text-strong", on: ["danger-soft", "bg-panel"] },
+  // AI says what it does in its own colour, which has to be as readable as words.
+  { text: "ai", on: "bg-panel" },
+  { text: "ai", on: "bg-raised" },
+  { text: "ai", on: "bg-chrome" },
+  { text: "ai", on: ["ai-soft", "bg-panel"] },
+  { text: "ai", on: ["ai-soft", "bg-raised"] },
+  ...CLIPS.map((clip) => ({ text: "on-clip", on: clip })),
   { text: "on-trial", on: "trial" },
   { text: "on-alert", on: "alert" },
   { text: "on-muted", on: "muted" },
   { text: "on-solo", on: "solo" },
   { text: "found-text", on: "star" },
-  { text: "chip-text", on: ["accent-soft", "bg-input"] },
-  { text: "chip-text", on: ["accent-soft", "bg-panel"] },
-  { text: "text", on: ["accent-soft", "bg-panel"] },
+  { text: "chip-text", on: ["bg-chip", "bg-input"] },
+  { text: "chip-text", on: ["bg-chip", "bg-panel"] },
+  { text: "chip-text", on: ["bg-chip", "bg-raised"] },
+  { text: "text", on: ["you-soft", "bg-panel"] },
   { text: "text", on: ["warning-soft", "bg-panel"] },
   { text: "timeline-label", on: "timeline-lane" },
   { text: "timeline-label", on: "timeline-background" },
@@ -139,10 +176,29 @@ function belowIn(theme: Map<string, string>): string[] {
   return below;
 }
 
+/** Everything a line of people, of AI or of the playhead goes over. */
+const GROUNDS = [
+  "bg-bed",
+  "bg-chrome",
+  "bg-panel",
+  "bg-stage",
+  "bg-menu",
+  "bg-raised",
+  "bg-input",
+  "bg-control",
+  "bg-selected",
+  "bg-segment",
+  "timeline-lane",
+  "timeline-lane-locked",
+  "timeline-ruler",
+  "timeline-background",
+  ...CLIPS.flatMap((clip) => [clip, `${clip}-bed`]),
+];
+
 /**
  * What is no word but has to be seen at once, as WCAG asks of parts of an interface (3:1): the
- * frame around what records automatic keys, on the panels it goes around and on the picture, and
- * the meters of the mixer.
+ * frame around what records automatic keys, on the panels it goes around and on the picture, the
+ * meters of the mixer, and the marks of people and of AI.
  */
 const MARKS: readonly { mark: string; on: Surface }[] = [
   { mark: "recording", on: "bg-panel" },
@@ -156,6 +212,20 @@ const MARKS: readonly { mark: string; on: Surface }[] = [
   { mark: "meter-low", on: "meter-bed" },
   { mark: "meter-mid", on: "meter-bed" },
   { mark: "meter-high", on: "meter-bed" },
+  // The frame around what people chose and the ring of the focus, and the lines of AI, on all of it.
+  ...["you", "ai"].flatMap((mark) => GROUNDS.map((on) => ({ mark, on }))),
+  // The two main buttons say where they are: the one that sets AI to work, by its edge.
+  { mark: "accent", on: "bg-panel" },
+  { mark: "accent", on: "bg-menu" },
+  // Waveforms and lines on clips.
+  ...CLIPS.map((clip) => ({ mark: `${clip}-ink`, on: `${clip}-bed` })),
+  { mark: "on", on: "bg-panel" },
+  { mark: "on", on: "off" },
+  { mark: "switch-knob", on: "off" },
+  { mark: "border-strong", on: "bg-panel" },
+  { mark: "timeline-key", on: "timeline-lane" },
+  { mark: "timeline-curve", on: "timeline-lane" },
+  { mark: "timeline-marked", on: "timeline-ruler" },
 ];
 
 function unclearIn(theme: Map<string, string>): string[] {
@@ -164,6 +234,24 @@ function unclearIn(theme: Map<string, string>): string[] {
     const ratio = contrast(over(colorOf(theme, mark), background), background);
     return ratio < 3 ? [`${mark} on ${nameOf(on)}: ${ratio.toFixed(2)}`] : [];
   });
+}
+
+/** Lines that have one more colour along them, where one of the two has to be clear. */
+const EDGED: readonly { mark: string; edge: string; on: readonly string[] }[] = [
+  { mark: "now", edge: "now-edge", on: GROUNDS },
+  { mark: "ai-fill", edge: "ai-edge", on: ["bg-panel", "bg-menu", "bg-raised", "bg-input"] },
+];
+
+function lostIn(theme: Map<string, string>): string[] {
+  return EDGED.flatMap(({ mark, edge, on }) =>
+    on.flatMap((surface) => {
+      const background = colorOf(theme, surface);
+      const best = Math.max(
+        ...[mark, edge].map((name) => contrast(over(colorOf(theme, name), background), background)),
+      );
+      return best < 3 ? [`${mark} on ${surface}: ${best.toFixed(2)}`] : [];
+    }),
+  );
 }
 
 describe("the themes", () => {
@@ -181,7 +269,20 @@ describe("the themes", () => {
     });
 
   for (const [name, theme] of Object.entries(THEMES))
-    it(`make the frame of recording and the meters clear in the ${name} theme`, () => {
+    it(`make frames, meters and the marks of people and AI clear in the ${name} theme`, () => {
       expect(unclearIn(theme)).toEqual([]);
+      expect(lostIn(theme)).toEqual([]);
+      // The playhead against its own dark edge, which is what is always beside it.
+      expect(contrast(colorOf(theme, "now"), colorOf(theme, "now-edge"))).toBeGreaterThan(3);
     });
+
+  it("has no colour in the greys of the editor", () => {
+    const greys = /^--aq-(bg-|border|text|you|accent|on$|off$|tip|scale|control)/;
+    for (const theme of Object.values(THEMES))
+      for (const [name, value] of theme) {
+        if (!greys.test(name) || !value.startsWith("#")) continue;
+        const [r, g, b] = parse(value);
+        expect([name, r === g && g === b]).toEqual([name, true]);
+      }
+  });
 });

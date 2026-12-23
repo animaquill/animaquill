@@ -65,7 +65,7 @@
   font-family: ui-monospace, monospace;
   font-size: var(--aq-font-11);
   background: var(--aq-bg-input);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .markdown pre {
@@ -73,7 +73,7 @@
   padding: 6px 8px;
   overflow: auto;
   background: var(--aq-bg-input);
-  border-radius: 4px;
+  border-radius: var(--aq-radius-control);
 }
 
 .markdown pre code {

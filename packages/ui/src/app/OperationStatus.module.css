@@ -10,7 +10,7 @@
   white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -46,7 +46,7 @@
   align-items: center;
   column-gap: 8px;
   padding: 4px 6px;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .item:hover {
@@ -70,19 +70,24 @@
   grid-row: 2;
   gap: 6px;
   color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
 }
 
 .source {
   padding: 0 4px;
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
-.source[data-source="ai"],
+.source[data-source="ai"] {
+  color: var(--aq-ai);
+  border-color: var(--aq-ai-line);
+}
+
 .source[data-source="folder"] {
-  color: var(--aq-link);
-  border-color: currentColor;
+  color: var(--aq-text);
+  border-color: var(--aq-border-strong);
 }
 
 .action {
@@ -92,15 +97,15 @@
   color: var(--aq-text);
   font: inherit;
   white-space: nowrap;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  background: var(--aq-bg-control);
+  border: 1px solid var(--aq-border-control);
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .action:hover {
   color: var(--aq-text-strong);
-  border-color: var(--aq-accent);
+  border-color: var(--aq-border-strong);
 }
 
 /* What can no longer be done here says why when the pointer rests on it. */

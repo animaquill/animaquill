@@ -25,11 +25,11 @@
   font: inherit;
   background: var(--aq-bg-input);
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .search:focus {
-  border-color: var(--aq-accent);
+  border-color: var(--aq-you);
   outline: 0;
 }
 
@@ -46,7 +46,7 @@
   gap: 8px;
   min-height: calc(30px * var(--aq-size-scale));
   padding: 2px 4px;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
 }
 
 .row:hover {
@@ -69,8 +69,9 @@
 .key {
   display: inline-flex;
   align-items: center;
-  background: var(--aq-bg-input);
-  border-radius: 3px;
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
+  border-radius: var(--aq-radius-control);
 }
 
 .key kbd {
@@ -89,7 +90,7 @@
   color: var(--aq-text-muted);
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -112,7 +113,7 @@
   white-space: nowrap;
   background: none;
   border: 1px solid var(--aq-border);
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
@@ -135,10 +136,10 @@
 
 .prompt {
   padding: 1px 6px;
-  color: var(--aq-on-accent);
+  color: var(--aq-text-strong);
   font-size: var(--aq-font-12);
-  background: var(--aq-accent);
-  border-radius: 3px;
+  background: var(--aq-you-soft);
+  border-radius: var(--aq-radius-control);
 }
 
 .warning {
@@ -154,8 +155,9 @@
   padding: 1px 6px;
   color: var(--aq-text);
   font: inherit;
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }

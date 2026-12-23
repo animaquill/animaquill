@@ -27,14 +27,15 @@
   color: var(--aq-text);
   font: inherit;
   font-size: var(--aq-font-12);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--aq-radius-control);
   cursor: pointer;
 }
 
 .toolbar button:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .list {
@@ -64,7 +65,7 @@
 }
 
 .item[data-status="running"] .icon {
-  color: var(--aq-link);
+  color: var(--aq-text-strong);
   animation: spin 1.6s linear infinite;
 }
 
@@ -73,7 +74,7 @@
 }
 
 .item[data-status="done"] .icon {
-  color: var(--aq-link);
+  color: var(--aq-success);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -123,8 +124,8 @@
   overflow: hidden;
   background: var(--aq-bg-input);
   border: 0;
-  border-radius: 2px;
-  accent-color: var(--aq-accent);
+  border-radius: var(--aq-radius-clip);
+  accent-color: var(--aq-on);
 }
 
 .bar::-webkit-progress-bar {
@@ -132,7 +133,7 @@
 }
 
 .bar::-webkit-progress-value {
-  background: var(--aq-accent);
+  background: var(--aq-on);
 }
 
 .status {
@@ -160,14 +161,15 @@
   color: var(--aq-text);
   font: inherit;
   font-size: var(--aq-font-12);
-  background: var(--aq-bg-input);
+  background: var(--aq-bg-control);
+  box-shadow: var(--aq-control-edge);
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--aq-radius-clip);
   cursor: pointer;
 }
 
 .action:hover {
-  background: var(--aq-bg-hover);
+  background: var(--aq-bg-control-hover);
 }
 
 .primary {
@@ -176,7 +178,7 @@
 }
 
 .primary:hover {
-  filter: brightness(1.1);
+  background: var(--aq-accent-hover);
 }
 
 /* How far a stopped one got, which does not look like one that goes. */

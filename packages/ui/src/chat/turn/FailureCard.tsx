@@ -55,29 +55,28 @@ export function FailureCard({
   };
   const settings = () =>
     workbench.openSettings({ group: "models", depth: 2, service: service?.id });
-  const button = (id: string, label: string, run: () => void, main = false) => (
-    <button
-      key={id}
-      type="button"
-      className={main ? styles.primary : undefined}
-      data-testid={id}
-      onClick={run}
-    >
+  const button = (id: string, label: string, run: () => void, main?: "primary" | "start") => (
+    <button key={id} type="button" className={main && styles[main]} data-testid={id} onClick={run}>
       {label}
     </button>
   );
   const retryButton = (main: boolean) =>
-    button("chat-failure-retry", t("chat.failure.retry"), retry, main);
+    button("chat-failure-retry", t("chat.failure.retry"), retry, main ? "start" : undefined);
   const otherModel = (main: boolean) =>
-    button("chat-failure-model", t("chat.failure.otherModel"), () => ui.openModels(), main);
+    button(
+      "chat-failure-model",
+      t("chat.failure.otherModel"),
+      () => ui.openModels(),
+      main ? "primary" : undefined,
+    );
   const actions = (): readonly ReactNode[] => {
     switch (reason) {
       case "contextFull":
         // Too long for its model even with room made: a new conversation goes on from its summary.
-        return [button("chat-fresh", t("chat.failure.fresh"), () => chat.continueFresh(), true)];
+        return [button("chat-fresh", t("chat.failure.fresh"), () => chat.continueFresh(), "start")];
       case "key":
         return [
-          button("chat-failure-key", t("chat.failure.key"), settings, true),
+          button("chat-failure-key", t("chat.failure.key"), settings, "primary"),
           retryButton(false),
         ];
       case "notFound":
@@ -89,7 +88,7 @@ export function FailureCard({
       case "network":
         return service && blocksBrowsers(service)
           ? [
-              button("chat-failure-address", t("chat.failure.checkAddress"), settings, true),
+              button("chat-failure-address", t("chat.failure.checkAddress"), settings, "primary"),
               otherModel(false),
             ]
           : [retryButton(true), otherModel(false)];
@@ -129,7 +128,7 @@ export function FailureCard({
             <button
               ref={first}
               type="button"
-              className={styles.primary}
+              className={styles.start}
               onClick={() => {
                 setAsking(false);
                 void chat.undoTask(task).then(() => chat.retry());

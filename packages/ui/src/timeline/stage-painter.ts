@@ -18,7 +18,9 @@ export interface Theme {
   readonly sound: string;
   readonly caption: string;
   readonly selected: string;
-  /** Where time goes in while inserting: the accent of the theme. */
+  /** What AI just changed. */
+  readonly ai: string;
+  /** Where time goes in while inserting. */
   readonly insert: string;
   readonly snap: string;
   readonly covered: string;
@@ -49,6 +51,9 @@ export interface Theme {
 export function readTheme(element: Element): Theme {
   const style = getComputedStyle(element);
   const color = (name: string) => style.getPropertyValue(`--aq-timeline-${name}`).trim();
+  const clip = (kind: string) => style.getPropertyValue(`--aq-clip-${kind}`).trim();
+  // The hand of the person: what they chose, what it snaps to, the frame they drag.
+  const you = style.getPropertyValue("--aq-you").trim();
   return {
     font: style.getPropertyValue("--aq-font"),
     fontScale: Number.parseFloat(style.getPropertyValue("--aq-font-scale")) || 1,
@@ -60,25 +65,26 @@ export function readTheme(element: Element): Theme {
     ruler: color("ruler"),
     tick: color("tick"),
     label: color("label"),
-    picture: color("picture"),
-    sound: color("sound"),
-    caption: color("caption"),
-    selected: color("selected"),
-    insert: style.getPropertyValue("--aq-accent").trim(),
-    snap: color("snap"),
+    picture: clip("video"),
+    sound: clip("voice"),
+    caption: clip("text"),
+    selected: you,
+    ai: style.getPropertyValue("--aq-ai").trim(),
+    insert: you,
+    snap: you,
     covered: color("covered"),
     outside: color("outside"),
     end: color("end"),
-    marquee: color("marquee"),
+    marquee: you,
     failed: style.getPropertyValue("--aq-danger").trim(),
     key: color("key"),
     keyTried: style.getPropertyValue("--aq-trial").trim(),
     keySummary: color("key-summary"),
     curve: color("curve"),
-    handle: color("handle"),
+    handle: you,
     warning: style.getPropertyValue("--aq-warning").trim(),
     effect: color("effect"),
-    flash: color("flash"),
+    flash: you,
     marked: color("marked"),
     markedLanes: color("marked-lanes"),
     markers: MARKER_COLORS.map(({ id }) => color(`marker-${id}`)),
