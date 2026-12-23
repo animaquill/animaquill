@@ -40,7 +40,7 @@
   "scripts": {
     "build": "vite build --config vite.server.config.ts && vite build",
     "start": "pnpm build && node dist/cli.js",
-    "prepack": "pnpm build && cp ../../LICENSE LICENSE",
+    "prepack": "pnpm build && node scripts/bundle-fonts.ts && cp ../../LICENSE LICENSE",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --ignoreConfig --noEmit --strict --lib ES2024,DOM types/scene.d.ts && tsc --ignoreConfig --noEmit --strict --lib ES2024,WebWorker types/sound.d.ts",
     "e2e": "playwright test"
   },

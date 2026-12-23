@@ -4,7 +4,7 @@
 
 - 只监听本机回环地址，按 `Host` 分站点，站点名在 `*.localhost` 下。别的名字一律不答，否则别的网站能借 DNS 读到编辑器存的东西。
 - 默认端口不要改：浏览器按来源（含端口）存项目和 key，换了端口用户的东西就“不见了”。
-- 页面用 `@animaquill/web` 的 `webApp` 构建。命令行和服务器整个打进 `dist`，包没有依赖。
+- 页面用 `@animaquill/web` 的 `webApp` 构建。命令行和服务器整个打进 `dist`，包只依赖 `@animaquill/fonts`：字体大又不常变，单独一个包，更新编辑器时不重新下载。npm 上还没有那一版时，发布把字体打进 `dist/fonts`、去掉这条依赖（`scripts/bundle-fonts.ts`），所以找字体只走 `src/fonts-folder.ts`。
 - 第三方许可清单有两份，一份跟着 `dist` 里的命令行，一份在网页里，都由 `web/src/licenses.ts` 写。
 - 场景和声音接口的类型定义在 `types/`，随 npm 包发布。`kit.d.ts` 是 `scene-kit/src/kit/kit.d.ts` 的副本，由那边的 `guide` 脚本写。
 

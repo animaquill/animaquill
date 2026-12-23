@@ -8,8 +8,11 @@ name: Publish
 # approve it on npmjs.com under Staged Packages, then choose "Re-run all jobs" of this run. That
 # finds the version on npm and makes the release.
 #
+# The fonts it depends on (packages/fonts) go first, when their version is a new one. Where npm does
+# not take them, as before that package is on npmjs.com, `animaquill` has them within itself instead.
+#
 # npm goes by trusted publishing (OIDC): the package's settings on npmjs.com name this repository and
-# this file, so no npm token is stored anywhere.
+# this file, for both packages, so no npm token is stored anywhere.
 on:
   push:
     tags: ["v*"]
@@ -59,9 +62,36 @@ jobs:
           node-version: 26
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
+      # Whatever comes of this, `animaquill` is published: the last line says how.
+      - name: Publish the fonts
+        id: fonts
+        working-directory: packages/fonts
+        run: |
+          version=$(node -p "require('./package.json').version")
+          on_npm() { [ "$(npm view "@animaquill/fonts@$version" version 2>/dev/null)" = "$version" ]; }
+          if ! on_npm; then
+            pnpm pack --pack-destination "$RUNNER_TEMP"
+            package="$RUNNER_TEMP/animaquill-fonts-$version.tgz"
+            if npm publish --access public "$package"; then
+              # `animaquill` waits until npm has it, or nobody could install that.
+              for _ in $(seq 30); do
+                on_npm && break
+                sleep 10
+              done
+            elif npm stage publish --access public "$package"; then
+              echo "::warning::@animaquill/fonts@$version is staged: approve it on npmjs.com under Staged Packages, for the next version of animaquill to depend on it"
+            fi
+          fi
+          if on_npm; then
+            echo "apart=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::npm does not have @animaquill/fonts@$version: animaquill has the fonts within itself"
+          fi
       - name: Publish
         id: publish
         working-directory: packages/local
+        env:
+          FONTS_APART: ${{ steps.fonts.outputs.apart }}
         run: |
           version=${GITHUB_REF_NAME#v}
           if [ "$(npm view "animaquill@$version" version 2>/dev/null)" = "$version" ]; then
@@ -70,6 +100,7 @@ jobs:
             exit 0
           fi
           npm pkg set version="$version"
+          if [ "$FONTS_APART" != "true" ]; then npm pkg delete "dependencies.@animaquill/fonts"; fi
           pnpm pack --pack-destination "$RUNNER_TEMP"
           package="$RUNNER_TEMP/animaquill-$version.tgz"
           # The trusted publisher may be allowed to stage only (npm's default): the version then waits
