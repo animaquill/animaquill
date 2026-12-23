@@ -18,8 +18,9 @@ import {
   toSeconds,
   type Rational,
 } from "@animaquill/schema";
+import type { TFunction } from "i18next";
 import type { FrameRate } from "../timeline/frames.ts";
-import { hasOwnLook } from "../text/actions.ts";
+import { hasOwnLook } from "../text/own-look.ts";
 
 /** What people can type in a caption: what it says, and the same in a second language. */
 export type Field = "text" | "second";
@@ -61,6 +62,16 @@ export const captionTracksOf = (timeline: TimelineState | undefined): readonly C
         .filter((track): track is CaptionTrack => track.kind === "caption")
         .toReversed()
     : [];
+
+/** What a track of captions is called, by its name or else its number from the bottom. */
+export function trackLabel(
+  t: TFunction,
+  tracks: readonly { readonly id: string; readonly name?: string | undefined }[],
+  track: string,
+): string {
+  const at = tracks.findIndex(({ id }) => id === track);
+  return tracks[at]?.name ?? t("captions.trackNumber", { number: tracks.length - at });
+}
 
 type Known = Omit<CaptionRow, "number">;
 

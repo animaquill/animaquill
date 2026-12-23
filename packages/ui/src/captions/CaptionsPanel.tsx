@@ -3,6 +3,7 @@ import {
   ArrowUp,
   Captions,
   Download,
+  EyeOff,
   FileInput,
   Languages,
   Lock,
@@ -36,7 +37,7 @@ import { formatCombo } from "../workbench/keys.ts";
 import { CaptionList } from "./CaptionList.tsx";
 import styles from "./CaptionsPanel.module.css";
 import type { CaptionEditor } from "./editor.ts";
-import type { CaptionRow } from "./rows.ts";
+import { trackLabel, type CaptionRow } from "./rows.ts";
 import { ScriptDialog } from "./ScriptDialog.tsx";
 import { ShiftBar } from "./ShiftBar.tsx";
 import { StyleBubble } from "./StyleBubble.tsx";
@@ -62,10 +63,8 @@ export function CaptionsPanel() {
   const workbench = useWorkbench();
   const { captions: editor, captionFiles: files, text, timeline } = workbench;
   const { t } = useTranslation();
-  const { tracks, track, locked, rows, bilingual, selection, finding } = useSyncExternalStore(
-    editor.subscribe,
-    editor.getSnapshot,
-  );
+  const { tracks, track, locked, hidden, rows, bilingual, selection, finding } =
+    useSyncExternalStore(editor.subscribe, editor.getSnapshot);
   const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const [shifting, setShifting] = useState(false);
   const script = useSyncExternalStore(files.subscribe, files.getPasting);
@@ -96,15 +95,14 @@ export function CaptionsPanel() {
       { id: "script", label: t("captions.import.script"), run: () => files.paste("") },
     ],
   ];
-  const exportMenu = (): readonly (readonly MenuItem[])[] => {
-    const hasSecond = rows.some(({ second }) => second !== "");
+  const exportOf = (from: readonly string[]): readonly (readonly MenuItem[])[] => {
     const formats = ["srt", "vtt"] as const;
-    if (!hasSecond) {
+    if (!files.hasSecond(from)) {
       return [
         formats.map((format) => ({
           id: format,
           label: t(`captions.export.${format}`),
-          run: () => files.save(format, "text"),
+          run: () => files.save(format, "text", from),
         })),
       ];
     }
@@ -115,9 +113,38 @@ export function CaptionsPanel() {
           format: t(`captions.export.${format}`),
           which: t(`captions.export.${which}`),
         }),
-        run: () => files.save(format, which),
+        run: () => files.save(format, which, from),
       })),
     );
+  };
+
+  const labelOf = (id: string) => trackLabel(t, tracks, id);
+  /** Of the only track, or first of which: the one that is shown, any other or all in one file. */
+  const exportMenu = (): readonly (readonly MenuItem[])[] => {
+    if (track === undefined || tracks.length < 2) return exportOf(tracks.map(({ id }) => id));
+    const from = (id: string, label: string, chosen: readonly string[]): MenuItem => ({
+      id,
+      label,
+      run: () => {},
+      items: exportOf(chosen),
+    });
+    const others = tracks.filter(({ id }) => id !== track);
+    return [
+      [track, ...others.map(({ id }) => id)].map((id) => from(id, labelOf(id), [id])),
+      [
+        from(
+          "all",
+          t("captions.export.allTracks"),
+          tracks.map(({ id }) => id),
+        ),
+      ],
+    ];
+  };
+
+  /** The looks of only this caption, from the mark in its row. */
+  const showLooks = (row: CaptionRow, anchor: DOMRect) => {
+    editor.select(row.id, "only");
+    setLooks({ anchor, scope: "selected" });
   };
 
   const openMenu = (event: MouseEvent, row: CaptionRow) => {
@@ -255,10 +282,7 @@ export function CaptionsPanel() {
               size="small"
               label={t("captions.track")}
               value={track}
-              options={tracks.map(({ id, name }, index) => ({
-                id,
-                label: name ?? t("captions.trackNumber", { number: tracks.length - index }),
-              }))}
+              options={tracks.map(({ id }) => ({ id, label: labelOf(id) }))}
               onChange={(id) => editor.showTrack(id)}
             />
           )}
@@ -345,6 +369,15 @@ export function CaptionsPanel() {
           </Button>
         </div>
       )}
+      {hidden && !isEmpty && (
+        <div className={styles.locked}>
+          <EyeOff size={13} aria-hidden />
+          <span>{t("captions.hidden")}</span>
+          <Button size="small" onClick={() => editor.unhide()}>
+            {t("captions.unhide")}
+          </Button>
+        </div>
+      )}
       {isEmpty ? (
         <Empty
           icon={<Captions size={20} />}
@@ -366,6 +399,7 @@ export function CaptionsPanel() {
           timeline={timeline}
           rate={rate}
           onMenu={openMenu}
+          onLooks={showLooks}
           onUndo={undo}
         />
       )}

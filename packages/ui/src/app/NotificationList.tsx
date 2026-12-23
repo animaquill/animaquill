@@ -35,11 +35,14 @@ function Details({ items }: { readonly items: NonNullable<Notification["details"
   );
 }
 
+/** What of the panels messages leave free: the box of the chat, and the list of captions. */
+const WORKING = '[data-panel="chat"] [data-ref-drop], [data-panel="captions"]';
+
 /**
- * Keeps the list clear of the box of the chat: they share the corner, and what lies on it would be
- * in the way of who writes, and of what is dragged there.
+ * Keeps the list clear of where people write and drag things to in the corner they share, as in the
+ * box of the chat, or right after an import among the captions.
  */
-function useClearOfChat(shown: boolean) {
+function useClearOfWork(shown: boolean) {
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = list.current;
@@ -47,18 +50,20 @@ function useClearOfChat(shown: boolean) {
     const place = () => {
       const lifted = Number.parseFloat(element.style.translate.split(" ")[1] ?? "") || 0;
       const { left, right, top, bottom } = element.getBoundingClientRect();
-      const writing = [...document.querySelectorAll('[data-panel="chat"] [data-ref-drop]')].find(
-        (each) => each.checkVisibility({ visibilityProperty: true }),
+      const working = [...document.querySelectorAll(WORKING)].filter((each) =>
+        each.checkVisibility({ visibilityProperty: true }),
       );
+      const boxes = working
+        .map((each) => each.getBoundingClientRect())
+        .toSorted((a, b) => b.bottom - a.bottom);
       const home = { left, right, top: top - lifted, bottom: bottom - lifted };
-      const lift = liftClearOf(home, writing?.getBoundingClientRect());
+      const lift = liftClearOf(home, boxes);
       element.style.translate = lift > 0 ? `0 ${-lift}px` : "";
-      return writing;
+      return working;
     };
     const sizes = new ResizeObserver(place);
     sizes.observe(element);
-    const writing = place();
-    if (writing) sizes.observe(writing);
+    for (const each of place() ?? []) sizes.observe(each);
     window.addEventListener("resize", place);
     document.addEventListener("focusin", place);
     return () => {
@@ -77,7 +82,7 @@ export function NotificationList() {
   const { t } = useTranslation();
   const items = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot);
 
-  const list = useClearOfChat(items.length > 0);
+  const list = useClearOfWork(items.length > 0);
 
   return (
     <div className={styles.list} data-notifications="" ref={list}>

@@ -93,6 +93,29 @@ describe("files of captions", () => {
     expect(said()).toEqual([]);
   });
 
+  it("say where the ones went that overlap others, and go there", async () => {
+    const { files, captions, notifications, saved, said } = world;
+    const text = `${entry("01", "03", "一")}\n${entry("02", "04", "叠着的")}\n${entry("05", "06", "三")}`;
+    await files.import([fileOf("a.srt", text)]);
+    const [upper, lower] = captions.getSnapshot().tracks.map(({ id }) => id) as [string, string];
+    expect(said()).toEqual([["2|叠着的"], ["1|一", "5|三"]]);
+    expect(captions.getSnapshot().track).toBe(lower);
+    const [notice] = notifications.getSnapshot();
+    expect(notice?.message).toBe(
+      "captions.import.done 3captions.import.andcaptions.import.beside 1",
+    );
+    notice?.actions?.[0]?.run();
+    expect(captions.getSnapshot().track).toBe(upper);
+    expect(captions.getSnapshot().selection.size).toBe(1);
+    // Any one of them goes out by itself, or all in one file.
+    files.save("srt", "text", [upper]);
+    files.save("srt", "text", [upper, lower]);
+    expect(saved[0]?.name).toBe("字幕-captions.trackNumber.srt");
+    expect(saved[1]?.name).toBe("字幕.srt");
+    expect((await saved[0]?.file.text())?.match(/-->/gu)).toHaveLength(1);
+    expect((await saved[1]?.file.text())?.match(/-->/gu)).toHaveLength(3);
+  });
+
   it("start where they were dropped, and never go over what is there", async () => {
     const { files, captions, said } = world;
     await files.import([fileOf("a.srt", entry("00", "04", "先来的"))]);
@@ -134,11 +157,12 @@ describe("files of captions", () => {
   });
 
   it("go out as they came in", async () => {
-    const { files, saved } = world;
+    const { files, captions, saved } = world;
     const text = `1\n${entry("01", "02", "你好", "Hello")}\n2\n${entry("02", "03", "再见", "Bye")}`;
     await files.import([fileOf("a.srt", text)]);
-    files.save("srt", "both");
-    files.save("vtt", "second");
+    const tracks = captions.getSnapshot().tracks.map(({ id }) => id);
+    files.save("srt", "both", tracks);
+    files.save("vtt", "second", tracks);
     expect(saved.map(({ name }) => name)).toEqual(["字幕.srt", "字幕-captions.export.second.vtt"]);
     expect(await saved[0]?.file.text()).toBe(text);
     expect(await saved[1]?.file.text()).toBe(
@@ -153,6 +177,7 @@ describe("a script", () => {
     from: rational(0n),
     to: rational(10n),
     maxChars: 6,
+    bilingual: false,
   };
 
   it("fills the stretch, with every word of it", async () => {
@@ -165,6 +190,16 @@ describe("a script", () => {
     expect(words).toBe(script.text);
     store.undo();
     expect(said()).toEqual([]);
+  });
+
+  it("in two languages line by line is one caption for each two", async () => {
+    const { files, said } = world;
+    const text = "原子很小。\nAtoms are small.\n里面几乎是空的。\nThey are mostly empty.";
+    await files.spread({ ...script, text, bilingual: true, over: "beside" });
+    expect(said()[0]?.map((one) => one.split("|").slice(1))).toEqual([
+      ["原子很小。", "Atoms are small."],
+      ["里面几乎是空的。", "They are mostly empty."],
+    ]);
   });
 
   it("goes beside the captions that are there, or takes their place, each as one step", async () => {

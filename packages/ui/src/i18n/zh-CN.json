@@ -6139,6 +6139,7 @@
       "track": "整轨的样式",
       "selected": "{{count}} 条字幕的样式",
       "help": "这条轨道的字幕一起换。",
+      "own": "有自己的样式",
       "apart": "{{count}} 条有自己的样式，也一起换"
     },
     "chosen": "选中 {{count}} 条",
@@ -6146,6 +6147,8 @@
     "clearSelection": "取消选择",
     "locked": "这条轨道锁着",
     "unlock": "解锁",
+    "hidden": "这条轨道隐藏着，画面上看不到",
+    "unhide": "显示",
     "changedMeanwhile": "你打字的时候，这条字幕也被改成了“{{text}}”。留下的是你打的。",
     "useOther": "换成那一句",
     "removedMeanwhile": "你正在写的字幕被删掉了：“{{text}}”",
@@ -6162,6 +6165,9 @@
       "script": "粘贴文稿…",
       "done": "导入了 {{count}} 条字幕",
       "skipped": "跳过 {{count}} 条",
+      "beside": "{{count}} 条时间重叠，放在“{{track}}”",
+      "besideSeveral": "{{count}} 条时间重叠，放在另外 {{tracks}} 条轨道",
+      "showTrack": "看“{{track}}”",
       "and": "，",
       "line": "{{name}} 第 {{line}} 行",
       "notBilingual": "不是双语",
@@ -6179,7 +6185,8 @@
       "as": "{{format}}，{{which}}",
       "both": "双语",
       "text": "只有原文",
-      "second": "译文"
+      "second": "译文",
+      "allTracks": "全部轨道"
     },
     "find": {
       "title": "查找和替换",

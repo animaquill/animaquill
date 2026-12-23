@@ -41,12 +41,14 @@ export function CaptionList({
   timeline,
   rate,
   onMenu,
+  onLooks,
   onUndo,
 }: {
   readonly editor: CaptionEditor;
   readonly timeline: TimelineEditor;
   readonly rate: FrameRate;
   readonly onMenu: (event: MouseEvent, row: CaptionRow) => void;
+  readonly onLooks: (row: CaptionRow, anchor: DOMRect) => void;
   readonly onUndo: (direction: "undo" | "redo") => void;
 }) {
   const { t } = useTranslation();
@@ -98,6 +100,10 @@ export function CaptionList({
     indexOf(goal?.id),
     indexOf(current),
   ]);
+
+  // Tab always gets into the list: to where people are, or where the playhead is, or its top.
+  const first = parts.find((part) => part.kind !== "gap");
+  const stop = [indexOf(active), indexOf(current)].find((index) => index >= 0) ?? first?.index;
 
   const rowElement = (id: string) =>
     list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
@@ -206,6 +212,7 @@ export function CaptionList({
             bilingual={bilingual}
             locked={locked}
             active={row.id === active}
+            stop={part.index === stop}
             wanted={row.id === goal?.id}
             selected={selection.has(row.id)}
             current={row.id === current}
@@ -213,6 +220,7 @@ export function CaptionList({
             match={match?.id === row.id ? match : undefined}
             onUndo={onUndo}
             onMenu={onMenu}
+            onLooks={onLooks}
           />
         );
       })}

@@ -256,6 +256,92 @@ test("two thousand captions scroll and take typing without holding anybody up", 
   await expect.poll(async () => (await textsOf(page)).at(-1)).toMatch(/一二三四五六七八九十$/);
 });
 
+test("captions that overlap go on a second track, higher on the picture, and each goes out alone", async ({
+  page,
+}) => {
+  await showTab(page, "assets");
+  const text = ["1", "00:00:01,000 --> 00:00:04,000", "先说的", "", "2"];
+  text.push("00:00:03,000 --> 00:00:06,000", "插进来的", "", "3");
+  text.push("00:00:06,000 --> 00:00:08,000", "后说的", "");
+  await drop(assets(page), [{ name: "a.srt", text: text.join("\n") }]);
+  await expect(rows(page)).toHaveCount(2);
+  // The list is beside the timeline, not over it.
+  await expect(content(page, "timeline")).toBeVisible();
+  const note = page.getByRole("status").filter({ hasText: "导入了 3 条字幕" });
+  await expect(note).toContainText("1 条时间重叠，放在“字幕轨道 2”");
+  const [list, message] = [await panel(page).boundingBox(), await note.boundingBox()];
+  expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThanOrEqual(list?.y ?? 0);
+  await note.getByRole("button", { name: "看“字幕轨道 2”" }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(said(rows(page).first())).toContainText("插进来的");
+  const ups = await page.evaluate(() => {
+    type Track = { readonly kind: string; readonly properties?: Record<string, number> };
+    const { aqState } = window as unknown as {
+      aqState(): { readonly timelines: { readonly main: { tracks: Record<string, Track> } } };
+    };
+    const all = Object.values(aqState().timelines.main.tracks);
+    return all
+      .filter(({ kind }) => kind === "caption")
+      .map((one) => one.properties?.["transform.y"] ?? 0);
+  });
+  expect(ups.toSorted((a, b) => b - a)[0]).toBe(0);
+  expect(ups.toSorted((a, b) => b - a)[1]).toBeLessThan(-50);
+
+  const save = async (...names: readonly string[]) => {
+    await panel(page).getByRole("button", { name: "导出字幕" }).click();
+    for (const name of names.slice(0, -1))
+      await page.getByRole("menuitem", { name, exact: true }).hover();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: names.at(-1) as string, exact: true }).click();
+    return (await bytesOf(await download)).toString("utf8");
+  };
+  expect((await save("字幕轨道 2", "SRT")).match(/-->/g)).toHaveLength(1);
+  expect((await save("全部轨道", "SRT")).match(/-->/g)).toHaveLength(3);
+});
+
+test("the keyboard gets into the list, and a mark says which captions look other than the rest", async ({
+  page,
+}) => {
+  await showTab(page, "assets");
+  await drop(assets(page), [{ name: "a.srt", text: srt(3, (index) => [`第 ${index + 1} 句`]) }]);
+  await expect(rows(page)).toHaveCount(3);
+  await panel(page).getByRole("button", { name: "查找和替换" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(rows(page).first()).toBeFocused();
+
+  const mark = panel(page).getByRole("button", { name: "有自己的样式" });
+  await expect(mark).toHaveCount(0);
+  await rows(page).nth(1).locator('[class*="_number_"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "换样式…" }).click();
+  const styles = page.getByRole("dialog", { name: "1 条字幕的样式" });
+  await styles.getByRole("button", { name: "描边字幕" }).click();
+  await expect(mark).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await mark.click();
+  await styles.getByRole("button", { name: "和整轨一样" }).click();
+  await expect(mark).toHaveCount(0);
+});
+
+test("a script in two languages line by line becomes bilingual captions", async ({ page }) => {
+  await chooseFromMenu(page, "视图", "字幕");
+  // It does not take the place of the timeline.
+  await expect(content(page, "timeline")).toBeVisible();
+  await panel(page).getByRole("button", { name: "粘贴文稿" }).click();
+  await page.keyboard.insertText("原子很小。\nAtoms are small.\n里面是空的。\nMostly empty.");
+  const dialog = page.getByRole("dialog", { name: "文稿变成字幕" });
+  await expect(dialog.getByRole("radio", { name: "合成双语" })).toBeChecked();
+  await expect(dialog).toContainText("2 条");
+  await dialog.getByRole("radio", { name: "各成一条" }).click();
+  await expect(dialog).toContainText("4 条");
+  await dialog.getByRole("radio", { name: "合成双语" }).click();
+  await dialog.getByRole("button", { name: "变成字幕" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  expect((await captionsOf(page)).map(({ text, second }) => [text, second])).toEqual([
+    ["原子很小。", "Atoms are small."],
+    ["里面是空的。", "Mostly empty."],
+  ]);
+});
+
 test("a script becomes captions over a stretch, and one step takes it back", async ({ page }) => {
   await chooseFromMenu(page, "视图", "字幕");
   await panel(page).getByRole("button", { name: "粘贴文稿" }).click();

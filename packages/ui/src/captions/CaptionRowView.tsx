@@ -8,7 +8,9 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { Paintbrush } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { IconButton } from "../parts/Button.tsx";
 import { NumberField } from "../parts/NumberField.tsx";
 import { formatTimecode, type FrameRate } from "../timeline/frames.ts";
 import { holds } from "../workbench/hands.ts";
@@ -36,6 +38,8 @@ interface CaptionRowProps {
   readonly bilingual: boolean;
   readonly locked: boolean;
   readonly active: boolean;
+  /** Tab goes to it, as the one of the list. */
+  readonly stop: boolean;
   /** The keyboard is about to go there. */
   readonly wanted: boolean;
   readonly selected: boolean;
@@ -46,6 +50,8 @@ interface CaptionRowProps {
   readonly match: Match | undefined;
   readonly onUndo: (direction: "undo" | "redo") => void;
   readonly onMenu: (event: MouseEvent, row: CaptionRow) => void;
+  /** Shows the looks for it, next to a place. */
+  readonly onLooks: (row: CaptionRow, anchor: DOMRect) => void;
 }
 
 const isPlain = (event: KeyboardEvent) =>
@@ -107,7 +113,7 @@ export const CaptionRowView = memo(function CaptionRowView(props: CaptionRowProp
         text: text.replaceAll("\n", " "),
         interpolation: { escapeValue: false },
       })}
-      tabIndex={active ? 0 : -1}
+      tabIndex={props.stop ? 0 : -1}
       {...(!row.fresh && holds("clip", row.id))}
       onKeyDown={onKeyDown}
       // Before the field under the pointer takes it: with these keys a click selects the row.
@@ -143,6 +149,17 @@ export const CaptionRowView = memo(function CaptionRowView(props: CaptionRowProp
         <TextLine {...props} live={live} field="text" />
         {bilingual && <TextLine {...props} live={live} field="second" />}
       </span>
+      {row.styled && (
+        <IconButton
+          size="small"
+          className={styles.own}
+          label={t("captions.style.own")}
+          tabIndex={active ? 0 : -1}
+          onClick={(event) => props.onLooks(row, event.currentTarget.getBoundingClientRect())}
+        >
+          <Paintbrush size={12} />
+        </IconButton>
+      )}
     </div>
   );
 });

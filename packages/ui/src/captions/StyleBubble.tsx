@@ -37,7 +37,7 @@ export function StyleBubble({
     locked: false,
   };
   // These keep their own look while the track gets another.
-  const apart = isTrack ? rows.filter(({ styled }) => styled) : [];
+  const apart = rows.filter(({ id, styled }) => styled && (isTrack || selection.has(id)));
   const title = isTrack
     ? t("captions.style.track")
     : t("captions.style.selected", { count: target.clips.length });
@@ -65,7 +65,7 @@ export function StyleBubble({
           disabled={locked}
           onClick={() => void text.clearOwnLook(apart.map((row) => row.id))}
         >
-          {t("captions.style.apart", { count: apart.length })}
+          {isTrack ? t("captions.style.apart", { count: apart.length }) : t("text.scope.follow")}
         </Button>
       )}
     </Bubble>

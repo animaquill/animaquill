@@ -58,6 +58,8 @@ export interface CaptionSnapshot {
   readonly tracks: readonly { readonly id: string; readonly name?: string | undefined }[];
   readonly track: string | undefined;
   readonly locked: boolean;
+  /** Its captions do not show on the picture. */
+  readonly hidden: boolean;
   readonly rows: readonly CaptionRow[];
   /** Whether every row has a line for a second language. */
   readonly bilingual: boolean;
@@ -136,6 +138,7 @@ export class CaptionEditor {
     tracks: [],
     track: undefined,
     locked: false,
+    hidden: false,
     rows: [],
     bilingual: false,
     selection: NOTHING,
@@ -236,7 +239,8 @@ export class CaptionEditor {
       this.#seenSelection = selection;
       this.#followSelection(selection, timeline?.clips, all);
     }
-    const track = (all.find(({ id }) => id === this.#track) ?? all.at(-1))?.id;
+    const shown = all.find(({ id }) => id === this.#track) ?? all.at(-1);
+    const track = shown?.id;
     const seen: Seen = {
       fresh: this.#fresh,
       track,
@@ -264,7 +268,8 @@ export class CaptionEditor {
     this.#snapshot = {
       tracks,
       track,
-      locked: all.find(({ id }) => id === track)?.locked === true,
+      locked: shown?.locked === true,
+      hidden: shown?.hidden === true,
       rows,
       bilingual,
       selection: same ? before.selection : listed,
@@ -659,6 +664,11 @@ export class CaptionEditor {
   unlock(): void {
     const { track } = this.#snapshot;
     if (track !== undefined) this.#timeline.updateTrack(track, { locked: false });
+  }
+
+  unhide(): void {
+    const { track } = this.#snapshot;
+    if (track !== undefined) this.#timeline.updateTrack(track, { hidden: false });
   }
 
   /* New ones, and one out of two. */

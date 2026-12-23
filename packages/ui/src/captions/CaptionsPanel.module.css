@@ -130,7 +130,7 @@
   position: relative;
   scroll-margin-block: calc(56px * var(--aq-size-scale));
   display: grid;
-  grid-template-columns: calc(34px * var(--aq-size-scale)) auto minmax(0, 1fr);
+  grid-template-columns: calc(34px * var(--aq-size-scale)) auto minmax(0, 1fr) auto;
   align-items: start;
   padding: 4px 10px 4px 0;
   color: var(--aq-text);
@@ -233,6 +233,16 @@
   display: grid;
   min-width: 0;
   padding-left: 6px;
+}
+
+/* It looks other than its track: there to be seen, and quiet. */
+.row .own {
+  margin-left: 4px;
+  color: var(--aq-text-muted);
+}
+
+.row .own:hover {
+  color: var(--aq-text-strong);
 }
 
 /* The text of the field lies behind it too, and makes it as high as it has to be. */
@@ -347,7 +357,7 @@
 /* Narrow, the times are over what it says. */
 @container (max-width: 420px) {
   .row {
-    grid-template-columns: calc(30px * var(--aq-size-scale)) minmax(0, 1fr);
+    grid-template-columns: calc(30px * var(--aq-size-scale)) minmax(0, 1fr) auto;
   }
 
   .number {
@@ -357,6 +367,11 @@
   .texts {
     grid-column: 2;
     padding-left: 0;
+  }
+
+  .row .own {
+    grid-row: 1;
+    grid-column: 3;
   }
 
   .count {

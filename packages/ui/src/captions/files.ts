@@ -19,6 +19,7 @@ import { Emitter } from "../workbench/emitter.ts";
 import type { Notifications } from "../workbench/notifications.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 import type { CaptionEditor } from "./editor.ts";
+import { captionTracksOf, trackLabel } from "./rows.ts";
 
 /** What the file picker offers for them. */
 export const SUBTITLE_FILES = ".srt,.vtt";
@@ -173,20 +174,50 @@ export class CaptionFiles {
     const now = this.#open?.timeline.clips ?? {};
     const fresh = Object.keys(now).filter((id) => before[id] === undefined);
     this.#reveal(done[0]?.tracks[0], fresh);
+    const home = done[0]?.tracks[0];
+    const others = new Map<string, number>();
+    for (const id of fresh) {
+      const track = now[id]?.track;
+      if (track !== undefined && track !== home) others.set(track, (others.get(track) ?? 0) + 1);
+    }
+    const nameOf = (track: string) => trackLabel(t, captionTracksOf(this.#open?.timeline), track);
+    const [beside] = others.keys();
+    const away = [...others.values()].reduce((sum, one) => sum + one, 0);
     const said = [
       t("captions.import.done", { count }),
+      ...(beside === undefined
+        ? []
+        : [
+            others.size === 1
+              ? t("captions.import.beside", { count: away, track: nameOf(beside), ...plain })
+              : t("captions.import.besideSeveral", { count: away, tracks: others.size }),
+          ]),
       ...(left.length > 0 ? [t("captions.import.skipped", { count: left.length })] : []),
       ...(failed.length > 0 ? [t("mediaImport.count.failed", { count: failed.length })] : []),
     ].join(t("captions.import.and"));
     const details = [...failed, ...left.slice(0, MOST_LISTED)];
+    const actions = [
+      ...(beside === undefined
+        ? []
+        : [
+            {
+              label: t("captions.import.showTrack", { track: nameOf(beside), ...plain }),
+              run: () => {
+                const there = this.#open?.timeline.clips ?? {};
+                const on = fresh.filter((id) => there[id]?.track === beside);
+                this.#reveal(beside, on);
+                if (on[0] !== undefined) this.#options.captions.enter(on[0], true);
+              },
+            },
+          ]),
+      ...(read.some(({ bilingual }) => bilingual)
+        ? [{ label: t("captions.import.notBilingual"), run: () => this.#joinLanguages(fresh) }]
+        : []),
+    ];
     notifications.push(said, {
       details,
       stays: details.length > 0,
-      ...(read.some(({ bilingual }) => bilingual) && {
-        actions: [
-          { label: t("captions.import.notBilingual"), run: () => this.#joinLanguages(fresh) },
-        ],
-      }),
+      ...(actions.length > 0 && { actions }),
     });
   }
 
@@ -265,17 +296,32 @@ export class CaptionFiles {
     return true;
   }
 
-  /** Saves the captions of the track that is shown as a file. */
-  save(format: SubtitleFormat, which: WhichText): void {
+  /** Whether any caption of these tracks has a second language. */
+  hasSecond(tracks: readonly string[]): boolean {
+    const open = this.#open;
+    return (
+      open !== undefined &&
+      subtitlesOf(open.store.getState(), open.timeline, tracks).some(({ second }) => second)
+    );
+  }
+
+  /** Saves the captions of tracks as one file, in the order they come. */
+  save(format: SubtitleFormat, which: WhichText, tracks: readonly string[]): void {
     const { t, captions, saveFile } = this.#options;
     captions.commit();
     const open = this.#open;
-    const { track } = captions.getSnapshot();
-    if (!open || track === undefined) return;
+    if (!open || tracks.length === 0) return;
     const state = open.store.getState();
-    const text = writeSubtitles(subtitlesOf(state, open.timeline, [track]), { format, which });
-    const { name } = state.manifest;
-    const full = which === "second" ? `${name}-${t("captions.export.second")}` : name;
+    const text = writeSubtitles(subtitlesOf(state, open.timeline, tracks), { format, which });
+    const all = captionTracksOf(open.timeline);
+    const [only] = tracks;
+    const full = [
+      state.manifest.name,
+      ...(only !== undefined && tracks.length === 1 && all.length > 1
+        ? [trackLabel(t, all, only)]
+        : []),
+      ...(which === "second" ? [t("captions.export.second")] : []),
+    ].join("-");
     const type = format === "srt" ? "application/x-subrip" : "text/vtt";
     saveFile(new Blob([text], { type }), `${cleanFileName(full) || "captions"}.${format}`);
   }
