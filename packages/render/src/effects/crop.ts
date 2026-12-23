@@ -9,13 +9,15 @@ const share = (value: number) => Math.min(Math.max(value, 0), 1);
  */
 const crop: EffectCode = (aq) => {
   const context = contextOf(aq.canvas);
-  aq.render(({ input, values, width, height }) => {
+  aq.render(({ input, values, width, height, box }) => {
     clear(context, width, height);
-    const left = share(numberOf(values, "left")) * width;
-    const right = width - share(numberOf(values, "right")) * width;
-    const top = share(numberOf(values, "top")) * height;
-    const bottom = height - share(numberOf(values, "bottom")) * height;
-    if (right <= left || bottom <= top) return;
+    // A side that is not cropped keeps what is outside the box as well, such as a shadow.
+    const side = (name: string) => share(numberOf(values, name));
+    const left = side("left") > 0 ? box.x + side("left") * box.width : 0;
+    const right = side("right") > 0 ? box.x + (1 - side("right")) * box.width : width;
+    const top = side("top") > 0 ? box.y + side("top") * box.height : 0;
+    const bottom = side("bottom") > 0 ? box.y + (1 - side("bottom")) * box.height : height;
+    if (side("left") + side("right") >= 1 || side("top") + side("bottom") >= 1) return;
     context.save();
     context.beginPath();
     context.rect(left, top, right - left, bottom - top);

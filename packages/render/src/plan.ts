@@ -1,4 +1,5 @@
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
+import { effectOfPath } from "@animaquill/core/view";
 import type { ChannelChanges, ContentChanges } from "./index.ts";
 
 /** What changes about a layer without a new plan. */
@@ -8,6 +9,8 @@ export interface LayerChanges {
   readonly fit?: RenderLayer["fit"];
   /** What the scene of the layer works out itself, as the clip would store it. */
   readonly content?: ContentChanges;
+  /** The files that effects take, by the property that says which, by their content. */
+  readonly files?: Readonly<Record<string, string | null>>;
 }
 
 /** What is left of a map after changes. Null takes an entry away. */
@@ -19,10 +22,26 @@ function merged<T>(
   return Object.fromEntries(entries.filter(([, value]) => value !== null)) as Record<string, T>;
 }
 
+/** The effects of a layer with other files. */
+function withFiles(
+  effects: NonNullable<RenderLayer["effects"]>,
+  files: NonNullable<LayerChanges["files"]>,
+): NonNullable<RenderLayer["effects"]> {
+  return effects.map((effect) => {
+    const own = Object.entries(files).flatMap(([path, file]) => {
+      const of = effectOfPath(path);
+      return of?.effect === effect.id ? [[of.parameter, file] as const] : [];
+    });
+    return own.length > 0
+      ? { ...effect, files: merged(effect.files, Object.fromEntries(own)) }
+      : effect;
+  });
+}
+
 /** A layer with new curves. Null takes a curve away, so that the default applies again. */
 export function layerWith(
   layer: RenderLayer,
-  { channels, fit, content }: LayerChanges,
+  { channels, fit, content, files }: LayerChanges,
 ): RenderLayer {
   return {
     ...layer,
@@ -30,6 +49,7 @@ export function layerWith(
     channels: merged(layer.channels, channels) as typeof layer.channels,
     // A layer without a scene has nothing that would work it out.
     ...(content && layer.content && { content: merged(layer.content, content) }),
+    ...(files && layer.effects && { effects: withFiles(layer.effects, files) }),
   };
 }
 

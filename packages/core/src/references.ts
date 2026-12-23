@@ -1,4 +1,5 @@
 import { Track, canHold } from "@animaquill/schema";
+import { effectFilesOf } from "./effect-files.ts";
 import { entryOf, type ClipState, type ProjectState, type TimelineState } from "./model.ts";
 import { getIn } from "./patch.ts";
 import type { Path } from "./structure.ts";
@@ -48,6 +49,17 @@ function* sourcesIn(state: ProjectState): Generator<readonly [string, unknown]> 
   }
 }
 
+/** Every asset that an effect of a clip takes, and where it is. */
+function* effectAssetsIn(state: ProjectState): Generator<readonly [string, Path]> {
+  for (const [id, timeline] of Object.entries(state.timelines)) {
+    for (const clip of Object.values(timeline.clips)) {
+      for (const { asset } of effectFilesOf(clip)) {
+        yield [`timelines/${id}/clips/${clip.id}`, ["assets", asset]];
+      }
+    }
+  }
+}
+
 /** A state does not change, and a file can take away thousands of assets from a big project. */
 const usersByState = new WeakMap<ProjectState, ReadonlyMap<string, readonly string[]>>();
 
@@ -55,14 +67,16 @@ function usersIn(state: ProjectState): ReadonlyMap<string, readonly string[]> {
   const cached = usersByState.get(state);
   if (cached) return cached;
   const users = new Map<string, string[]>();
+  const note = (from: string, target: Path) => {
+    const key = target.join("/");
+    const known = users.get(key);
+    if (known) known.push(from);
+    else users.set(key, [from]);
+  };
   for (const [from, source] of sourcesIn(state)) {
-    for (const target of targetsOf(source)) {
-      const key = target.join("/");
-      const known = users.get(key);
-      if (known) known.push(from);
-      else users.set(key, [from]);
-    }
+    for (const target of targetsOf(source)) note(from, target);
   }
+  for (const [from, target] of effectAssetsIn(state)) note(from, target);
   usersByState.set(state, users);
   return users;
 }
@@ -191,8 +205,14 @@ function danglingFromClip(
     ...(track ? [] : [link(from, home)]),
     ...(fits ? [] : [`${link(from, home)} of another kind`]),
     ...missing(state, from, clip.source),
+    ...missingEffectFiles(state, from, clip),
   ];
 }
+
+const missingEffectFiles = (state: ProjectState, from: string, clip: ClipState) =>
+  effectFilesOf(clip).flatMap(({ asset }) =>
+    entryOf(state.assets, asset) ? [] : [link(from, ["assets", asset])],
+  );
 
 /** The clips and the track a join names. Only some of a join can be there, see `JoinState`. */
 function danglingFromJoin(id: string, timeline: TimelineState, joinId: string): readonly string[] {
@@ -280,6 +300,9 @@ function danglingInTimeline(state: ProjectState, path: Path): readonly string[] 
     case "clips": {
       const clip = entryOf(timeline.clips, item);
       if (!clip) return path.length === 4 ? usersOfClip(id, timeline, path) : NONE;
+      if (field === "properties" || field === "effects") {
+        return missingEffectFiles(state, `timelines/${id}/clips/${clip.id}`, clip);
+      }
       return path.length === 4 || field === "track" || field === "source"
         ? danglingFromClip(state, id, timeline, clip)
         : NONE;

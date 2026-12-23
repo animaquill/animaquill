@@ -1,7 +1,8 @@
 import type { PlannedEffect } from "@animaquill/core";
-import type { EffectFrame } from "./code.ts";
+import { NO_ROOM, hasRoom, type EffectFrame, type Room } from "./code.ts";
 import { effectCodeOf } from "./built-in.ts";
 import { Pool } from "../compose.ts";
+import { Shaders } from "../shaders.ts";
 
 /** An effect of code that comes with the editor, with its own canvas, see code.ts. */
 interface Instance {
@@ -39,7 +40,29 @@ export class EffectRunner {
   readonly #buffers = new Pool<Buffer>(({ canvas }) => letGo(canvas));
   readonly #instances = new Map<string, Pool<Instance>>();
   readonly #broken = new Set<string>();
+  readonly #shaders: Shaders;
   #frame = 0;
+
+  constructor(shaders: Shaders = new Shaders()) {
+    this.#shaders = shaders;
+  }
+
+  /**
+   * How much room around the box of a clip its effects take in all, in whole pixels, for a box of
+   * this many. None for most of them: only what paints outside the box takes any.
+   */
+  roomOf(
+    steps: readonly EffectStep[],
+    box: Pick<EffectFrame, "width" | "height" | "pixelRatio">,
+  ): Room {
+    let room = NO_ROOM;
+    for (const { effect, values } of steps) {
+      const code = effectCodeOf(effect.type);
+      if (!code?.room || this.#broken.has(effect.type)) continue;
+      room = code.room({ ...box, values, before: room });
+    }
+    return room;
+  }
 
   /** A clear canvas of this size to draw what a clip shows into, for this frame. */
   input(width: number, height: number): Buffer {
@@ -74,9 +97,12 @@ export class EffectRunner {
   run(
     steps: readonly EffectStep[],
     input: OffscreenCanvas,
-    common: Pick<EffectFrame, "time" | "pixelRatio">,
+    common: Pick<EffectFrame, "time" | "pixelRatio"> & Partial<Pick<EffectFrame, "box">>,
   ): { readonly canvas: OffscreenCanvas; readonly done: () => void } {
     const { width, height } = input;
+    const box = common.box ?? { x: 0, y: 0, width, height };
+    const size = { width: box.width, height: box.height, pixelRatio: common.pixelRatio };
+    let room = NO_ROOM;
     let current = input;
     const taken: (() => void)[] = [];
     for (const { effect, values } of steps) {
@@ -89,8 +115,11 @@ export class EffectRunner {
           width,
           height,
           canvas: instance.canvas,
+          grown: hasRoom(room),
           ...common,
+          box,
         });
+        room = effectCodeOf(effect.type)?.room?.({ ...size, values, before: room }) ?? room;
       } catch (error) {
         this.#break(effect.type, error);
         instance.done();
@@ -119,6 +148,10 @@ export class EffectRunner {
   ): (Instance & { readonly done: () => void }) | undefined {
     const code = effectCodeOf(type);
     if (!code || this.#broken.has(type)) return undefined;
+    if (code.shaders && !this.#shaders.works) {
+      this.#shaders.miss();
+      return undefined;
+    }
     let pool = this.#instances.get(type);
     if (!pool) {
       pool = new Pool<Instance>(({ canvas }) => letGo(canvas));
@@ -134,6 +167,7 @@ export class EffectRunner {
           render: (given) => {
             draw = given;
           },
+          shaders: this.#shaders,
         });
         return { canvas, draw: (frame) => draw?.(frame) };
       });

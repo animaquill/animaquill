@@ -6,7 +6,8 @@ import { Trial } from "./trial.ts";
 import { describeClip } from "./objects.ts";
 import { buildRenderPlan, transitionsNotDone } from "./render-plan.ts";
 import { ProjectStore, type CommandCall } from "./store.ts";
-import { effectValuesAt, effectWorksAt } from "./view.ts";
+import { missingIn, usesOf } from "./uses.ts";
+import { effectValuesAt, effectWorksAt, filesOfLayer } from "./view.ts";
 
 /**
  * The effects of clips: how files and the live project keep them, the commands that change them,
@@ -556,5 +557,71 @@ describe("trying out what an effect takes", () => {
     expect(trial.changes.get("c")?.get("effect.a.radius")?.value).toBe(9);
     expect(trial.save().ok).toBe(true);
     expect(clipOf(store).properties?.["effect.a.radius"]).toBe(9);
+  });
+});
+
+describe("the file of a color table", () => {
+  const hashOf = (letter: string) => `sha256-${letter.repeat(43)}=`;
+  const table = { kind: "other", path: "assets/film.cube", hash: hashOf("A") };
+  const withTable = () => {
+    const { store } = withClip([{ id: "fx", type: "lut" }]);
+    const add = (id: string, asset: object) =>
+      expect(store.execute({ type: "asset.add", params: { id, asset } } as CommandCall).ok).toBe(
+        true,
+      );
+    add("film", table);
+    add("cold", { kind: "other", path: "assets/cold.cube", hash: hashOf("B") });
+    const edits = [
+      { owner: { clip: "c" }, path: "effect.fx.file", op: "set", value: { asset: "film" } },
+    ];
+    expect(
+      store.execute({ type: "property.edit", params: { timeline: "main", edits } } as CommandCall)
+        .ok,
+    ).toBe(true);
+    return store;
+  };
+  const layerIn = (store: ProjectStore) => buildRenderPlan(store.getState(), "main")?.layers[0];
+
+  it("is in the plan by its content, and the effect does nothing without it", () => {
+    const { store: bare } = withClip([{ id: "fx", type: "lut" }]);
+    const [effect] = layerIn(bare)?.effects ?? [];
+    expect(effect).toEqual({ id: "fx", type: "lut" });
+    expect(effectValuesAt(layerIn(bare)!, effect!, 0).idle).toBe(true);
+
+    const store = withTable();
+    const layer = layerIn(store)!;
+    expect(layer.effects).toEqual([{ id: "fx", type: "lut", files: { file: table.hash } }]);
+    expect(effectValuesAt(layer, layer.effects![0]!, 0).idle).toBe(false);
+    // While a value is shown before it is saved, the plan is still without the file of it.
+    expect(effectValuesAt(layer, { id: "fx", type: "lut" }, 0)).toEqual({
+      values: { strength: 1 },
+      idle: true,
+    });
+    expect(filesOfLayer(layer)).toEqual([table.hash]);
+    // The same clip with another file at the same asset is another layer.
+    const hash = hashOf("C");
+    store.execute({
+      type: "asset.update",
+      params: { asset: "film", changes: { hash } },
+    } as CommandCall);
+    expect(filesOfLayer(layerIn(store)!)).toEqual([hash]);
+  });
+
+  it("counts as a use of the asset, which goes and changes with it", () => {
+    const store = withTable();
+    expect(usesOf(store.getState(), { kind: "asset", id: "film" })).toEqual([
+      { timeline: "main", clip: "c", effect: "fx" },
+    ]);
+    const remove = { type: "asset.remove", params: { asset: "film" } } as CommandCall;
+    expect(failure(store.execute(remove))).toBe("asset-in-use");
+    const replace = { type: "source.replace", params: { kind: "asset", from: "film", to: "cold" } };
+    expect(store.execute(replace as CommandCall).ok).toBe(true);
+    expect(clipOf(store).properties?.["effect.fx.file"]).toEqual({ asset: "cold" });
+    const all = { type: "asset.remove", params: { asset: "cold", withUses: true } } as CommandCall;
+    expect(store.execute(all).ok).toBe(true);
+    // The clip and its effect stay, without the file.
+    expect(clipOf(store).properties?.["effect.fx.file"]).toBeUndefined();
+    expect(list(store)).toEqual(["fx:lut"]);
+    expect(missingIn(store.getState())).toEqual([]);
   });
 });

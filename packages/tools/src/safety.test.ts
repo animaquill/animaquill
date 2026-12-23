@@ -413,10 +413,10 @@ describe("names that are not there", () => {
   it("of transitions and effects come with the built-in ones", async () => {
     const { call, caller } = toolsOn();
     const effect = await call("aq_edit", {
-      operations: [{ op: "effect.add", timeline: "main", clip: "clip_title", type: "glow" }],
+      operations: [{ op: "effect.add", timeline: "main", clip: "clip_title", type: "sparkle" }],
     });
     expect(effect.text).toContain(
-      "There is no effect glow. Built-in effects: brightness, contrast",
+      "There is no effect sparkle. Built-in effects: brightness, contrast",
     );
     caller.beginAnswer();
     const transition = await call("aq_edit", {

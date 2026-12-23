@@ -9,6 +9,7 @@ import {
   type TransitionRef,
   type TransitionUse,
 } from "@animaquill/schema";
+import { effectFilesOf } from "./effect-files.ts";
 import { entryOf, type ClipState, type ProjectState, type TimelineState } from "./model.ts";
 
 /**
@@ -148,6 +149,10 @@ function usesIn(id: string, timeline: TimelineState, resource: UsedResource): Re
       };
       for (const clip of Object.values(timeline.clips)) {
         if (isIt(clip.source)) uses.push({ timeline: id, clip: clip.id });
+        if (resource.kind !== "asset") continue;
+        for (const { asset, effect } of effectFilesOf(clip)) {
+          if (asset === resource.id) uses.push({ timeline: id, clip: clip.id, effect });
+        }
       }
       for (const [version, { clips }] of Object.entries(timeline.overrides)) {
         for (const [clip, changes] of Object.entries(clips ?? {})) {
@@ -277,6 +282,12 @@ export function missingIn(state: ProjectState): readonly MissingResource[] {
   for (const [id, timeline] of Object.entries(state.timelines)) {
     for (const clip of Object.values(timeline.clips)) {
       noteSource(clip.source, { timeline: id, clip: clip.id });
+      for (const { asset, effect } of effectFilesOf(clip)) {
+        if (!has("asset", asset)) {
+          const at = { timeline: id, clip: clip.id, effect };
+          note(`asset:${asset}`, { kind: "asset", id: asset }, at);
+        }
+      }
       const media = mediaOf(timeline, clip.track);
       for (const [effect, type] of effectsIn(clip)) {
         const result = findEffect(type, media);

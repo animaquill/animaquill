@@ -5,21 +5,9 @@ import soundCode from "virtual:animaquill-sound-runtime";
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type VideoSample } from "mediabunny";
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { pictureFormatIn } from "@animaquill/media/pictures";
-import {
-  TIME_TOLERANCE,
-  boxOf,
-  clockOf,
-  effectValuesAt,
-  effectWorksAt,
-  fitIn,
-  layerMatrix,
-  multiply,
-  transformPoint,
-  viewMatrix,
-  type Matrix,
-} from "@animaquill/core/view";
+import { TIME_TOLERANCE, boxOf, clockOf, effectValuesAt, effectWorksAt, fitIn, layerMatrix, multiply, transformPoint, viewMatrix, type Matrix, filesOfLayer } from "@animaquill/core/view";
 import { Composer, type Context2D } from "./compose.ts";
-import { effectInputSize } from "./effects/size.ts";
+import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
 import { showsAt } from "./cursor.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
@@ -33,7 +21,7 @@ import { placeholderPicture } from "./placeholder.ts";
 import { SceneLayers } from "./scenes.ts";
 import { SlowVideos } from "./slow-videos.ts";
 import { SoundJobs } from "./sounds.ts";
-import { failureOf, FileArrivals, stillPictures, StillFailed } from "./still.ts";
+import { failureOf, FileArrivals, stillPictures, StillFailed, stillEffectFiles } from "./still.ts";
 import { SHEET_GAP, diffPicture, diffPixels, markRect, sheetSize, SHEET_BAR } from "./look.ts";
 import type {
   ColdClip,
@@ -59,6 +47,8 @@ import {
   type PlacedText,
   anyInk,
 } from "@animaquill/core/look";
+import { Shaders } from "./shaders.ts";
+import { parseCube, type Cube } from "@animaquill/core/cube";
 
 /**
  * The compositor. It runs in a sandbox on a site of its own, where it can decode, draw and later
@@ -159,6 +149,10 @@ const standIns = new Map<string, StandsFor & { readonly serial: number }>();
 const failedStandIns = new Set<Blob>();
 const arrivals = new FileArrivals();
 const images = new Map<string, Promise<OpenedImage | undefined>>();
+/** The color tables that effects take, by file: undefined for one that is none. */
+const cubes = new Map<string, Promise<Cube | undefined>>();
+/** Those that were read, for painting, which waits for nothing. */
+const readCubes = new Map<string, Cube>();
 /** By id, with the file each was opened from: another file for the id is another video. */
 const videos = new Map<
   string,
@@ -218,6 +212,32 @@ async function imagePictureOf(
     send({ type: "cannot-decode", id });
     return undefined;
   }
+}
+
+function cubeOf(id: string, file: Blob): Promise<Cube | undefined> {
+  let cube = cubes.get(id);
+  if (!cube) {
+    cube = file.text().then(parseCube, () => undefined);
+    cubes.set(id, cube);
+    const reading = cube;
+    void reading.then((read) => {
+      if (cubes.get(id) !== reading) return;
+      if (read) readCubes.set(id, read);
+      else send({ type: "cannot-decode", id });
+    });
+  }
+  return cube;
+}
+
+/** Reads the color tables that the effects of a layer take, as far as their files are here. */
+async function readCubesOf({ effects: used = [] }: RenderLayer): Promise<void> {
+  const ids = used.flatMap(({ files: taken }) => Object.values(taken ?? {}));
+  await Promise.all(
+    ids.map((id) => {
+      const file = fileOf(id);
+      return file && cubeOf(id, file);
+    }),
+  );
 }
 
 /** What a read gets once what it reads was let go of, for another file: no failure of the file. */
@@ -330,6 +350,7 @@ const videoParts: VideoLayerParts<VideoFile, VideoSample> = {
 /** Gets a clip that starts soon ready, see `FrameLoop`. */
 async function getReady(layer: RenderLayer, seconds: number): Promise<void> {
   const { source } = layer;
+  await readCubesOf(layer);
   if (source.kind === "color" || source.kind === "scene") return;
   const file = fileOf(source.file);
   if (!file) return;
@@ -348,9 +369,7 @@ let needs = 0;
 /** Lets go of pictures and videos no clip around this moment uses, but for the latest few. */
 function releaseFilesExcept(keep: readonly RenderLayer[]): void {
   needs += 1;
-  for (const { source } of keep) {
-    if (source.kind === "image" || source.kind === "video") lastNeeded.set(source.file, needs);
-  }
+  for (const id of keep.flatMap(filesOfLayer)) lastNeeded.set(id, needs);
   // A cursor may still read a file while a frame that went before it gets drawn.
   const reading = reads.files();
   const stale = [...lastNeeded]
@@ -363,6 +382,8 @@ function releaseFilesExcept(keep: readonly RenderLayer[]): void {
     images.delete(id);
     void videos.get(id)?.video.then((video) => video?.input.dispose());
     videos.delete(id);
+    cubes.delete(id);
+    readCubes.delete(id);
   }
   // For seeing how much is held, also from a test.
   document.documentElement.dataset["pictures"] = String(images.size);
@@ -390,6 +411,8 @@ const isSameFile = (a: Blob, b: Blob): boolean =>
 async function forgetRead(id: string): Promise<void> {
   const image = images.get(id);
   images.delete(id);
+  cubes.delete(id);
+  readCubes.delete(id);
   const video = videos.get(id)?.video;
   videos.delete(id);
   try {
@@ -458,10 +481,12 @@ function paint(
   return canUse(toPicture) ? cornersOf(toPicture, box) : undefined;
 }
 
+/** The shaders of effects and transitions, which share one canvas for them. */
+const shaders = new Shaders();
 /** Draws transitions, which takes pictures of their own for the layers they are about. */
-const composer = new Composer();
+const composer = new Composer(shaders);
 /** Runs effects, which take pictures of their own for the clips they are on. */
-const effects = new EffectRunner();
+const effects = new EffectRunner(shaders);
 
 /** The effects of a layer that change something at a moment, in their order. */
 function effectStepsAt(layer: RenderLayer, seconds: number): readonly EffectStep[] {
@@ -469,7 +494,10 @@ function effectStepsAt(layer: RenderLayer, seconds: number): readonly EffectStep
   return layer.effects.flatMap((effect): EffectStep[] => {
     if (effect.missing || !effectWorksAt(effect, seconds)) return [];
     const { values, idle } = effectValuesAt(layer, effect, seconds);
-    return idle ? [] : [{ effect, values }];
+    if (idle) return [];
+    // A file as what is in it. One that is not here yet is as good as none, until it is.
+    const read = Object.entries(effect.files ?? {}).map(([name, id]) => [name, readCubes.get(id)]);
+    return [{ effect, values: { ...values, ...Object.fromEntries(read) } }];
   });
 }
 
@@ -490,10 +518,16 @@ function paintWithEffects(
   operation: GlobalCompositeOperation,
 ): void {
   const size = effectInputSize(toPicture, box, canvas);
-  const input = effects.input(size.width, size.height);
   const scaleX = size.width / box.width;
   const scaleY = size.height / box.height;
-  const fromBox: Matrix = [scaleX, 0, 0, scaleY, 0, 0];
+  const pixelRatio = Math.sqrt(scaleX * scaleY);
+  // Around the box as much as its effects paint there, such as a shadow.
+  const room = fittingRoom(effects.roomOf(steps, { ...size, pixelRatio }), size);
+  const input = effects.input(
+    size.width + room.left + room.right,
+    size.height + room.top + room.bottom,
+  );
+  const fromBox: Matrix = [scaleX, 0, 0, scaleY, room.left, room.top];
   const { source } = layer;
   if (picture) {
     const { source: part, matrix } = fitIn(layer.fit, picture, box);
@@ -505,10 +539,22 @@ function paintWithEffects(
     input.context.fillRect(0, 0, box.width, box.height);
   }
   input.context.setTransform(1, 0, 0, 1, 0, 0);
-  const pixelRatio = Math.sqrt(scaleX * scaleY);
-  const made = effects.run(steps, input.canvas, { time: clockOf(layer, seconds), pixelRatio });
+  const made = effects.run(steps, input.canvas, {
+    time: clockOf(layer, seconds),
+    pixelRatio,
+    box: { x: room.left, y: room.top, ...size },
+  });
   try {
-    target.setTransform(...multiply(toPicture, [1 / scaleX, 0, 0, 1 / scaleY, 0, 0]));
+    target.setTransform(
+      ...multiply(toPicture, [
+        1 / scaleX,
+        0,
+        0,
+        1 / scaleY,
+        -room.left / scaleX,
+        -room.top / scaleY,
+      ]),
+    );
     target.globalCompositeOperation = operation;
     target.globalAlpha = Math.min(opacity, 1);
     target.drawImage(made.canvas, 0, 0);
@@ -540,7 +586,12 @@ async function drawFrame(frame: PendingFrame): Promise<boolean> {
   releaseFilesExcept(needed);
   const askedAt = performance.now();
   // A picture of a scene is held until it is drawn, so one that fails must not keep the others.
-  const results = await Promise.allSettled(showing.map((layer) => pictureOf(layer, frame)));
+  const results = await Promise.allSettled(
+    showing.map(async (layer) => {
+      await readCubesOf(layer);
+      return pictureOf(layer, frame);
+    }),
+  );
   const pictures = results.map((result) =>
     result.status === "fulfilled" ? result.value : undefined,
   );
@@ -586,6 +637,7 @@ function paintAll(
     );
   } finally {
     effects.end();
+    shaders.end();
   }
 }
 
@@ -650,11 +702,17 @@ async function paintStill(seconds: number): Promise<void> {
   releaseFilesExcept(showing);
   const missing = missingJoinAt(shown, seconds);
   if (missing !== undefined) throw new StillFailed({ reason: "transition", layer: missing });
+  const fileFor = (id: string) => {
+    const file = fileOf(id);
+    return file ? Promise.resolve(file) : arrivals.wait(id);
+  };
+  await stillEffectFiles(showing, seconds, async (id) => {
+    const file = await fileFor(id);
+    if (!file) return "missing-file";
+    return (await cubeOf(id, file)) ? "read" : "cannot-decode";
+  });
   const pictures = await stillPictures<Picture>(showing, seconds, {
-    file(id) {
-      const file = fileOf(id);
-      return file ? Promise.resolve(file) : arrivals.wait(id);
-    },
+    file: fileFor,
     image: (layer, id, file) => imagePictureOf(layer, id, file, seconds),
     video: async (layer, id, file) => {
       const video = await videoOf(id, file);
@@ -668,7 +726,10 @@ async function paintStill(seconds: number): Promise<void> {
     },
   });
   try {
+    shaders.takeMissed();
     paintAll(shown, showing, pictures, seconds);
+    // The preview goes on without what needs a graphics card, and a picture that goes out does not.
+    if (shaders.takeMissed()) throw new StillFailed({ reason: "graphics" });
   } finally {
     for (const picture of pictures) picture?.close();
   }

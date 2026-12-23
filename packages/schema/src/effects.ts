@@ -1,4 +1,5 @@
 import type { PropertySpec } from "./properties.ts";
+import type { Value } from "./values.ts";
 
 /**
  * Effects, apart from how files write them (see timeline.ts). An effect works on the picture of one
@@ -12,15 +13,19 @@ import type { PropertySpec } from "./properties.ts";
 export type EffectMedia = "picture" | "sound";
 
 /**
- * What kind of thing an effect does, which is how the effects tabs group them: colors, blur, the
- * shape of the picture; for sound the balance of frequencies, dynamics and space.
+ * What kind of thing an effect does, which is how the effects tabs group them: colors, blur and
+ * its opposite, the shape of the picture, a look, and hiding parts of it; for sound the balance of
+ * frequencies, dynamics and space.
  */
-export type EffectCategory = "color" | "blur" | "shape" | "eq" | "dynamics" | "space";
+export type EffectCategory =
+  "color" | "blur" | "shape" | "style" | "mask" | "eq" | "dynamics" | "space";
 
 export const EFFECT_CATEGORIES: readonly EffectCategory[] = [
   "color",
   "blur",
   "shape",
+  "style",
+  "mask",
   "eq",
   "dynamics",
   "space",
@@ -36,6 +41,12 @@ export interface EffectSpec {
   readonly category: EffectCategory;
   /** Its parameters, with paths of their own: the clip has them under `effect.<id>.`. */
   readonly properties: readonly PropertySpec[];
+  /**
+   * What it is put on with from the interface, so that people see at once what it does. Not part of
+   * the format: a project has these as any other values, and what adds an effect otherwise starts
+   * from the defaults.
+   */
+  readonly start?: Readonly<Record<string, Value>>;
 }
 
 /** A share that goes either way: −1 is all the way down, 0 changes nothing. */
@@ -58,6 +69,52 @@ const side = (path: string): PropertySpec => ({
   default: 0,
   min: 0,
   max: 1,
+});
+
+/** A share from nothing up to `max`, with what it is when nobody says. */
+const upTo = (path: string, max = 1, fallback = 0, softMax?: number): PropertySpec => ({
+  path,
+  type: "number",
+  unit: "ratio",
+  default: fallback,
+  min: 0,
+  max,
+  ...(softMax !== undefined && { softMax }),
+});
+
+/** A length in world units of the clip box, as long as anybody likes. */
+const length = (path: string, fallback: number, softMax: number): PropertySpec => ({
+  path,
+  type: "number",
+  unit: "world",
+  default: fallback,
+  min: 0,
+  softMax,
+});
+
+/** A direction on the picture: 0 is to the right, 90 down. */
+const angle = (path: string, fallback: number): PropertySpec => ({
+  path,
+  type: "angle",
+  unit: "deg",
+  default: fallback,
+  softMin: -180,
+  softMax: 180,
+});
+
+const color = (path: string, fallback: string): PropertySpec => ({
+  path,
+  type: "color",
+  default: fallback,
+});
+
+/** One of a few ways that an effect works, which is no thing to change halfway through. */
+const way = (path: string, options: readonly string[]): PropertySpec => ({
+  path,
+  type: "choice",
+  default: options[0] as string,
+  options,
+  animatable: false,
 });
 
 /** A number of sound with its unit, range and default. */
@@ -175,6 +232,33 @@ export const BUILT_IN_EFFECTS: Readonly<Record<string, EffectSpec>> = {
     category: "color",
     properties: [amount("temperature"), amount("tint")],
   },
+  /** Every color goes around the color wheel by an angle, as CSS `hue-rotate()`. */
+  hue: {
+    media: ["picture"],
+    category: "color",
+    properties: [angle("hue", 0)],
+    start: { hue: 60 },
+  },
+  /** The bright, the middle and the dark tones, each on its own. Black and white stay. */
+  tones: {
+    media: ["picture"],
+    category: "color",
+    properties: [
+      { ...amount("highlights"), max: 1 },
+      { ...amount("midtones"), max: 1 },
+      { ...amount("shadows"), max: 1 },
+    ],
+    start: { highlights: -0.3, shadows: 0.5 },
+  },
+  /**
+   * The colors that a table says, which is an asset of the project with a `.cube` file, mixed with
+   * the ones from before by `strength`. Without a file it changes nothing.
+   */
+  lut: {
+    media: ["picture"],
+    category: "color",
+    properties: [{ path: "file", type: "asset", animatable: false }, upTo("strength", 1, 1)],
+  },
   /**
    * A Gaussian blur, in world units of the clip box: a smaller clip gets less blurred. What is
    * outside the box is its edge pixels over again, so that a picture that fills the stage keeps its
@@ -195,11 +279,143 @@ export const BUILT_IN_EFFECTS: Readonly<Record<string, EffectSpec>> = {
       },
     ],
   },
+  /** Smeared along a line of `distance`. */
+  "motion-blur": {
+    media: ["picture"],
+    category: "blur",
+    properties: [length("distance", 0, 300), angle("angle", 0)],
+    start: { distance: 60 },
+  },
+  /** What a blur of `radius` takes away on top, `amount` times. */
+  sharpen: {
+    media: ["picture"],
+    category: "blur",
+    properties: [upTo("amount", 5, 0, 2), length("radius", 1.5, 10)],
+    start: { amount: 0.8 },
+  },
   /** Takes shares of the clip box away at its sides, which become transparent. */
   crop: {
     media: ["picture"],
     category: "shape",
     properties: [side("left"), side("top"), side("right"), side("bottom")],
+  },
+  /** The corners of the clip box go along a circle. */
+  round: {
+    media: ["picture"],
+    category: "shape",
+    properties: [length("radius", 0, 300)],
+    start: { radius: 48 },
+  },
+  /** A line around whatever shows, outside of it and of the clip box. */
+  outline: {
+    media: ["picture"],
+    category: "shape",
+    properties: [length("width", 0, 60), color("color", "#ffffff")],
+    start: { width: 10 },
+  },
+  /** The shape of the clip in one color behind it, outside the clip box as well. */
+  shadow: {
+    media: ["picture"],
+    category: "shape",
+    properties: [
+      upTo("opacity"),
+      length("distance", 20, 200),
+      angle("angle", 90),
+      length("blur", 40, 200),
+      color("color", "#000000"),
+    ],
+    start: { opacity: 0.5 },
+  },
+  /** The clip upside down below its box, getting weaker over `length`, a share of its height. */
+  reflection: {
+    media: ["picture"],
+    category: "shape",
+    properties: [upTo("opacity"), upTo("length", 1, 0.4), length("gap", 0, 100)],
+    start: { opacity: 0.45 },
+  },
+  /** Left and right change places, or top and bottom. */
+  flip: {
+    media: ["picture"],
+    category: "shape",
+    properties: [
+      { path: "horizontal", type: "boolean", default: false, animatable: false },
+      { path: "vertical", type: "boolean", default: false, animatable: false },
+    ],
+    start: { horizontal: true },
+  },
+  /** What is brighter than `threshold` shines onto what is around it, outside the box as well. */
+  glow: {
+    media: ["picture"],
+    category: "style",
+    properties: [upTo("amount", 3, 0, 2), upTo("threshold", 1, 0.6), length("radius", 60, 200)],
+    start: { amount: 0.8 },
+  },
+  /** The corners go to a color, from an oval of `size` outwards. */
+  vignette: {
+    media: ["picture"],
+    category: "style",
+    properties: [
+      upTo("amount"),
+      upTo("size", 1, 0.5),
+      upTo("softness", 1, 0.6),
+      color("color", "#000000"),
+    ],
+    start: { amount: 0.6 },
+  },
+  /** The grain of film, another one 24 times a second on the clock of the clip. */
+  grain: {
+    media: ["picture"],
+    category: "style",
+    properties: [
+      upTo("amount"),
+      { path: "size", type: "number", unit: "world", default: 2.5, min: 1, max: 40, softMax: 10 },
+    ],
+    start: { amount: 0.3 },
+  },
+  /** Red and blue come apart by `amount`: to the sides along `angle`, or outwards to the corners. */
+  aberration: {
+    media: ["picture"],
+    category: "style",
+    properties: [length("amount", 0, 40), way("way", ["side", "out"]), angle("angle", 0)],
+    start: { amount: 8 },
+  },
+  /** The whole clip in cells of `size`, each one color. */
+  pixelate: {
+    media: ["picture"],
+    category: "style",
+    properties: [length("size", 0, 120)],
+    start: { size: 24 },
+  },
+  /**
+   * A part of the clip box in cells of `size`, or out of focus, so that nobody can tell what is
+   * there. Where its middle is and how large it is are shares of the box, with keys to follow
+   * something that moves.
+   */
+  mosaic: {
+    media: ["picture"],
+    category: "mask",
+    properties: [
+      length("size", 0, 120),
+      { ...side("centerX"), default: 0.5 },
+      { ...side("centerY"), default: 0.5 },
+      { ...side("width"), default: 1 },
+      { ...side("height"), default: 1 },
+      way("shape", ["box", "oval"]),
+      way("style", ["cells", "blur"]),
+    ],
+    start: { size: 30, width: 0.3, height: 0.3 },
+  },
+  /** What is near a color goes, whatever its brightness: a green or blue screen. */
+  "chroma-key": {
+    media: ["picture"],
+    category: "mask",
+    properties: [
+      color("color", "#00b140"),
+      upTo("tolerance"),
+      upTo("softness", 1, 0.2),
+      upTo("spill", 1, 0.6),
+    ],
+    start: { tolerance: 0.35 },
   },
   ...BUILT_IN_SOUND_EFFECTS,
 };

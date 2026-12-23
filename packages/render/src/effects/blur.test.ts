@@ -42,13 +42,30 @@ afterAll(() => vi.unstubAllGlobals());
 
 const { default: blur, extendedBlur } = await import("./blur.ts");
 
-function frame(values: Record<string, unknown>, width = 100, height = 50) {
+function frame(
+  values: Record<string, unknown>,
+  width = 100,
+  height = 50,
+  more: Partial<EffectFrame> = {},
+) {
   const canvas = new FakeCanvas(width, height) as unknown as OffscreenCanvas;
   let draw: ((frame: EffectFrame) => void) | undefined;
-  blur({ canvas, render: (given) => (draw = given) });
+  blur({
+    canvas,
+    render: (given) => {
+      draw = given;
+    },
+    shaders: {
+      shade: () => {
+        throw new Error("No shaders here");
+      },
+    },
+  });
   const input = new FakeCanvas(width, height) as unknown as OffscreenCanvas;
   calls = [];
-  draw?.({ input, values, width, height, canvas, time: 0, pixelRatio: 2 });
+  const box = { x: 0, y: 0, width, height };
+  const common = { input, values, width, height, canvas, time: 0, pixelRatio: 2 };
+  draw?.({ ...common, box, grown: false, ...more });
   return { output: (canvas as unknown as FakeCanvas).id, input };
 }
 
@@ -77,7 +94,7 @@ describe("the blur", () => {
     const border = draws(output + 2);
     // The picture, four sides from rows and columns of one pixel, four corners from one pixel.
     expect(border.map(({ args }) => args.slice(1))).toEqual([
-      [61, 61],
+      [0, 0, 100, 50, 61, 61, 100, 50],
       [0, 0, 1, 50, 0, 61, 61, 50],
       [99, 0, 1, 50, 161, 61, 61, 50],
       [0, 0, 100, 1, 61, 0, 100, 61],
@@ -91,6 +108,21 @@ describe("the blur", () => {
     const filters = calls.filter(({ canvas, name }) => canvas === output && name === "filter");
     expect(filters.map(({ args }) => args[0])).toContain("blur(20px)");
     expect(draws(output).map(({ args }) => args.slice(1))).toEqual([[-61, -61]]);
+  });
+
+  it("goes by the edge of the box where a later effect takes room around it", () => {
+    const box = { x: 20, y: 10, width: 60, height: 30 };
+    const { output } = frame({ radius: 10 }, 100, 50, { box });
+    const [picture, left] = draws(output + 2).map(({ args }) => args.slice(1));
+    expect(picture).toEqual([20, 10, 60, 30, 61, 61, 60, 30]);
+    expect(left).toEqual([20, 10, 1, 30, 0, 61, 61, 30]);
+    expect(draws(output).map(({ args }) => args.slice(1))).toEqual([[-41, -51]]);
+    expect(calls).toContainEqual({ canvas: output, name: "rect", args: [20, 10, 60, 30] });
+    // With a shadow around the box already, the edge of the box is no edge any more.
+    const soft = frame({ radius: 10 }, 100, 50, { box, grown: true });
+    expect(calls.filter(({ name }) => name === "drawImage")).toEqual([
+      { canvas: soft.output, name: "drawImage", args: [soft.input, 0, 0] },
+    ]);
   });
 
   it("blurs the picture as it is when the edge is transparent, and copies it with no radius", () => {

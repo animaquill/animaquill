@@ -197,6 +197,8 @@ export {
   type MixSound,
   type MixTrack,
 } from "./mix-plan.ts";
+export { effectFilesOf, type EffectFile } from "./effect-files.ts";
+export { isCubeName, parseCube, type Cube } from "./cube.ts";
 export {
   buildAudioPlan,
   buildMixPlan,
@@ -276,6 +278,7 @@ export {
   boxOf,
   clockOf,
   effectWorksAt,
+  filesOfLayer,
   fitIn,
   fadeLeftAt,
   invert,

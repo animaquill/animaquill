@@ -699,7 +699,7 @@ export const OPERATION_TEXTS = {
   "ops.clip.setTransition.summary":
     "puts a transition at the start (enter) or end (exit) of a clip, or takes it away with null",
   "ops.clip.setTransition.description":
-    'Sets the transition at the beginning of a clip (enter: from nothing to the clip) or at its end (exit: from the clip to nothing), such as a fade in or out; null takes one away, and an edge left out stays as it is. Built-in transitions for pictures are fade, dip, wipe and push; for sound fade and fade-linear (topic "howto/transitions"). enter and exit together fit in the clip. A transition between two clips that touch is a join: join.add.',
+    'Sets the transition at the beginning of a clip (enter: from nothing to the clip) or at its end (exit: from the clip to nothing), such as a fade in or out; null takes one away, and an edge left out stays as it is. Built-in transitions for pictures are fade, dip, blur, slide, pop, push, wipe, shape, blinds, pixelate and glitch; for sound fade and fade-linear (topic "types/Transition"; which suits what: "howto/choose-transition"). enter and exit together fit in the clip. A transition between two clips that touch is a join: join.add.',
   "ops.clip.setTransition.errors.not-found": "There is no timeline or clip with this id.",
   "ops.clip.setTransition.errors.transition-missing":
     "There is no such transition, or it does not work on this kind of clip (wipe on sound).",
@@ -727,13 +727,13 @@ export const OPERATION_TEXTS = {
 
   "ops.join.add.summary": "puts a transition on the cut between two clips that touch",
   "ops.join.add.description":
-    'Puts a join, a transition from one clip to the next, on the cut between two clips on one video or audio track, where from ends exactly where to starts. A cut has one join at most. The transition is named by type (built in: fade, dip, wipe, push for pictures; fade, fade-linear for sound), as in topic "types/Transition". Without duration it takes the default length of the transition (0.5 s for pictures, 0.2 s for sound), or as much as fits. align says where it is around the cut: "center" half before and half after, "before" it ends at the cut, "after" it starts at it; without align the editor picks by how much the two clips have past the cut. The join moves with the clips while they stay together; moving one of them apart removes it.',
+    'Puts a join, a transition from one clip to the next, on the cut between two clips on one video or audio track, where from ends exactly where to starts. A cut has one join at most. The transition is named by type (built in: fade, dip, blur, push, cover, zoom, spin, whip, wipe, shape, blinds, pixelate, glitch, leak for pictures; fade, fade-linear for sound), as in topic "types/Transition"; most cuts need none, see "howto/choose-transition". Without duration it takes the default length of the transition (0.5 to 0.9 s for pictures, 0.2 s for sound), or as much as fits. align says where it is around the cut: "center" half before and half after, "before" it ends at the cut, "after" it starts at it; without align the editor picks by how much the two clips have past the cut. The join moves with the clips while they stay together; moving one of them apart removes it.',
   "ops.join.add.params.from": "Clip id before the cut.",
   "ops.join.add.params.to": "Clip id after the cut, starting where the first ends.",
   "ops.join.add.params.duration":
-    "Length, seconds; without it, the transition's default (0.5 for pictures, 0.2 for sound), or less where less fits.",
+    "Length, seconds; without it, the transition's default (0.5 to 0.9 for pictures, 0.2 for sound), or less where less fits.",
   "ops.join.add.fields.type":
-    "Built in: fade, dip, wipe or push for pictures, fade or fade-linear for sound.",
+    "Built in: fade, dip, blur, push, cover, zoom, spin, whip, wipe, shape, blinds, pixelate, glitch or leak for pictures, fade or fade-linear for sound.",
   "ops.join.add.errors.not-found":
     "There is no timeline with this id, or one of the clips is not on it.",
   "ops.join.add.errors.invalid-value":
@@ -772,11 +772,11 @@ export const OPERATION_TEXTS = {
   "ops.effect.add.summary":
     "puts an effect on a clip, an audio track or the master, with the values of its parameters",
   "ops.effect.add.description":
-    'Puts an effect on one of: a clip (clip), an audio track (track) or the master of the timeline (master: true). Clips on video tracks take effects of pictures: brightness, contrast, saturation, temperature, blur, crop (topic "howto/effects"). Clips on audio tracks, audio tracks and the master take effects of sound: eq, compressor, limiter, reverb (topic "howto/mixing"). Effects work in the order of their list, each on what the one before made; index puts it at a place of the list, and without index it goes last. The parameters of the effect are properties of what it is on, effect.<effect id>.<parameter>: values sets them here, plain or with keyframes, and property.edit changes them later (owner clip, track or master). A parameter left out has a default that changes nothing. start and end, in seconds from the start of the clip, limit when an effect of a clip works; tracks and the master have none.',
+    'Puts an effect on one of: a clip (clip), an audio track (track) or the master of the timeline (master: true). Clips on video tracks take effects of pictures: brightness, contrast, saturation, temperature, hue, tones, lut, blur, motion-blur, sharpen, crop, round, outline, shadow, reflection, flip, glow, vignette, grain, aberration, pixelate, mosaic, chroma-key (topic "howto/effects"). Clips on audio tracks, audio tracks and the master take effects of sound: eq, compressor, limiter, reverb (topic "howto/mixing"). Effects work in the order of their list, each on what the one before made; index puts it at a place of the list, and without index it goes last. The parameters of the effect are properties of what it is on, effect.<effect id>.<parameter>: values sets them here, plain or with keyframes, and property.edit changes them later (owner clip, track or master). A parameter left out has a default that changes nothing. start and end, in seconds from the start of the clip, limit when an effect of a clip works; tracks and the master have none.',
   "ops.effect.add.params.start": "Seconds from the clip's start; only for a clip.",
   "ops.effect.add.params.end": "Seconds from the clip's start; only for a clip.",
   "ops.effect.add.fields.type":
-    "Pictures: brightness, contrast, saturation, temperature, blur or crop. Sound: eq, compressor, limiter or reverb.",
+    "Pictures: brightness, contrast, saturation, temperature, hue, tones, lut, blur, motion-blur, sharpen, crop, round, outline, shadow, reflection, flip, glow, vignette, grain, aberration, pixelate, mosaic or chroma-key. Sound: eq, compressor, limiter or reverb.",
   "ops.effect.add.fields.values":
     'Parameter → a value or keyframes, such as {"radius":8} for blur or {"mid2.gain":-6} for eq; the effect\'s own parameter names, without effect.<id>.',
   "ops.effect.add.errors.not-found":

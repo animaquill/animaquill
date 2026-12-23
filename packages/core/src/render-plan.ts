@@ -30,6 +30,7 @@ import {
   type ValueType,
 } from "@animaquill/schema";
 import { compileChannel, type Channel, type Channels } from "./curve.ts";
+import { effectFilesOf, plannedFilesOf } from "./effect-files.ts";
 import { joinsInEffect, spanOfJoin, type JoinInEffect } from "./joins.ts";
 import {
   clipEnd,
@@ -152,6 +153,8 @@ export interface PlannedEffect {
    */
   readonly from?: number;
   readonly to?: number;
+  /** The files it takes, by parameter, by their content: the table of a `lut`. */
+  readonly files?: Readonly<Record<string, string>>;
   /**
    * This editor cannot do it. The preview goes on without it, and an export stops wherever the
    * layer shows, so that no file says something else than the project.
@@ -301,16 +304,19 @@ export function layerSpecOf(
 const NO_PLANNED: readonly PlannedEffect[] = [];
 
 /** The effects of a clip that are on, as a compositor draws them. Only pictures have them so far. */
-export function plannedEffects(clip: ClipState): readonly PlannedEffect[] {
+export function plannedEffects(
+  clip: ClipState,
+  state: Pick<ProjectState, "assets"> = {},
+): readonly PlannedEffect[] {
   const planned = effectsOf(clip).flatMap((effect): PlannedEffect[] => {
     const { id, type, enabled } = effect;
     if (enabled === false) return [];
     const found = findEffect(type, "picture");
     const range = effectRangeOf(clip, effect);
     if (range === "nowhere") return [];
-    return [
-      found.kind === "built-in" ? { id, type, ...range } : { id, type, ...range, missing: true },
-    ];
+    if (found.kind !== "built-in") return [{ id, type, ...range, missing: true }];
+    const files = plannedFilesOf(state, clip, id);
+    return [{ id, type, ...range, ...(files && { files }) }];
   });
   return planned.length > 0 ? planned : NO_PLANNED;
 }
@@ -496,6 +502,8 @@ interface BuiltLayer {
   readonly properties: Properties;
   /** Which of its edges a join has, and how far it shows past them for that. */
   readonly joined: string;
+  /** The content of the files that its effects take. */
+  readonly files: string;
   readonly layer: RenderLayer | undefined;
 }
 
@@ -526,13 +534,17 @@ function layerOf(
   const scene = sceneOf(state, clip);
   const properties = effectiveProperties(clip, version);
   const joined = `${joins.enter} ${joins.exit} ${joins.from} ${joins.to}`;
+  const files = effectFilesOf(clip)
+    .map(({ asset: id }) => entryOf(state.assets, id)?.hash)
+    .join();
   const known = built.get(clip);
   if (
     known?.effects === clip.effects &&
     known?.asset === asset &&
     known?.scene === scene &&
     known?.properties === properties &&
-    known?.joined === joined
+    known?.joined === joined &&
+    known?.files === files
   ) {
     return known?.layer;
   }
@@ -542,7 +554,7 @@ function layerOf(
   const start = toSeconds(clipStart(clip));
   const end = toSeconds(clipEnd(clip));
   const shows = joins.from !== undefined || joins.to !== undefined;
-  const effects = plannedEffects(clip);
+  const effects = plannedEffects(clip, state);
   const layer: RenderLayer | undefined = source && {
     id: clip.id,
     start,
@@ -559,7 +571,7 @@ function layerOf(
     ...(effects.length > 0 && { effects }),
     ...(scene && { content: contentOf(properties) }),
   };
-  built.set(clip, { effects: clip.effects, asset, scene, properties, joined, layer });
+  built.set(clip, { effects: clip.effects, asset, scene, properties, joined, files, layer });
   return layer;
 }
 

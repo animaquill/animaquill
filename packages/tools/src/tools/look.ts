@@ -386,6 +386,10 @@ function failureWords(
     case "encoder":
     case "failed":
       return { text: `drawing failed in this browser: ${failure.message}` };
+    case "graphics":
+      return {
+        text: "an effect or a transition of this frame needs graphics acceleration (WebGL 2), which is off in this browser; the user can turn it on in the settings of the browser",
+      };
     case "compositor":
       return { text: "the renderer of the editor stopped answering" };
     case "stopped":

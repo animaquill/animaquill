@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./cube": "./src/cube.ts",
     "./curve": "./src/curve.ts",
     "./view": "./src/view.ts",
     "./look": "./src/look.ts",

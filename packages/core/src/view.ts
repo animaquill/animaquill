@@ -4,6 +4,8 @@ import type { Value } from "@animaquill/schema";
 import { bezierProgress, clampToUnit, numberAt, sample, type Channel } from "./curve.ts";
 import type { PlannedEffect, PlannedTransition, RenderLayer, RenderPlan } from "./render-plan.ts";
 
+export { effectOfPath } from "@animaquill/schema/effects";
+
 /**
  * How the world ends up on the picture. The editor page and the compositor both work with these, so
  * what is drawn and what people point at stay the same. Like curve.ts this has to be cheap to load
@@ -380,7 +382,24 @@ export function missingTransitionAt(
 }
 
 /** How a layer goes onto what is below it, at a moment. See `blend` in the project format. */
-export type BlendMode = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "add";
+export type BlendMode =
+  | "normal"
+  | "darken"
+  | "multiply"
+  | "colorBurn"
+  | "lighten"
+  | "screen"
+  | "colorDodge"
+  | "add"
+  | "overlay"
+  | "softLight"
+  | "hardLight"
+  | "difference"
+  | "exclusion"
+  | "hue"
+  | "saturation"
+  | "color"
+  | "luminosity";
 
 const BLEND_MODES: ReadonlySet<string> = new Set(
   (BUILT_IN_PROPERTIES["blend"]?.options ?? []) as readonly string[],
@@ -407,6 +426,12 @@ export const effectWorksAt = (effect: Pick<PlannedEffect, "from" | "to">, time: 
   (effect.from === undefined || time >= effect.from - ALMOST) &&
   (effect.to === undefined || time < effect.to - ALMOST);
 
+/** The files that a layer needs to show, by their content: its own, and those of its effects. */
+export function filesOfLayer({ source, effects = [] }: RenderLayer): readonly string[] {
+  const own = source.kind === "image" || source.kind === "video" ? [source.file] : [];
+  return [...own, ...effects.flatMap(({ files }) => Object.values(files ?? {}))];
+}
+
 /** What an effect of a layer takes at a moment, by parameter, and whether that changes anything. */
 export interface EffectValues {
   readonly values: Readonly<Record<string, Value>>;
@@ -416,7 +441,8 @@ export interface EffectValues {
 
 /**
  * What an effect of a layer takes at a moment: each parameter from its channel, or else its default.
- * A number past the limits of its parameter counts as the limit.
+ * A number past the limits of its parameter counts as the limit. Files are no values: see `files` of
+ * `PlannedEffect`.
  */
 export function effectValuesAt(
   layer: Pick<RenderLayer, "channels" | "offset" | "start">,
@@ -428,6 +454,11 @@ export function effectValuesAt(
   const values: Record<string, Value> = {};
   let idle = true;
   for (const parameter of spec?.properties ?? []) {
+    // What it takes of a file is in the file, and a value can be here before the plan has that.
+    if (parameter.type === "asset") {
+      if (effect.files?.[parameter.path] !== undefined) idle = false;
+      continue;
+    }
     const channel = layer.channels[effectPath(effect.id, parameter.path)];
     let value = channel ? sample(channel, clock) : parameter.default;
     if (typeof value === "number") {

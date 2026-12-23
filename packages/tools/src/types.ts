@@ -311,6 +311,7 @@ export type LookFailure =
       readonly got?: number;
     }
   | { readonly reason: "encoder" | "failed"; readonly message: string }
+  | { readonly reason: "graphics" }
   | { readonly reason: "compositor" }
   /** The task stopped while it waited or rendered. */
   | { readonly reason: "stopped" };

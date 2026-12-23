@@ -1,4 +1,6 @@
 import type { Channel, Insets, PageText, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
+import type { Channel, Rect, RenderLayer, RenderPlan } from "@animaquill/core";
+import type { LayerChanges } from "./plan.ts";
 import type {
   SceneBox,
   SceneFailure,
@@ -261,6 +263,8 @@ export type ToCompositor =
       readonly fit?: RenderLayer["fit"];
       /** For what the scene of the layer works out itself. */
       readonly content?: ContentChanges;
+      /** For the files that its effects take, see `LayerChanges`. */
+      readonly files?: NonNullable<LayerChanges["files"]>;
     }
   | {
       readonly type: "file";
