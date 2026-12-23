@@ -151,7 +151,8 @@ test.describe("a scene from the start", () => {
       await expect.poll(() => sceneFrames(page).length).toBe(1);
       await expect.poll(() => colorAt(page, 960, 100)).toEqual([0, 0, 0, 255]);
       await previewButton(page, "播放").click();
-      await expect.poll(() => squareIsAt(page, 0.2), { timeout: 2000 }).toBe(true);
+      // The square is there for half a second: looked for more often than polling does by itself.
+      await expect.poll(() => squareIsAt(page, 0.2), { timeout: 2000, intervals: [50] }).toBe(true);
       await previewButton(page, "暂停").click();
     });
 
