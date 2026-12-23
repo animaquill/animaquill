@@ -494,7 +494,7 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
     const ports = portsOfTest();
     const { link, opened } = await opener(tempFolder(), ports);
     link.session({ session: "s", target: { kind: "front" }, since: 0 });
-    const url = "https://app.animaquill.com/";
+    const url = `${OFFICIAL_EDITOR}/`;
     expect(await link.call(call(1))).toEqual({ kind: "opening", name: "", how: "opened", url });
     expect(await link.call(call(2))).toMatchObject({ kind: "opening", still: "before", url });
     expect(opened).toEqual([url]);
@@ -512,7 +512,7 @@ describe("a call that finds no editor", { timeout: 30_000 }, () => {
   });
 
   it("opens the official site where none connected ever, or the last one is not allowed now", async () => {
-    const official = "https://app.animaquill.com/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87";
+    const official = `${OFFICIAL_EDITOR}/?open=proj_1&name=%E5%AE%A3%E4%BC%A0%E7%89%87`;
     const home = tempFolder();
     await rememberOrigin(home, "https://elsewhere.test");
     for (const each of [home, tempFolder()]) {
@@ -719,10 +719,10 @@ describe("the site an editor opens on", () => {
 
   it("is the running one, the one named, the last one, or the official one", async () => {
     const home = tempFolder();
-    expect(await site(home)).toBe("https://app.animaquill.com");
+    expect(await site(home)).toBe(OFFICIAL_EDITOR);
     // One of `npx animaquill` that does not run any more would open on nothing.
     await rememberOrigin(home, "http://animaquill.localhost:7651");
-    expect(await site(home)).toBe("https://app.animaquill.com");
+    expect(await site(home)).toBe(OFFICIAL_EDITOR);
     await rememberOrigin(home, ORIGIN);
     expect(await site(home)).toBe(ORIGIN);
     // Named, and not one that may connect: not opened.
@@ -752,7 +752,7 @@ describe("the site an editor opens on", () => {
 
 describe("opening the browser", () => {
   it("opens pages of sites and of this computer, and nothing else", () => {
-    expect(opensAsPage("https://app.animaquill.com/?open=a")).toBe(true);
+    expect(opensAsPage(`${OFFICIAL_EDITOR}/?open=a`)).toBe(true);
     expect(opensAsPage("http://animaquill.localhost:7651/")).toBe(true);
     for (const url of ["file:///etc/passwd", "javascript:alert(1)", "calc.exe", "ms-settings:"])
       expect(opensAsPage(url), url).toBe(false);

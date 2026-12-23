@@ -25,6 +25,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { build } from "vite";
 import { WebSocket } from "ws";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { OFFICIAL_EDITOR } from "./origins.ts";
 import { listedTools } from "./server.ts";
 import { FakePage, cleanUp, sampleFolder, storeOf, tempFolder } from "./test-support.ts";
 
@@ -155,7 +156,7 @@ describe.concurrent("animaquill mcp", { timeout: 120_000 }, () => {
       };
       // The first line of what the files say: that no editor is open, and where it opens.
       const { id, name } = JSON.parse(read(root, "animaquill.json")) as Record<string, string>;
-      const url = `https://app.animaquill.com/?${new URLSearchParams({ open: id ?? "", name: name ?? "" })}`;
+      const url = `${OFFICIAL_EDITOR}/?${new URLSearchParams({ open: id ?? "", name: name ?? "" })}`;
       for (const [tool, args, holds] of [
         ["aq_project_status", {}, /main .*tracks=/],
         ["aq_timeline_read", { timeline: "main" }, /clip_/],
@@ -402,11 +403,11 @@ describe.concurrent("animaquill mcp", { timeout: 120_000 }, () => {
     expect(result.isError).toBe(true);
     const said = textOf(result);
     expect(said).toMatch(/^error editor-opening: .*is being opened in the browser/);
-    expect(said).toContain("at https://app.animaquill.com/ (Chrome or Edge)");
+    expect(said).toContain(`at ${OFFICIAL_EDITOR}/ (Chrome or Edge)`);
     expect(said).toContain("帮助 › 连接电脑上的 AI 工具 › 连接");
     expect(said).toContain(`There is no animaquill.json in ${empty}, nor in any folder above`);
     expect(said).toMatch(/starts the AI tool in it, or gives the MCP server --project/);
-    expect(readFileSync(opened, "utf8")).toBe("https://app.animaquill.com/\n");
+    expect(readFileSync(opened, "utf8")).toBe(`${OFFICIAL_EDITOR}/\n`);
     await client.close();
   });
 
