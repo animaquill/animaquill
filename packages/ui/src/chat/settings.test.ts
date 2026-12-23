@@ -481,7 +481,7 @@ describe("tests of a connection", () => {
     expect(await ai.test(tested)).toMatchObject({ state: "ok", text: "OK" });
     expect(sent[0]).toMatchObject({
       url: expect.stringMatching(/^https:\/\/api\.anthropic\.com\/v1\/messages\b/),
-      body: { model: "claude-haiku-5-5", max_tokens: 16 },
+      body: { model: "claude-haiku-5-5", max_tokens: 4096 },
     });
 
     answer = () =>

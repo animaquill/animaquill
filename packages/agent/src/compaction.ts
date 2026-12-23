@@ -27,8 +27,11 @@ export const KEPT_ANSWERS = 2;
 /** How much of one call or result goes into what the model sums up. */
 const CALL_CHARACTERS = 1500;
 const RESULT_CHARACTERS = 2000;
-/** The longest summary the model may write, in tokens. */
-export const SUMMARY_TOKENS = 4096;
+/**
+ * The longest summary the model may write, in tokens, its thinking with it: with 4,096 models that
+ * always think often write none (platform.claude.com, "Compaction": at least 16,000).
+ */
+export const SUMMARY_TOKENS = 16_000;
 /** About how many characters a token is, for an estimate of what is saved. */
 const CHARACTERS_PER_TOKEN = 4;
 

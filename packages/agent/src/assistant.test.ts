@@ -101,7 +101,7 @@ describe("the tools in the agent", () => {
     await run(endpoint, tools, { onAnswer: () => answerOf(tools) }).done;
     expect(read.slice(1).map((entry) => entry.text.split("\n")[0])).toEqual([
       "error invalid-params in operations[0] (marker.add)",
-      "error not-run: an earlier change in this answer failed, so this one was not run; the same call in a later answer runs. Nothing was written.",
+      "error not-run: an earlier change in this answer that this one may go by failed, so this one was not run; the same call in a later answer runs. Nothing was written.",
     ]);
     expect(markers(store).map((marker) => marker.time)).toEqual(["3"]);
   });
@@ -395,10 +395,12 @@ describe("models pi does not know yet", () => {
   it("get the call settings of their family from the pack for Claude 5, by name", () => {
     expect(callFor("claude-fable-5-2")).toMatchObject({
       reasoning: "high",
-      maxOutputTokens: 32_000,
+      maxOutputTokens: 128_000,
     });
     expect(callFor("anthropic/claude-sonnet-5-5")).toMatchObject({ reasoning: "medium" });
     expect(callFor("CLAUDE-OPUS-5-5")).toMatchObject({ reasoning: "medium" });
+    expect(callFor("claude-opus-5-6")).toMatchObject({ reasoning: "medium" });
+    expect(callFor("claude-opus-5")).toMatchObject({ reasoning: "high" });
     expect(callFor("gpt-5")).toEqual({});
     expect(callFor("claude-sonnet-4-5")).toEqual({});
   });
@@ -413,7 +415,7 @@ describe("models pi does not know yet", () => {
     };
     const body = await requestOf(endpoint, [], { call: callFor(endpoint.model) });
     expect(body.model).toBe("claude-fable-5-2");
-    expect(body.max_tokens).toBe(32_000);
+    expect(body.max_tokens).toBe(128_000);
     expect(body.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
   });
 });

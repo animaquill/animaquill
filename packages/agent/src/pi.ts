@@ -38,24 +38,7 @@ import { mistralConversationsApi } from "@earendil-works/pi-ai/api/mistral-conve
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import type { CallSettings, TextsUsed } from "@animaquill/tools";
-import {
-  NOT_ATTACHED,
-  framedMessage,
-  promptOf,
-  type MessageEntry,
-  type MessageFrom,
-  type AnswerEnd,
-  type AnswerUsage,
-  type AssistantEntry,
-  type AttachedImage,
-  type ChatEntry,
-  type ImageRef,
-  type PackNote,
-  type SummaryEntry,
-  type ToolEntry,
-  type ToolPicture,
-  type UserEntry,
-} from "./entries.ts";
+import { NOT_ATTACHED, framedMessage, promptOf, type MessageEntry, type MessageFrom, type AnswerEnd, type AnswerUsage, type AssistantEntry, type AttachedImage, type ChatEntry, type ImageRef, type PackNote, type SummaryEntry, type ToolEntry, type ToolPicture, type UserEntry, wasCut } from "./entries.ts";
 import type { ModelValues } from "./ai-settings.ts";
 import type { Inbox, Mail } from "./inbox.ts";
 import {
@@ -127,6 +110,8 @@ export interface FakeAnswer {
   /** What it says of its thinking first, as services that summarize it do. */
   readonly thinking?: string;
   readonly calls?: readonly { readonly name: string; readonly args: Record<string, unknown> }[];
+  /** It reached the limit of its length: words or calls end in the middle. */
+  readonly cutOff?: true;
   /** Fails the request with this message instead. */
   readonly error?: string;
   /** How many tokens the request took in, as a service would say, for how full the context is. */
@@ -188,6 +173,8 @@ export interface ToolSpec {
    * result, and the call does not run. Without it, pi checks against `parameters`.
    */
   validate?(args: unknown): string | undefined;
+  /** The arguments as `parameters` has them, for pi's own check after ours. */
+  prepare?(args: unknown): unknown;
   run(args: Record<string, unknown>): Promise<ToolOutput>;
 }
 
@@ -230,6 +217,11 @@ export interface Pictures {
   readonly read: (
     ref: ImageRef,
   ) => Promise<{ readonly data: string; readonly mimeType: string } | undefined>;
+  /**
+   * The service said the model takes no pictures (`refusesPictures`): the task goes on without
+   * them, with the system prompt this gives, and whoever gave this remembers it for the model.
+   */
+  readonly refused?: () => string;
 }
 
 export interface RunOptions {
@@ -454,6 +446,33 @@ export function applyModelSettings(
 type Known = "listed" | "relative" | "unknown";
 
 /**
+ * How long an answer may be for a model nobody knows, where its protocol wants a number (Anthropic's
+ * does). Where it does not, none goes, and the service gives what the model has: see `unlimited`.
+ */
+const UNKNOWN_MAX_TOKENS = 32_000;
+
+/** Where each protocol says how long an answer may be, in its request. */
+const LIMIT_FIELDS = ["max_tokens", "max_completion_tokens", "max_output_tokens", "maxTokens"];
+
+/**
+ * A request without the limit of its answer: pi always puts one in, which for a model it does not
+ * know is a guess that cuts long answers short. Every protocol but Anthropic's goes without.
+ */
+export function unlimited(payload: unknown): unknown {
+  if (typeof payload !== "object" || payload === null) return payload;
+  const kept = Object.fromEntries(
+    Object.entries(payload).filter(([field]) => !LIMIT_FIELDS.includes(field)),
+  );
+  // Google's has it one level down.
+  const config = kept.config;
+  if (typeof config === "object" && config !== null) {
+    const { maxOutputTokens: _limit, ...rest } = config as Record<string, unknown>;
+    kept.config = rest;
+  }
+  return kept;
+}
+
+/**
  * The model as pi wants it. What pi knows of it helps, such as how long its answers can be and how
  * its service differs from the protocol. A model pi does not know gets what is safe for most.
  */
@@ -472,7 +491,12 @@ export async function piModelOf(endpoint: Endpoint): Promise<Model<Api>> {
 async function knownModelOf(
   endpoint: Endpoint,
   provider: string,
-): Promise<{ readonly model: Model<Api>; readonly known: Known }> {
+): Promise<{
+  readonly model: Model<Api>;
+  readonly known: Known;
+  /** The limit of its answers is known: pi lists it, or people or a catalog gave it. */
+  readonly limited: boolean;
+}> {
   const catalog = await catalogOf(endpoint.catalog);
   const same = Object.values(catalog).filter((model) => model.api === endpoint.protocol);
   const listed = same.find((model) => model.id === endpoint.model);
@@ -487,7 +511,7 @@ async function knownModelOf(
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 128_000,
-    maxTokens: 8192,
+    maxTokens: UNKNOWN_MAX_TOKENS,
     // How this service differs from the protocol, as pi knows it for the others of the service.
     ...(same[0]?.compat !== undefined && { compat: same[0].compat }),
   };
@@ -499,6 +523,7 @@ async function knownModelOf(
   const settled = endpoint.settings;
   return {
     model,
+    limited: known !== undefined || settled?.maxTokens !== undefined,
     known:
       listed || settled?.cost
         ? "listed"
@@ -539,11 +564,31 @@ function piUsage(usage: AnswerUsage | undefined): Usage {
   };
 }
 
+/** A name of a model by its parts: "claude-opus-5-6" is "claude-opus-", 5, 6 and nothing after. */
+function versionOf(id: string) {
+  const parts = /^(.*[a-z]-?)(\d{1,2})(?:[-.](\d{1,2}))?((?:-[a-z][a-z0-9]*)*)$/i.exec(
+    id.replace(/-\d{8}$/, ""),
+  );
+  if (!parts) return undefined;
+  const [, family = "", major = "", minor = "0", tail = ""] = parts;
+  return { family: `${family}${major}${tail}`, minor: Number(minor) };
+}
+
 /**
- * The closest model pi knows to one it does not, such as an earlier version of the same model:
- * "claude-fable-5" for "claude-fable-5-2". It has the same ways, and a newer version is no less.
+ * The closest model pi knows to one it does not: the newest earlier version of the same model, as
+ * "claude-opus-5-5" for "claude-opus-5-6" and "gpt-6.1-sol" for "gpt-6.2-sol", else the longest
+ * name it goes on from. It has the same ways, and a newer version is no less.
  */
 function relativeOf(models: readonly Model<Api>[], id: string): Model<Api> | undefined {
+  const version = versionOf(id);
+  if (version) {
+    const earlier = models
+      .map((model) => ({ model, version: versionOf(model.id) }))
+      .filter((each) => each.version?.family === version.family)
+      .filter((each) => (each.version?.minor ?? 0) <= version.minor)
+      .toSorted((a, b) => (b.version?.minor ?? 0) - (a.version?.minor ?? 0))[0]?.model;
+    if (earlier) return { ...earlier, id, name: id };
+  }
   const relatives = models.filter(
     (model) => id.startsWith(model.id) && /^[-.]/.test(id.slice(model.id.length)),
   );
@@ -601,6 +646,8 @@ function messagesOf(
     { type: "text", text: toolText(entry) },
   ],
   start = 0,
+  /** The task goes on right from the history, which can end in an answer that was cut off. */
+  goesOn = false,
 ): Message[] {
   const stops: Record<AnswerEnd, AssistantMessage["stopReason"]> = {
     done: "stop",
@@ -654,12 +701,23 @@ function messagesOf(
         break;
       }
       case "assistant": {
+        // An answer cut off at its limit went on after a word of ours, which the record leaves out.
+        const next = history
+          .slice(index + 1)
+          .find(({ role }) => role === "assistant" || role === "user" || role === "tool");
+        const wentOn = wasCut(entry) && (next ? next.role === "assistant" : goesOn);
+        const goOn = () => {
+          if (wentOn) messages.push({ role: "user", content: GO_ON, timestamp: entry.at });
+        };
         // What the model said stays its own: calls written as text would teach it to write calls.
         const current = entry.calls.filter((call) => tools.has(call.name));
         for (const call of entry.calls.filter(({ name }) => !tools.has(name))) {
           old.set(call.id, `- ${call.name} ${cut(JSON.stringify(call.args), OLD_CALL_TEXT)}`);
         }
-        if (entry.text === "" && current.length === 0) break;
+        if (entry.text === "" && current.length === 0) {
+          goOn();
+          break;
+        }
         // pi leaves out an answer that failed or got stopped anyway, and cannot go on after one: to
         // try again, the history has to end where the task was before it.
         if ((entry.end === "failed" || entry.end === "stopped") && entry.calls.length === 0) break;
@@ -686,6 +744,7 @@ function messagesOf(
           stopReason: entry.end === "tools" && current.length === 0 ? "stop" : stops[entry.end],
           timestamp: entry.at,
         });
+        goOn();
         break;
       }
     }
@@ -693,6 +752,20 @@ function messagesOf(
   flush(history.at(-1)?.at ?? 0);
   return messages;
 }
+
+/** How many answers in a row may be cut off at their limit before the task ends there. */
+export const MOST_CUT_OFF = 3;
+
+/**
+ * What the model gets after an answer that was cut off at the limit of its length, to go on
+ * (platform.claude.com, "Handling stop reasons": a new message of the user, not a started answer).
+ */
+export const GO_ON =
+  "[From the editor, not the user: your answer reached its length limit and was cut off there. Go on from exactly where it stopped, without repeating or commenting. Keep what is left short; a long file or a large change goes in parts, over several calls.]";
+
+/** What a call says that was cut off with its answer, in place of pi's words: how to split it. */
+export const CUT_OFF =
+  "error cut-off: your answer reached its length limit before this call was complete, so nothing of it ran and nothing was written. It works in smaller parts, each in an answer of its own: a long file as its first part with aq_file_write and the next ones added with aq_file_edit, a scene by its files, a large batch as several calls of aq_edit.";
 
 type ToolResultContent = Extract<Message, { role: "toolResult" }>["content"];
 
@@ -759,7 +832,7 @@ function fakeProvider(endpoint: FakeEndpoint, results: () => readonly ToolEntry[
         ...(answer.text ? [fauxText(answer.text)] : []),
         ...calls.map((call) => fauxToolCall(call.name, call.args as never)),
       ],
-      { stopReason: calls.length > 0 ? "toolUse" : "stop" },
+      { stopReason: answer.cutOff ? "length" : calls.length > 0 ? "toolUse" : "stop" },
     );
   };
   // Enough steps for any task: each one reads the script when its request comes.
@@ -780,6 +853,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
   const models = createModels({ identity: IDENTITY });
   let model: Model<Api>;
   let known: Known = "unknown";
+  let limited = true;
   if (isFake(endpoint)) {
     const faux = fakeProvider(endpoint, () => seen);
     models.setProvider(faux.provider);
@@ -795,7 +869,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
     protocol = endpoint.protocol;
     const provider = providerOf(endpoint.service);
     try {
-      ({ model, known } = await knownModelOf(endpoint, provider));
+      ({ model, known, limited } = await knownModelOf(endpoint, provider));
     } catch (error) {
       return { end: "failed", error: withoutKeys(String(error)) };
     }
@@ -904,7 +978,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
       prepareArguments: (args: unknown) => {
         const error = tool.validate?.(args);
         if (error !== undefined) throw new Error(error);
-        return args as never;
+        return (tool.prepare?.(args) ?? args) as never;
       },
     }),
     execute: async (id, args) => {
@@ -936,10 +1010,10 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
   const reasoning = wanted === "off" ? undefined : wanted;
   const settings = {
     ...(reasoning !== undefined && { reasoning }),
-    // What a pack asks for is never more than the model writes at most, as people set it.
+    // What a pack asks for is never more than the model is known to write at most.
     ...(call.maxOutputTokens !== undefined && {
       maxTokens:
-        model.maxTokens > 0
+        limited && model.maxTokens > 0
           ? Math.min(call.maxOutputTokens, model.maxTokens)
           : call.maxOutputTokens,
     }),
@@ -950,6 +1024,10 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
         thinkingDisplay: call.anthropic.thinkingDisplay,
       }),
   };
+
+  // Nobody knows how much this model writes: the service decides, where the protocol lets it.
+  const noLimit =
+    !limited && call.maxOutputTokens === undefined && protocol !== "anthropic-messages";
 
   /** Where the message of this task is in the history: there when it goes on from there. */
   const current =
@@ -973,6 +1051,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
           },
           shown,
           start,
+          options.prompt === undefined,
         ),
         inForce,
       ) as AgentMessage[],
@@ -982,6 +1061,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
       return models.streamSimple(request, context, {
         ...streamOptions,
         ...settings,
+        ...(noLimit && { onPayload: unlimited }),
         headers: { ...streamOptions?.headers, ...keyHeaders },
         ...(!isFake(endpoint) && { fetch: endpoint.fetch ?? plainFetch }),
         // Retrying is for people to decide: a failure shows right away.
@@ -1002,12 +1082,23 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
       const no = options.before?.({ id: toolCall.id, name: toolCall.name });
       return no ? { block: true, reason: no.reason, terminate: no.stop } : undefined;
     },
-    finishTurn: () => {
+    finishTurn: ({ message }) => {
       if (asked || options.enough?.()) return { action: "end" };
+      const wasCutOff = message.role === "assistant" && message.stopReason === "length";
+      cutOffs = wasCutOff ? cutOffs + 1 : 0;
       // The context filled up: the task goes on once room is made, see `RunResult.full`.
       if (lastUsage && options.full?.(lastUsage)) {
         filled = true;
         return { action: "end" };
+      }
+      // An empty one where the conversation fills the context whole would only come again.
+      if (wasCutOff && !isContextOverflow(message, model.contextWindow)) {
+        // An answer that gets nowhere in several goes ends there: people see it was cut off.
+        if (cutOffs >= MOST_CUT_OFF) return { action: "end" };
+        // Calls went back as failed, saying so (`CUT_OFF`); words go on after a word of ours.
+        if (!message.content.some((part) => part.type === "toolCall")) {
+          agent.steer({ role: "user", content: GO_ON, timestamp: Date.now() } as AgentMessage);
+        }
       }
       return undefined;
     },
@@ -1018,6 +1109,10 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
   /** What the last answer took, for whether the context filled up. */
   let lastUsage: AnswerUsage | undefined;
   let filled = false;
+  /** How many answers in a row were cut off at their limit. */
+  let cutOffs = 0;
+  /** The calls of the last answer, where it was cut off: pi ran none of them. */
+  let lost: ReadonlySet<string> = new Set();
   let thinking = "";
   /** When the thinking of this answer began, and how long it went on. */
   let thoughtFrom: number | undefined;
@@ -1053,6 +1148,11 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
       const message = event.message as Message;
       if (message.role === "assistant") {
         thought();
+        lost = new Set(
+          message.stopReason === "length"
+            ? message.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : []))
+            : [],
+        );
         const error = message.errorMessage;
         onEvent({
           type: "entry",
@@ -1091,6 +1191,8 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
         const details = (message as { details?: unknown }).details;
         const startedAt = toolStarts.get(message.toolCallId);
         const kept = pictured.get(message.toolCallId);
+        // The message is the one that goes to the model next: it says how to go on.
+        if (lost.has(message.toolCallId)) message.content = [{ type: "text", text: CUT_OFF }];
         const entry: ToolEntry = {
           role: "tool",
           call: message.toolCallId,
@@ -1184,7 +1286,7 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
         ...(isContextOverflow(last, model.contextWindow) && { overflow: true as const }),
       };
     // Set in `finishTurn`, which control flow does not see.
-    const full = (filled as boolean) && end === "tools";
+    const full = (filled as boolean) && (end === "tools" || end === "length");
     return { end, ...(full && { full: true as const }) };
   }
 }
@@ -1219,15 +1321,16 @@ export type ModelTest =
   | { readonly ok: false; readonly ms: number; readonly error: string };
 
 /**
- * Asks a model to answer "OK" and nothing else, the way the chat asks it, to see that the key, the address and the model work: at most 16 tokens, no retry, 20
- * seconds at most. It never throws, and what it says has no key in it.
+ * Asks a model to answer "OK" and nothing else, the way the chat asks it, to see that the key, the
+ * address and the model work: a few tokens, no retry, 20 seconds at most. It never throws, and what
+ * it says has no key in it.
  */
 export async function testModel(
   endpoint: Endpoint,
   key: string | undefined,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<ModelTest> {
-  return askModel(endpoint, key, { ...options, prompt: "Reply with OK only.", maxTokens: 16 });
+  return askModel(endpoint, key, { ...options, prompt: "Reply with OK only." });
 }
 
 /** A picture of 16 by 16 red pixels, as PNG, for the test of a model that takes pictures. */
@@ -1247,16 +1350,26 @@ export async function testModelPicture(
     ...options,
     prompt: "What colour is this picture? Answer with one word.",
     picture: { data: RED_PICTURE, mimeType: "image/png" },
-    maxTokens: 16,
   });
 }
+
+/**
+ * How long the answer to a small request may be. Its words are few, but models that think count
+ * their thinking in it, and some always think: with less they say nothing at all.
+ */
+const SMALL_TOKENS = 4096;
+
+/** How hard a model thinks about a small request: as little as it can. */
+const leastReasoning = (model: Model<Api>) => {
+  const least = clampThinkingLevel(model, "off");
+  return least === "off" ? {} : { reasoning: least };
+};
 
 /** What to ask a model in one small request, see `askModel`. */
 export interface SmallAsk {
   readonly prompt: string;
   /** A picture that goes with it, as base64. */
   readonly picture?: { readonly data: string; readonly mimeType: string };
-  readonly maxTokens: number;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
   /** At most this many characters of the answer come back. */
@@ -1264,9 +1377,8 @@ export interface SmallAsk {
 }
 
 /**
- * One small request to a model, the way the chat asks it, with no
- * tools, no retry and no cache: such as a test, or the title of a conversation. It never throws,
- * and what it says has no key in it.
+ * One small request to a model, the way the chat asks it, with no tools, no retry and no cache: such
+ * as a test, or the title of a conversation. It never throws, and what it says has no key in it.
  */
 export async function askModel(
   endpoint: Endpoint,
@@ -1319,7 +1431,8 @@ export async function askModel(
         ],
       },
       {
-        maxTokens: options.maxTokens,
+        maxTokens: model.maxTokens > 0 ? Math.min(SMALL_TOKENS, model.maxTokens) : SMALL_TOKENS,
+        ...leastReasoning(model),
         maxRetries: 0,
         cacheRetention: "none",
         signal,
@@ -1424,6 +1537,7 @@ export async function summarize(ask: SummaryAsk): Promise<SummaryAnswer> {
       { messages: [{ role: "user", content: compactRequest(text), timestamp: Date.now() }] },
       {
         maxTokens: model.maxTokens > 0 ? Math.min(SUMMARY_TOKENS, model.maxTokens) : SUMMARY_TOKENS,
+        ...leastReasoning(model),
         maxRetries: 0,
         signal,
         ...(!isFake(endpoint) && {

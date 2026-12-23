@@ -1099,6 +1099,16 @@ export class AiSettingsStore {
     );
   }
 
+  /**
+   * The service said the model takes no pictures: known from now on, so that they do not go again.
+   * What people said of it themselves stays.
+   */
+  tookNoPictures(id: string, model: string): void {
+    this.changeModel(id, model, (config) =>
+      config.edited?.includes("image") ? config : { ...config, image: false },
+    );
+  }
+
   /** Sets what a model has that no catalog fills: its own address, protocol, headers, switches. */
   setModelOwn<K extends "imageMaxBytes" | "baseUrl" | "api" | "headers" | "compat">(
     id: string,

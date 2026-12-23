@@ -149,9 +149,9 @@ export function anthropicCalls(
   return events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join("");
 }
 
-/** Whether a request is the test of a connection: a word, at most 16 tokens. */
+/** Whether a request is the test of a connection, which asks for one word. */
 export const isConnectionTest = (route: Route) =>
-  (route.request().postDataJSON() as { max_tokens?: number } | null)?.max_tokens === 16;
+  route.request().postData()?.includes("Reply with OK only.") === true;
 
 /** Answers the tests of a connection with "OK", ahead of whatever else answers Anthropic. */
 const answerTests = async (route: Route) => {

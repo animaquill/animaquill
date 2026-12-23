@@ -396,8 +396,7 @@ const GONE_WAIT_MS = 100;
 const TITLE_LENGTH = 40;
 /** How many tasks keep the project as they started it, for AI to compare with. */
 const KEPT_STARTS = 10;
-/** At most this many tokens for the title the model writes, and this long to wait for it. */
-const TITLE_TOKENS = 60;
+/** How long to wait for the title the model writes. */
 const TITLE_TIMEOUT_MS = 20_000;
 /** Where the window keeps which conversation of a project it had open. */
 const openKey = (project: string) => `chat.open\n${project}`;
@@ -1780,7 +1779,6 @@ export class ChatSession {
     const ask = this.#options.ask ?? askModel;
     const said = await ask(target.endpoint as Endpoint, await target.key(), {
       prompt: titlePrompt(first.text),
-      maxTokens: TITLE_TOKENS,
       timeoutMs: TITLE_TIMEOUT_MS,
       maxChars: 200,
     }).catch(() => undefined);
@@ -2211,8 +2209,16 @@ export class ChatSession {
     const { conversation } = run;
     const { use, note } = this.#packFor(run, target.model, conversation.getSnapshot().entries);
     const sees = this.#seesPictures(run) !== false;
+    const asked = this.#modelOf(run)?.ref;
     return {
-      pictures: { sees, read: (ref) => this.attachments.base64Of(ref) },
+      pictures: {
+        sees,
+        read: (ref) => this.attachments.base64Of(ref),
+        refused: () => {
+          if (asked) this.#options.ai.tookNoPictures(asked.service, asked.model);
+          return browserSystemPrompt(use.texts, false);
+        },
+      },
       endpoint: target.endpoint,
       key: target.key,
       maxToolCalls,

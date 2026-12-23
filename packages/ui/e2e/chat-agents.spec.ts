@@ -11,6 +11,7 @@ import {
   openSettingsPage,
   openWork,
   settingsOf,
+  isConnectionTest,
 } from "./ai-support.ts";
 import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 
@@ -58,10 +59,9 @@ async function pretend(page: Page, scripts: Record<string, readonly Answer[]>, a
   const held: (() => void)[] = [];
   await page.route(ANTHROPIC, async (route: Route) => {
     const asked = route.request().postDataJSON() as Asked & {
-      max_tokens?: number;
       tools?: unknown;
     };
-    if (asked.max_tokens === 16) return route.fallback();
+    if (isConnectionTest(route)) return route.fallback();
     const fulfil = (body: string) =>
       route.fulfill({
         status: 200,

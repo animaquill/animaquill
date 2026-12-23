@@ -11,7 +11,7 @@ export const BUILTIN_MANIFESTS: readonly Readonly<Record<string, unknown>>[] = [
     format: 1,
     id: "animaquill/claude-5",
     name: "Claude 5",
-    version: "1.0.0",
+    version: "1.1.0",
     description:
       "How to call the Claude 5 models, as Anthropic's documentation says: how hard they think, room for long answers with their thinking, and a summary of it.",
     author: { name: "AnimaQuill" },
@@ -23,14 +23,21 @@ export const BUILTIN_MANIFESTS: readonly Readonly<Record<string, unknown>>[] = [
       "claude-sonnet-5*",
       "claude-haiku-5*",
     ],
-    // pi gives a model it does not know an output of 8192 tokens; the Claude 5 models count their
-    // thinking in it, which cuts off a large file.
+    // As platform.claude.com has it: all of these write 128,000 tokens at most, their thinking
+    // counted in, and that much, streamed, is what it asks for with work of many steps
+    // ("Prompting Claude Opus 5.6", "Models overview"). "medium" is what the newer ones think
+    // with by themselves, "high" the others ("Effort").
     call: {
       reasoning: "medium",
-      maxOutputTokens: 32_000,
+      maxOutputTokens: 128_000,
       anthropic: { thinkingDisplay: "summarized" },
     },
-    variants: [{ models: ["claude-fable-5*", "claude-mythos-5*"], call: { reasoning: "high" } }],
+    variants: [
+      {
+        models: ["claude-fable-5*", "claude-mythos-5*", "claude-opus-5", "claude-sonnet-5"],
+        call: { reasoning: "high" },
+      },
+    ],
   },
 ];
 

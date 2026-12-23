@@ -34,7 +34,7 @@ import type {
 } from "./pi.ts";
 import type { AnswerUsage } from "./entries.ts";
 import { AUTO_RETRIES, passes, retryDelay } from "./retry.ts";
-import { failureOf, type ServiceFailure } from "./services.ts";
+import { failureOf, refusesPictures, type ServiceFailure } from "./services.ts";
 
 /**
  * One conversation with AI in the browser: what was said, and the task that runs now. Each message
@@ -382,10 +382,12 @@ export class Conversation {
 
   async #run(
     task: string,
-    target: TaskTarget,
+    given: TaskTarget,
     history: readonly ChatEntry[],
     prompt: UserEntry | undefined,
   ): Promise<TaskOutcome> {
+    /** Its pictures and system prompt change where the model turns out to take no pictures. */
+    let target = given;
     const now = this.#options.now ?? Date.now;
     const controller = new AbortController();
     this.#controller = controller;
@@ -421,6 +423,7 @@ export class Conversation {
           entry.end === "failed" &&
           !controller.signal.aborted &&
           ((retries < AUTO_RETRIES && passes(entry.error ?? "")) ||
+            blindNow(entry.error ?? "") ||
             (overflowed?.(entry.error ?? "", entry.usage?.window) ?? false))
         ) {
           held = entry;
@@ -432,6 +435,12 @@ export class Conversation {
         this.#set({ entries: [...this.#snapshot.entries, entry], running: { ...running, tool } });
       }
     };
+
+    /** The service said that the model takes no pictures, and they went: the task can do without. */
+    const blindNow = (error: string) =>
+      target.pictures?.sees === true &&
+      target.pictures.refused !== undefined &&
+      refusesPictures(error);
 
     let outcome: TaskOutcome;
     /** Answers that went through in this run, and how many there were when room was last made. */
@@ -514,6 +523,15 @@ export class Conversation {
           break;
         }
         const error = result.error ?? "";
+        const { pictures } = target;
+        if (result.end === "failed" && pictures?.refused && blindNow(error)) {
+          target = {
+            ...target,
+            system: pictures.refused(),
+            pictures: { ...pictures, sees: false },
+          };
+          continue;
+        }
         if (
           result.end !== "failed" ||
           retries >= AUTO_RETRIES ||

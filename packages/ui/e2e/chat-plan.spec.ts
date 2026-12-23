@@ -5,6 +5,7 @@ import {
   anthropicCalls,
   anthropicSays,
   closeSettings,
+  isConnectionTest,
 } from "./ai-support.ts";
 import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 import { markers, reload } from "./undo-support.ts";
@@ -66,8 +67,8 @@ test("plan first: changes are held, the plan is changed and accepted, and then A
   await page.setViewportSize({ width: 1440, height: 900 });
   const requests: Request[] = [];
   await page.route(ANTHROPIC, (route) => {
-    const asked = route.request().postDataJSON() as { max_tokens?: number; tools?: unknown };
-    if (asked.max_tokens === 16) return route.fallback();
+    const asked = route.request().postDataJSON() as { tools?: unknown };
+    if (isConnectionTest(route)) return route.fallback();
     // A title for the conversation, which goes without the tools.
     if (asked.tools === undefined) return fulfil(route, anthropicSays("片头"));
     requests.push(route.request());

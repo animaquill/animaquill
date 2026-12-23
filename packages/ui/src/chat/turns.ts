@@ -1,10 +1,11 @@
-import type {
-  AssistantEntry,
-  ChatEntry,
-  MessageFrom,
-  ToolCallEntry,
-  ToolEntry,
-  UserEntry,
+import {
+  wasCut,
+  type AssistantEntry,
+  type ChatEntry,
+  type MessageFrom,
+  type ToolCallEntry,
+  type ToolEntry,
+  type UserEntry,
 } from "@animaquill/agent";
 import { isHeld } from "./toolSummary.ts";
 
@@ -68,7 +69,16 @@ export function turnOf(user: UserEntry, entries: readonly ChatEntry[], running =
   for (const entry of entries) if (entry.role === "tool") results.set(entry.call, entry);
   const answers = entries.filter((entry): entry is AssistantEntry => entry.role === "assistant");
   const last = answers.at(-1);
-  const answerEntry = !running && last && last.text.trim() !== "" ? last : undefined;
+  // An answer cut off at its limit goes on in the next one: people read them as one.
+  const words = new Map<AssistantEntry, string>();
+  const wentOn = new Set<AssistantEntry>();
+  answers.forEach((entry, at) => {
+    const before = answers[at - 1];
+    if (before && wasCut(before)) wentOn.add(before);
+    words.set(entry, (before && wasCut(before) ? (words.get(before) ?? "") : "") + entry.text);
+  });
+  const wordsOf = (entry: AssistantEntry) => words.get(entry) ?? entry.text;
+  const answerEntry = !running && last && wordsOf(last).trim() !== "" ? last : undefined;
   const steps: Step[] = [];
   const models: string[] = [];
   let thoughts = 0;
@@ -97,8 +107,8 @@ export function turnOf(user: UserEntry, entries: readonly ChatEntry[], running =
         ...(entry.thinkingMs !== undefined && { ms: entry.thinkingMs }),
       });
     }
-    if (entry.text.trim() !== "" && entry !== answerEntry) {
-      steps.push({ kind: "said", id: `${user.task}/${index}/said`, text: entry.text });
+    if (wordsOf(entry).trim() !== "" && entry !== answerEntry && !wentOn.has(entry)) {
+      steps.push({ kind: "said", id: `${user.task}/${index}/said`, text: wordsOf(entry) });
     }
     for (const call of entry.calls) {
       const result = results.get(call.id);
@@ -116,7 +126,7 @@ export function turnOf(user: UserEntry, entries: readonly ChatEntry[], running =
     user,
     entries,
     steps,
-    answer: answerEntry?.text,
+    answer: answerEntry && wordsOf(answerEntry),
     answerEntry,
     thoughts,
     tools,

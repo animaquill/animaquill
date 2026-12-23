@@ -1118,7 +1118,7 @@ describe("the model pack of a conversation", () => {
     await chat.send("你好");
     expect(answers(chat).at(-1)).toMatchObject({
       model: "claude-opus-5-5",
-      texts: { id: "animaquill/claude-5", version: "1.0.0" },
+      texts: { id: "animaquill/claude-5", version: "1.1.0" },
       pack: { name: "Claude 5", builtin: true, by: "matched" },
     });
     chat.newConversation();
@@ -1419,6 +1419,17 @@ describe("pictures with a message", () => {
     expect(chat.drafts.read("p1", chatId)).toBe("看看 [0:01/00](aq://time?timeline=main&t=1)");
     expect(chat.attachments.ready("p1", chatId).map(({ image }) => image)).toEqual([picture.image]);
     ai.editModel(id, "deepseek-chat", "image", true);
+    expect(chat.seesPictures()).toBe(true);
+  });
+
+  it("are known not to go to a model whose service refused them, unless people said it takes them", () => {
+    const { ai, chat } = setup({});
+    const id = ai.add("deepseek", "DeepSeek") as string;
+    ai.setEnabled(id, "deepseek-chat", true);
+    ai.tookNoPictures(id, "deepseek-chat");
+    expect(chat.seesPictures()).toBe(false);
+    ai.editModel(id, "deepseek-chat", "image", true);
+    ai.tookNoPictures(id, "deepseek-chat");
     expect(chat.seesPictures()).toBe(true);
   });
 

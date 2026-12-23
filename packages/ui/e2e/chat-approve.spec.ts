@@ -8,6 +8,7 @@ import {
   goToSettingsGroup,
   settingsOf,
   openWork,
+  isConnectionTest,
 } from "./ai-support.ts";
 import { content, devPageOnly, expect, test, showTab } from "./support.ts";
 import { execute } from "./undo-support.ts";
@@ -84,8 +85,8 @@ async function setUp(page: Page, answers: readonly Answer[], shot?: string) {
   /** What went to the model, each request as JSON. */
   const bodies: string[] = [];
   await page.route(ANTHROPIC, (route) => {
-    const asked = route.request().postDataJSON() as { max_tokens?: number; tools?: unknown };
-    if (asked.max_tokens === 16) return route.fallback();
+    const asked = route.request().postDataJSON() as { tools?: unknown };
+    if (isConnectionTest(route)) return route.fallback();
     if (asked.tools === undefined) return fulfil(route, anthropicSays("标记"));
     bodies.push(JSON.stringify(asked));
     const answer = answers[requests] ?? "好了。";

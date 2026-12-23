@@ -35,7 +35,7 @@ describe("requests to services", () => {
       const said = await askModel(
         { service: "own", protocol, baseUrl: "https://gw.example", model: "m", fetch: page },
         "sk-1234567890",
-        { prompt: "hi", maxTokens: 16 },
+        { prompt: "hi" },
       );
       expect(!said.ok && failureOf(said.error).kind, protocol).toBe("notApi");
     }
@@ -65,7 +65,7 @@ describe("requests to services", () => {
         return Response.json({ error: { message: "no" } }, { status: 401 });
       }),
     };
-    await askModel(endpoint, "sk-1234567890", { prompt: "hi", maxTokens: 16 });
+    await askModel(endpoint, "sk-1234567890", { prompt: "hi" });
     expect(seen).toHaveLength(1);
     for (const name of seen[0] ?? []) expect(allowed).toContain(name);
   });

@@ -17,6 +17,7 @@ export function toolSpecsOf(tools: readonly Tool[]): readonly ToolSpec[] {
     label: tool.title,
     description: tool.description,
     parameters: tool.inputSchema as Record<string, unknown>,
+    ...(tool.prepare && { prepare: tool.prepare }),
     validate: (args) => tool.validate(args)?.text,
     run: async (args) => {
       const result = await tool.run(args);

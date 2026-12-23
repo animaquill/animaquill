@@ -447,6 +447,16 @@ const FAILURES: readonly [FailureKind, RegExp][] = [
   ["server", /\b5\d\d\b|overloaded|internal server error|bad gateway|unavailable/i],
 ];
 
+const REFUSES_PICTURES =
+  /unknown variant [`'"]?image|image(?:[_ ]url| input|s| content)?\b[^.]{0,60}\b(?:not supported|unsupported|not enabled|not allowed|only supported by|cannot be used)|(?:not|n't) (?:currently )?support(?:ing)?\b[^.]{0,40}\b(?:image|vision|multimodal)|(?:no endpoints|unsupported)[^.]{0,40}\bimage|at most 0 image|not a (?:multimodal|vision) model|missing data required for image input|content must be a string/i;
+
+/**
+ * Whether a service refused a request because the model takes no pictures, in the words of the
+ * services: DeepSeek, Mistral, Groq, OpenRouter, llama.cpp, vLLM, Ollama, OpenAI. Not where one
+ * picture was too large or could not be read.
+ */
+export const refusesPictures = (message: string): boolean => REFUSES_PICTURES.test(message);
+
 /** What kind of failure a message tells of. */
 export function failureOf(
   message: string,

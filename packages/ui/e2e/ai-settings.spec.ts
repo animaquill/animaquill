@@ -83,7 +83,7 @@ test("adds a service from the picker: its recommended models on, the first the d
   await expect(settings.getByTestId("ai-service-dot")).toHaveCount(0);
   // The test asked the cheapest model on for a word.
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ model: "claude-sonnet-5-6", max_tokens: 16 });
+  expect(sent[0]).toMatchObject({ model: "claude-sonnet-5-6", max_tokens: 4096 });
   expect(await page.content()).not.toContain("SECRET");
   const kept = await saved(page);
   expect(kept?.version).toBe(4);
