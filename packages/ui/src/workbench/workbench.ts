@@ -2141,12 +2141,14 @@ export class Workbench {
    * Makes a project of what people wrote on the start page, in this browser, so that nothing stands
    * between them and it: no folder, no name, no AI that has to be set up first. Their words are in
    * the box of the chat from the moment the project is open, and go to AI by themselves where one is
-   * there to take them, asked for a plan first.
+   * there to take them, asked for a plan first. With `local`, an AI tool on this computer is to do
+   * it: the words stay in the box, and the guide to those tools opens, which has them to copy.
    */
-  async startFromAsk(): Promise<void> {
+  async startFromAsk({ local = false } = {}): Promise<void> {
     const { t } = this;
-    let handOver: (() => Promise<void>) | undefined;
-    await this.ask.start(async (asked) => {
+    let handOver: ((send: boolean) => Promise<void>) | undefined;
+    const { files } = this.ask.getSnapshot();
+    const make = async (asked: AskSnapshot) => {
       let scripts: readonly Script[];
       try {
         scripts = await Promise.all(
@@ -2163,15 +2165,24 @@ export class Workbench {
       if ((await this.#createHere(name, newFormat(asked.shape, "30"))) !== "made") return false;
       handOver = this.#putInChat(asked, scripts);
       return handOver !== undefined;
-    });
-    await handOver?.();
+    };
+    // A tool takes a project with nothing said yet: people say it there.
+    await this.ask.start(make, { evenBlank: local });
+    if (!handOver) return;
+    if (local) this.openLocalAiGuide();
+    await handOver(!local);
+    this.ask.forgetFiles(files);
   }
 
   /**
    * Puts what people asked for in the box of the chat of the project that just opened. What comes
-   * back brings the files in, and sends it: undefined where there is no chat to put it in.
+   * back brings the files in, and sends it where it is to: undefined where there is no chat to put
+   * it in.
    */
-  #putInChat(asked: AskSnapshot, scripts: readonly Script[]): (() => Promise<void>) | undefined {
+  #putInChat(
+    asked: AskSnapshot,
+    scripts: readonly Script[],
+  ): ((send: boolean) => Promise<void>) | undefined {
     const { chat, t } = this;
     const project = chat.projectKey;
     const { id } = chat.getSnapshot();
@@ -2209,6 +2220,7 @@ export class Workbench {
       }));
       const message = messageOf(asked, scripts, refs, words);
       chat.drafts.write(project, id, message);
+      if (!send) return;
       // A file that did not come in is said already: people see to that first.
       if (ids.length < files.length || (await chat.holdFor([])) !== undefined || !isMine(message))
         return;

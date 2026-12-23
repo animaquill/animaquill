@@ -167,6 +167,12 @@
   overflow-wrap: anywhere;
 }
 
+/* A script people brought along can be long. */
+.code pre {
+  max-height: 160px;
+  overflow-y: auto;
+}
+
 .copy {
   flex: none;
   padding: 0 4px;

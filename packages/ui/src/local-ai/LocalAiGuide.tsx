@@ -3,6 +3,7 @@ import { Check, ExternalLink, X } from "lucide-react";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
+import { plainOf } from "../chat/refs.ts";
 import { DialogFrame, useNarrow } from "../settings/shell.tsx";
 import { Segmented } from "../parts/Segmented.tsx";
 import settings from "../settings/Settings.module.css";
@@ -109,7 +110,7 @@ function More(props: {
  */
 function LocalAiGuide() {
   const workbench = useWorkbench();
-  const { localAiGuide, projectFolders, bridge, autoConnect } = workbench;
+  const { localAiGuide, projectFolders, bridge, autoConnect, chat } = workbench;
   const { t } = useTranslation();
   const narrow = useNarrow();
   const { store } = useSession();
@@ -129,6 +130,12 @@ function LocalAiGuide() {
   // Re-rendered with the project: AGENTS.md can be added from here.
   useSyncExternalStore(store?.subscribe ?? noSubscription, store?.getState ?? nothing);
 
+  // What people wrote and did not send yet is what they want done: with this tool, then.
+  const { projectKey } = chat;
+  const talk = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
+  const readDraft = () =>
+    projectKey === undefined || talk.id === undefined ? "" : chat.drafts.read(projectKey, talk.id);
+  const written = plainOf(useSyncExternalStore(chat.drafts.subscribe, readDraft)).trim();
   const close = () => localAiGuide.set(false);
   const folder = folders?.open?.record.folder.name;
   const project = store === undefined ? "none" : folder !== undefined ? "folder" : "browser";
@@ -477,9 +484,22 @@ function LocalAiGuide() {
                 <span className={styles.line}>{t("localAi.guide.chromeOnly")}</span>
               )}
             </Step>
-            <Step number={4} title={t("localAi.guide.try")}>
+            <Step
+              number={4}
+              title={t(written === "" ? "localAi.guide.try" : "localAi.guide.sayIt")}
+            >
               <span className={styles.line}>{t("localAi.guide.keepOpen")}</span>
-              <Copyable text={t("localAi.guide.trySay")} />
+              <Copyable
+                text={
+                  written === ""
+                    ? t("localAi.guide.trySay")
+                    : t("localAi.guide.sayWritten", {
+                        words: written,
+                        interpolation: { escapeValue: false },
+                      })
+                }
+                label={t("localAi.guide.sentence")}
+              />
               <span className={styles.muted}>{t("localAi.guide.allow")}</span>
             </Step>
           </ol>
