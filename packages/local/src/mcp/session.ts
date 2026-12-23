@@ -46,11 +46,15 @@ const subjectOf = (target: Target): string =>
  * had the folder of the project yet asks for it, so that folder is said.
  */
 const opensAt = (url: string | undefined, target?: Target): string =>
-  `${url === undefined ? "in the AnimaQuill editor in Chrome or Edge" : `at ${url} (Chrome or Edge)`}${
-    target?.kind === "folder"
-      ? `, from the folder ${target.root} where the editor asks for one,`
-      : ","
-  } connected to the AI tools on this computer (帮助 › 连接电脑上的 AI 工具 › 连接 in the editor, then 允许 where the browser asks about this computer)`;
+  url !== undefined && new URL(url).searchParams.has("open")
+    ? `at ${url} (Chrome or Edge): the page asks whether to open the project, and one click there (打开并连接) opens and connects it${
+        target?.kind === "folder" ? `, from the folder ${target.root} where it asks for one` : ""
+      }, then 允许 where the browser asks about this computer`
+    : `${url === undefined ? "in the AnimaQuill editor in Chrome or Edge" : `at ${url} (Chrome or Edge)`}${
+        target?.kind === "folder"
+          ? `, from the folder ${target.root} where the editor asks for one,`
+          : ","
+      } connected to the AI tools on this computer (帮助 › 连接电脑上的 AI 工具 › 连接 in the editor, then 允许 where the browser asks about this computer)`;
 
 /** What the editor not having the project open says, for the target there is. */
 function notOpen(target: Target, url: string | undefined): string {

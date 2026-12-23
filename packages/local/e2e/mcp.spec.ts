@@ -94,10 +94,9 @@ async function connectEditor(page: Page, tools: Tools): Promise<void> {
   );
   await chooseFromMenu(page, "帮助", "连接电脑上的 AI 工具");
   await guide(page).getByTestId("local-ai-connect-button").click();
-  await expect(guide(page).getByTestId("local-ai-connect")).toContainText(
-    "已连接电脑上的 AI 工具",
-    { timeout: 15_000 },
-  );
+  await expect(guide(page).getByTestId("local-ai-lamp-editor")).toContainText("已连接", {
+    timeout: 15_000,
+  });
 }
 
 test.describe("AI tools on this computer", () => {
@@ -113,8 +112,8 @@ test.describe("AI tools on this computer", () => {
       const elsewhere = mkdtempSync(join(tmpdir(), "animaquill-elsewhere-"));
       const codex = await startTool(tools, "codex-mcp-client", elsewhere, ["--project", disk]);
       await connectEditor(page, tools);
-      await expect(guide(page).getByTestId("local-ai-connected")).toContainText(
-        /(Claude Code|Codex) 连着这个项目/,
+      await expect(guide(page).getByTestId("local-ai-lamp-project")).toContainText(
+        /(Claude Code|Codex).* 可以改了/,
         { timeout: 15_000 },
       );
       await guide(page).getByRole("button", { name: "好了" }).click();
@@ -298,7 +297,10 @@ test.describe("AI tools on this computer", () => {
       await page.goto(address ?? "");
       await expect(footer(page).getByText("原子是什么")).toBeVisible({ timeout: 15_000 });
       expect(new URL(page.url()).searchParams.has("open")).toBe(false);
-      await connectEditor(page, tools);
+      // Allowed before, so it connects by itself.
+      await expect(page.getByTestId("status-local-ai")).toContainText("Claude Code", {
+        timeout: 15_000,
+      });
       const ran = await claude.callTool({ name: "aq_project_status", arguments: {} });
       expect(ran.isError, textOf(ran)).toBeFalsy();
       expect(textOf(ran)).not.toContain("from the files on the disk");
@@ -348,6 +350,97 @@ test.describe("AI tools on this computer", () => {
         expect(result.isError, textOf(result)).toBeFalsy();
       await expect(notice).toBeHidden();
       expect(openedIn(tools)).toEqual([]);
+    } finally {
+      await Promise.all(tools.clients.map((client) => client.close()));
+    }
+  });
+
+  test("from nothing to a change, whose it was, and Ctrl+Z", async ({ page }, info) => {
+    test.slow();
+    const tools = toolsFor(info.workerIndex, 4);
+    try {
+      await openDropped(page, projectOnDisk());
+      await page.evaluate(
+        (ports) => localStorage.setItem("animaquill.mcp.ports", ports),
+        `${tools.ports.first}:${tools.ports.count}`,
+      );
+      await chooseFromMenu(page, "帮助", "连接电脑上的 AI 工具");
+      const lamp = (id: string) => guide(page).getByTestId(`local-ai-lamp-${id}`);
+      await guide(page).getByTestId("local-ai-connect-button").click();
+      await expect(lamp("tool")).toContainText("没在运行");
+      // Started somewhere else, it works on the project that is open, and connects by itself.
+      const claude = await startTool(
+        tools,
+        "claude-code",
+        mkdtempSync(join(tmpdir(), "animaquill-elsewhere-")),
+      );
+      await expect(lamp("tool")).toContainText("在运行", { timeout: 15_000 });
+      await expect(lamp("editor")).toContainText("已连接");
+      const read = await claude.callTool({
+        name: "aq_timeline_read",
+        arguments: { timeline: "main" },
+      });
+      await expect(lamp("project")).toContainText("Claude Code");
+      await guide(page).getByRole("button", { name: "好了" }).click();
+      const status = page.getByTestId("status-local-ai");
+      await expect(status).toHaveText("Claude Code", { timeout: 15_000 });
+      const clip = /\b(clip_[a-z0-9_]+)/.exec(textOf(read))?.[1] ?? "";
+      await claude.callTool({
+        name: "aq_object_read",
+        arguments: { ids: [clip], timeline: "main" },
+      });
+      const change = await claude.callTool({
+        name: "aq_edit",
+        arguments: {
+          operations: [{ op: "clip.update", timeline: "main", clip, changes: { name: "AI 改的" } }],
+        },
+      });
+      expect(change.isError, textOf(change)).toBeFalsy();
+      await expect(status).toHaveText("Claude Code 在改项目");
+      await expect(page.getByText(/^Claude Code：.*AI 改的/)).toBeVisible();
+      await page.keyboard.press("Control+z");
+      await expect(page.getByText(/^撤销了 Claude Code 的/)).toBeVisible();
+      const after = await claude.callTool({
+        name: "aq_object_read",
+        arguments: { ids: [clip], timeline: "main" },
+      });
+      expect(textOf(after)).not.toContain('"name":"AI 改的"');
+      // And it is told.
+      expect(textOf(after)).toContain("the user undid your earlier changes");
+      // It goes away: the status bar says so, and the guide how to have it back.
+      await claude.close();
+      await expect(status).toHaveText("Claude Code 断开了", { timeout: 15_000 });
+      await status.click();
+      await expect(guide(page)).toContainText("Claude Code 断开了，重新打开它");
+    } finally {
+      await Promise.all(tools.clients.map((client) => client.close()));
+    }
+  });
+
+  test("the address an AI tool gives asks once, and one press opens the project and connects", async ({
+    page,
+  }, info) => {
+    const tools = toolsFor(info.workerIndex, 5);
+    try {
+      const disk = projectOnDisk();
+      await openDropped(page, disk);
+      await page.evaluate(
+        (ports) => localStorage.setItem("animaquill.mcp.ports", ports),
+        `${tools.ports.first}:${tools.ports.count}`,
+      );
+      const { id } = JSON.parse(readFileSync(join(disk, "animaquill.json"), "utf8")) as {
+        id: string;
+      };
+      await startTool(tools, "claude-code", disk);
+      await page.goto(`/?open=${id}&name=${encodeURIComponent("原子是什么")}`);
+      const ask = page.getByRole("dialog", { name: "打开「原子是什么」？" });
+      await expect(ask.getByRole("button", { name: "打开并连接" })).toBeFocused();
+      expect(new URL(page.url()).search).toBe("");
+      await page.keyboard.press("Enter");
+      await expect(footer(page).getByText("原子是什么")).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId("status-local-ai")).toHaveText("Claude Code", {
+        timeout: 15_000,
+      });
     } finally {
       await Promise.all(tools.clients.map((client) => client.close()));
     }

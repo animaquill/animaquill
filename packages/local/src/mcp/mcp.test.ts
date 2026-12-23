@@ -612,8 +612,8 @@ describe("animaquill mcp", { timeout: 120_000 }, () => {
     expect(said).toMatch(
       /Tell the user to have it open at https:\/\/app\.animaquill\.com\/\?open=/,
     );
-    expect(said).toContain(`from the folder ${root} where the editor asks`);
-    expect(said).toContain("帮助 › 连接电脑上的 AI 工具 › 连接");
+    expect(said).toContain(`from the folder ${root} where it asks for one`);
+    expect(said).toContain("one click there (打开并连接) opens and connects it");
     await client.close();
   });
 

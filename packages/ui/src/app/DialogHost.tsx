@@ -107,6 +107,7 @@ function Question({ request }: { request: QuestionRequest }) {
   const [value, setValue] = useState(request.kind === "prompt" ? (request.value ?? "") : "");
   const input = useRef<HTMLInputElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const wanted = useRef<HTMLButtonElement>(null);
 
   const isPrompt = request.kind === "prompt";
   // Choices of a sentence each, one under another; cancelling stays apart, below them.
@@ -144,7 +145,13 @@ function Question({ request }: { request: QuestionRequest }) {
       wide={details.length > 0 || pictures.length > 0}
       onDismiss={canDismiss ? dismiss : undefined}
       // A dangerous action should not happen by pressing Enter once more.
-      focus={isPrompt ? input : cancel}
+      focus={
+        isPrompt
+          ? input
+          : request.kind === "choice" && request.focus !== undefined
+            ? wanted
+            : cancel
+      }
       onKeyDown={onKeyDown}
       buttons={
         <>
@@ -154,20 +161,19 @@ function Question({ request }: { request: QuestionRequest }) {
               kind={isConfirm && request.keep ? "primary" : "secondary"}
               onClick={dismiss}
             >
-              {(isConfirm && request.cancel) || t("dialog.cancel")}
+              {(!isPrompt && request.cancel) || t("dialog.cancel")}
             </Button>
           )}
           {stacked ? null : request.kind === "choice" ? (
             request.choices.map((choice) => (
               <Button
                 key={choice.id}
+                ref={request.focus === choice.id ? wanted : null}
                 kind={kindOf(choice)}
                 // With nothing to cancel, what people most likely want is where the keys are.
                 // oxlint-disable-next-line jsx-a11y/no-autofocus
                 autoFocus={
-                  request.focus === undefined
-                    ? request.done === true && choice.kind === "primary"
-                    : request.focus === choice.id
+                  request.focus === undefined && request.done === true && choice.kind === "primary"
                 }
                 onClick={() => dialogs.answer(choice.id)}
               >

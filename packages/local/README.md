@@ -40,7 +40,7 @@ codex mcp add animaquill -- npx -y animaquill@latest mcp
 
 > 看看这个 AnimaQuill 项目，把片头的标题改成从下往上淡入。
 
-第一次要修改时，编辑器会在浏览器里自动打开。在它的“帮助 › 连接电脑上的 AI 工具”里点“连接”，浏览器询问时选“允许”。之后 AI 的每次修改马上出现在编辑器里，可以整批撤销。编辑器没开时，AI 也能看项目、查问题和手册。
+第一次要修改时，编辑器会在浏览器里自动打开，问要不要打开这个项目。点“打开并连接”（这个浏览器没打开过它时，选一下项目文件夹），浏览器询问时选“允许”。以后会自己连上。之后 AI 的每次修改马上出现在编辑器里，可以整批撤销。编辑器没开时，AI 也能看项目、查问题和手册。
 
 **别的 AI 工具：** MCP 服务器的命令是 `npx -y animaquill@latest mcp`，在项目文件夹里启动，或者加 `--project <项目文件夹>`。
 
@@ -52,7 +52,7 @@ claude mcp add --scope user animaquill -- npx -y animaquill@latest mcp
 
 ### 连不上的时候
 
-- **浏览器没有自动打开**（远程登录的电脑、WSL 等）：打开 AI 给出的网址，点“连接”。
+- **浏览器没有自动打开**（远程登录的电脑、WSL 等）：打开 AI 给出的网址，点“打开并连接”。
 - **说没有找到 animaquill.json**：AI 工具不是在项目文件夹里启动的。到项目文件夹里重新启动它，或者给 `mcp` 加 `--project <项目文件夹>`。
 - **编辑器显示没有 AI 工具在运行**：先在工具里确认 animaquill 这个 MCP 服务器启动了（Claude Code 里输入 `/mcp`）。
 - **Codex 说服务器启动超时**：它默认只等 10 秒，第一次下载可能来不及。先运行 `npm install -g animaquill`，再把命令里的 `npx -y animaquill@latest` 换成 `animaquill`。

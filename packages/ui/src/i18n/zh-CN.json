@@ -5689,11 +5689,17 @@
       "chooseTitle": "打开哪个「{{name}}」？",
       "chooseMessage": "这个浏览器打开过几个文件夹里的这个项目（复制出来的也算）。",
       "chooseFolder": "文件夹「{{folder}}」，{{when}} 打开过",
-      "noFolder": "AI 工具在等一个这个浏览器没打开过的项目",
-      "chooseFolderAction": "选择文件夹…",
-      "noFolderNamed": "AI 工具在等「{{name}}」：这个浏览器还没打开过它的文件夹",
       "wrongFolder": "选的文件夹里是「{{opened}}」，不是 AI 工具在等的「{{name}}」",
-      "thatProject": "那个项目"
+      "thatProject": "那个项目",
+      "askTitle": "打开「{{name}}」？",
+      "askTitleUnnamed": "打开 AI 工具要的项目？",
+      "askMessage": "电脑上的 AI 工具在等它。",
+      "askMessageFolder": "电脑上的 AI 工具在等它。这个浏览器还没打开过，选一下它在哪个文件夹。",
+      "askOpen": "打开并连接",
+      "askFolder": "选文件夹并连接…",
+      "askLater": "先不打开",
+      "noBrowser": "电脑上的 AI 工具要在 Chrome 或 Edge 里用，把这个网址复制过去打开。",
+      "noBrowserCopy": "复制网址"
     },
     "presence": {
       "usage": "打开连接的状态",

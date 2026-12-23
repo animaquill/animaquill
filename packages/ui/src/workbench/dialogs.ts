@@ -40,6 +40,8 @@ export interface ChoiceOptions {
   readonly message: string;
   /** What is lost for good where people go on, standing out under the message. */
   readonly warning?: string;
+  /** The word on the button that says no, where "cancel" would not say what it does. */
+  readonly cancel?: string;
   /** In the order of the buttons. Cancelling is always there, in front of them. */
   readonly choices: readonly DialogChoice[];
   /** What people should know besides, one line each, under the message. */

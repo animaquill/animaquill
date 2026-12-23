@@ -224,9 +224,6 @@ import { AiExports } from "../export/ai-exports.ts";
 import { earsFor } from "../export/scene-troubles.ts";
 import { ToolPresence } from "../local-ai/presence.ts";
 
-/** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
-const ADDRESS_WAIT = "address\n";
-
 /** The layout that comes first, see `layouts`, and that people who had others were told of it. */
 const CREATE_LAYOUT = "create";
 const CREATE_OFFERED_KEY = "layout.createOffered";
@@ -2207,6 +2204,7 @@ export class Workbench {
    */
   async resume(): Promise<void> {
     await this.projectFolders?.resume();
+    await this.#askToOpen();
   }
 
   /**
@@ -2733,7 +2731,7 @@ export class Workbench {
       this.#waitNotices.set(item.key, { id, text });
     }
     for (const [key, { id }] of this.#waitNotices) {
-      if (seen.has(key) || key.startsWith(ADDRESS_WAIT)) continue;
+      if (seen.has(key)) continue;
       notifications.dismiss(id);
       this.#waitNotices.delete(key);
     }
@@ -2746,49 +2744,77 @@ export class Workbench {
     else this.notifications.push(this.t("folder.droppedNoFolders"));
   }
 
+  /** What the address of this page asked to open, for people to say yes to: see `resume`. */
+  #askedToOpen: { readonly id: string; readonly name: string | undefined } | undefined;
+
   /**
-   * An editor opened for AI tools on a folder, as `animaquill mcp` opens it (`/?open=<id>`): the
-   * folder opens where this browser may, and otherwise a notice has the click it takes. The address
-   * forgets it at once, so that reloading the page does not open it again.
+   * An editor opened for AI tools on a folder, as `animaquill mcp` opens it (`/?open=<id>`). Where
+   * the browser lets it at the folder already and it connects by itself, the folder opens;
+   * otherwise people are asked once the page is there, see `#askToOpen`. The address forgets it at
+   * once, so that reloading the page does not open it again.
    */
   async #openForAiFromAddress(): Promise<void> {
     if (typeof location === "undefined") return;
     const url = new URL(location.href);
     const id = url.searchParams.get("open");
     if (id === null) return;
-    const wanted = url.searchParams.get("name")?.slice(0, 200) || undefined;
+    const name = url.searchParams.get("name")?.slice(0, 200) || undefined;
+    if (id !== "") this.#askedToOpen = { id, name };
+    // Another browser has the folder: the address stays, for people to take it there.
+    if (id !== "" && !this.projectFolders) return;
     url.searchParams.delete("open");
     url.searchParams.delete("name");
     history.replaceState(history.state, "", url);
-    const folders = this.projectFolders;
-    if (!folders || id === "") return;
-    if ((await folders.openForAi(id, false, wanted)) === "opened") return;
-    const [record] = await folders.projects.records.withProject(id);
-    // A project this browser has no folder of: people choose the folder it is in.
-    const text = record
-      ? this.t("localAi.waiting.waits", {
-          tool: this.t("localAi.tools.unknown"),
-          name: record.name,
-          interpolation: { escapeValue: false },
-        })
-      : this.t(wanted ? "localAi.waiting.noFolderNamed" : "localAi.waiting.noFolder", {
-          name: wanted,
-          interpolation: { escapeValue: false },
-        });
-    const key = `${ADDRESS_WAIT}${id}`;
-    const notice = this.notifications.push(text, {
-      stays: true,
-      actions: [
+    if (id === "" || !this.projectFolders || !(await this.bridge.connectsItself())) return;
+    if ((await this.projectFolders.openForAi(id, false, name)) === "opened")
+      this.#askedToOpen = undefined;
+  }
+
+  /**
+   * "打开「名字」？": one press lets the editor at the folder, or chooses it where this browser never
+   * had it, opens the project, and connects to the AI tools that wait for it. That press is the yes
+   * to them, as "连接" in the guide is.
+   */
+  async #askToOpen(): Promise<void> {
+    const asked = this.#askedToOpen;
+    this.#askedToOpen = undefined;
+    if (!asked) return;
+    const { t, projectFolders: folders } = this;
+    const [record] = folders ? await folders.projects.records.withProject(asked.id) : [];
+    const name = asked.name ?? record?.name;
+    const title = name
+      ? t("localAi.waiting.askTitle", { name, interpolation: { escapeValue: false } })
+      : t("localAi.waiting.askTitleUnnamed");
+    const cancel = t("localAi.waiting.askLater");
+    if (!folders) {
+      const copy = await this.dialogs.choose({
+        title,
+        message: t("localAi.waiting.noBrowser"),
+        cancel,
+        choices: [{ id: "go", label: t("localAi.waiting.noBrowserCopy"), kind: "primary" }],
+        focus: "go",
+      });
+      if (copy === "go") await copyText(location.href);
+      return;
+    }
+    const answer = await this.dialogs.choose({
+      title,
+      message: t(record ? "localAi.waiting.askMessage" : "localAi.waiting.askMessageFolder"),
+      cancel,
+      choices: [
         {
-          label: this.t(record ? "localAi.waiting.open" : "localAi.waiting.chooseFolderAction"),
-          run: () => {
-            this.#waitNotices.delete(key);
-            void folders.openForAi(id, true, wanted);
-          },
+          id: "go",
+          label: t(record ? "localAi.waiting.askOpen" : "localAi.waiting.askFolder"),
+          kind: "primary",
         },
       ],
+      focus: "go",
     });
-    this.#waitNotices.set(key, { id: notice, text });
+    if (answer !== "go") return;
+    await folders.openForAi(asked.id, true, asked.name);
+    if (!this.session.getSnapshot().store) return;
+    const { status } = this.bridge.getSnapshot();
+    if (status !== "connected" && status !== "connecting") this.bridge.connect();
   }
 
   /** The small pictures follow what is selected, and wait while people play, drag or export. */
