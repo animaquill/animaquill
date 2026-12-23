@@ -2543,8 +2543,8 @@ export class Workbench {
       isOnlyHere: () => this.isOnlyHere,
       isShowing: () => notifications.getSnapshot().some(({ id }) => id === shown),
       remind: (moment) => {
+        // It goes by itself: it can lie on the properties, and the title bar says it all the time.
         const id = notifications.push(t(`keep.remind.${moment}`), {
-          stays: true,
           actions: [
             {
               label: t(this.projectFolders ? "keep.toFolder" : "keep.download"),

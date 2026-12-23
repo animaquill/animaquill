@@ -343,7 +343,11 @@ test("an empty project says what to do first, until there is something in it", a
   await (await choosing).setFiles({ name: "图.png", mimeType: "image/png", buffer: PNG });
   await expect(first).toHaveCount(0);
   // Said once, and not in anybody's way: it is only in this browser.
-  await expect(page.getByText("素材先放在浏览器里，清理浏览器数据时会丢。")).toBeVisible();
+  const reminder = page.getByText("素材先放在浏览器里，清理浏览器数据时会丢。");
+  await expect(reminder).toBeVisible();
+  // It goes by itself, off what it lies on; the title bar goes on saying it.
+  await expect(reminder).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /^只在浏览器里/ })).toBeVisible();
 });
 
 test("with AI, 让 AI 做第一版 leads to the words, then to sending them, and goes once it is asked", async ({
