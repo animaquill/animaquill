@@ -76,6 +76,36 @@ describe("how the AI tools on this computer are getting on", () => {
     expect(presence.getSnapshot().state).toBe("here");
   });
 
+  it("says so too of one that was shown and never came to this project", () => {
+    const presence = new ToolPresence();
+    const codex = { name: "codex" };
+    const both = [session("a"), session("b", "codex")];
+    presence.follow(bridge("connected", both), []);
+    // One of two goes: the other is what is shown.
+    presence.follow(bridge("connected", [session("b", "codex")]), []);
+    vi.advanceTimersByTime(10_000);
+    expect(presence.getSnapshot()).toEqual({ state: "here", clients: [codex] });
+    presence.follow(bridge("connecting"), []);
+    vi.advanceTimersByTime(1_000);
+    expect(presence.getSnapshot()).toEqual({ state: "here", clients: [codex] });
+    vi.advanceTimersByTime(10_000);
+    expect(presence.getSnapshot()).toEqual({ state: "gone", client: codex });
+    presence.follow(bridge("connected", [session("c", "codex")]), []);
+    expect(presence.getSnapshot().state).toBe("here");
+  });
+
+  it("keeps saying that the one on this project went, while only one elsewhere is there", () => {
+    const presence = new ToolPresence();
+    const other = session("b", "codex");
+    presence.follow(bridge("connected", [session("a"), other]), [session("a")]);
+    presence.follow(bridge("connecting"), []);
+    presence.follow(bridge("connected", [other]), []);
+    vi.advanceTimersByTime(10_000);
+    expect(presence.getSnapshot()).toEqual({ state: "gone", client: claude });
+    presence.follow(bridge("connected", [other, session("c")]), []);
+    expect(presence.getSnapshot().state).toBe("here");
+  });
+
   it("does not take one that went on to another project, or that people took off, for gone", () => {
     const moved = connected();
     moved.follow(bridge("connected", [session("a")]), []);

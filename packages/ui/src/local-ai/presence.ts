@@ -33,7 +33,7 @@ export type ToolPresenceSnapshot =
       readonly client: ToolClient | undefined;
       readonly for: "hands" | "project";
     }
-  /** The last one here went away while the project was open. */
+  /** The last one shown went away while the project was open. */
   | { readonly state: "gone"; readonly client: ToolClient | undefined }
   /** Its version does not fit the editor's. */
   | { readonly state: "outdated" };
@@ -42,6 +42,13 @@ export type ToolPresenceSnapshot =
 const THINKS_MS = 4_000;
 /** Another `animaquill mcp` takes over within this where the one that was the relay ends. */
 const GONE_MS = 4_000;
+
+/** One that was shown and is not there now. */
+interface Lost {
+  readonly client: ToolClient | undefined;
+  /** Those that were there beside it: that they are still there does not bring it back. */
+  readonly beside: ReadonlySet<string>;
+}
 
 const NONE: ToolPresenceSnapshot = { state: "none" };
 
@@ -58,21 +65,17 @@ export class ToolPresence {
   #busy: readonly BusyCall[] = [];
   /** The call that ran last, until a moment after it ended. */
   #last: BusyCall | undefined;
-  #gone: { readonly client: ToolClient | undefined } | undefined;
+  #gone: Lost | undefined;
   #thinks: ReturnType<typeof setTimeout> | undefined;
-  /** The last one here is not there now: it may be back in a moment, see `GONE_MS`. */
-  #leaving:
-    | { readonly client: ToolClient | undefined; readonly timer: ReturnType<typeof setTimeout> }
-    | undefined;
+  /** The last one shown is not there now: it may be back in a moment, see `GONE_MS`. */
+  #leaving: (Lost & { readonly timer: ReturnType<typeof setTimeout> }) | undefined;
 
   subscribe = this.#emitter.subscribe;
   getSnapshot = (): ToolPresenceSnapshot => this.#snapshot;
 
   /** What the bridge says now, and the sessions on the project of this window. */
   follow(bridge: BridgeSnapshot, here: readonly BridgeSession[]): void {
-    const was = this.#here.find(
-      ({ session }) => !bridge.sessions.some((each) => each.session === session),
-    );
+    const lost = this.#lostTo(bridge.sessions);
     this.#bridge = bridge;
     this.#here = here;
     if (bridge.status === "off") {
@@ -80,19 +83,37 @@ export class ToolPresence {
       this.reset();
       return;
     }
-    if (here.length > 0) {
+    const known = this.#leaving ?? this.#gone;
+    const another = known && bridge.sessions.some(({ session }) => !known.beside.has(session));
+    if (here.length > 0 || another) {
       this.#stays();
       this.#gone = undefined;
-    } else if (was && !this.#leaving) {
+    } else if (lost && !this.#leaving) {
       const timer = setTimeout(() => {
         this.#leaving = undefined;
         this.#last = undefined;
-        this.#gone = { client: was.client };
+        this.#gone = lost;
         this.#tell();
       }, GONE_MS);
-      this.#leaving = { client: was.client, timer };
+      this.#leaving = { ...lost, timer };
     }
     this.#tell();
+  }
+
+  /**
+   * Which of those shown is not among the sessions there are now: one on the project, or, where none
+   * is on it and all there are were shown, the last of them.
+   */
+  #lostTo(now: readonly BridgeSession[]): Lost | undefined {
+    const before = this.#bridge?.sessions ?? [];
+    const onIt = this.#here.length > 0;
+    if (!onIt && now.length > 0) return undefined;
+    const left = (onIt ? this.#here : before).find(
+      ({ session }) => !now.some((each) => each.session === session),
+    );
+    if (!left) return undefined;
+    const beside = onIt ? before.filter(({ session }) => session !== left.session) : [];
+    return { client: left.client, beside: new Set(beside.map(({ session }) => session)) };
   }
 
   #stays(): void {
@@ -136,13 +157,14 @@ export class ToolPresence {
       };
     const wanted = bridge?.waiting[0];
     if (wanted) return { state: "waiting", client: wanted.clients[0], for: "project" };
+    if (bridge?.status === "outdated") return { state: "outdated" };
     if (this.#leaving) return { state: "here", clients: [this.#leaving.client] };
     if (bridge?.status === "connected" && !this.#gone) {
       const there = this.#here.length > 0 ? this.#here : bridge.sessions;
       return { state: "here", clients: there.map(({ client }) => client) };
     }
     if (this.#gone) return { state: "gone", client: this.#gone.client };
-    return bridge?.status === "outdated" ? { state: "outdated" } : NONE;
+    return NONE;
   }
 
   #tell(): void {

@@ -1,4 +1,5 @@
 import type { BridgeSnapshot } from "./bridge/bridge.ts";
+import { knownTool, type ToolClient } from "./tools.ts";
 
 /**
  * What the guide to the AI tools on this computer gives people to copy, and the links that add the
@@ -21,6 +22,12 @@ export type GuideTool = "claudeCode" | "codex" | "claudeDesktop" | "other";
 export const GUIDE_TOOLS: readonly GuideTool[] = ["claudeCode", "codex", "claudeDesktop", "other"];
 export const isGuideTool = (value: unknown): value is GuideTool =>
   GUIDE_TOOLS.includes(value as GuideTool);
+
+/** Which of them an AI tool that connected is. */
+export function guideToolOf(client: ToolClient | undefined): GuideTool {
+  const known = knownTool(client);
+  return isGuideTool(known) ? known : "other";
+}
 
 /** What the MCP is called in each tool, and how it starts. */
 export const SERVER_NAME = "animaquill";

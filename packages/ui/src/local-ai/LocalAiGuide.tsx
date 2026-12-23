@@ -21,6 +21,7 @@ import {
   cursorLink,
   desktopConfig,
   guideStep,
+  guideToolOf,
   isGuideTool,
   systemHere,
   vscodeCommand,
@@ -160,6 +161,14 @@ function LocalAiGuide() {
     workbench.toolPresence.getSnapshot,
   );
   const [tool, setTool] = useState<GuideTool>(rememberedTool);
+  // One that went away is the one to start again: its tab comes up, until people pick another.
+  const gone = presence.state === "gone" ? guideToolOf(presence.client) : undefined;
+  const [followed, setFollowed] = useState<GuideTool>();
+  if (gone !== followed) {
+    setFollowed(gone);
+    if (gone) setTool(gone);
+  }
+  const goneShown = presence.state === "gone" && gone === tool;
   /** What sets a tool up was copied: what comes next is connecting. */
   const [copied, setCopied] = useState(false);
   /** People connected a tool before, and want what sets up another one. */
@@ -185,7 +194,11 @@ function LocalAiGuide() {
     known: bridge.known && !another,
     local: isLocalEditor(origin),
   });
-  const name = tool === "other" ? t("localAi.tools.unknown") : t(`localAi.tools.${tool}`);
+  const name = goneShown
+    ? toolName(t, presence.client)
+    : tool === "other"
+      ? t("localAi.tools.unknown")
+      : t(`localAi.tools.${tool}`);
   const said = { tool: name, interpolation: { escapeValue: false } };
   const close = () => localAiGuide.set(false);
   const pick = (next: GuideTool) => {
@@ -296,10 +309,7 @@ function LocalAiGuide() {
       case "start": {
         const command = tool === "claudeCode" || tool === "codex" ? COMMANDS[startOf[tool]] : "";
         return {
-          title: t(
-            presence.state === "gone" ? "localAi.guide.goneTitle" : "localAi.guide.startTitle",
-            said,
-          ),
+          title: t(goneShown ? "localAi.guide.goneTitle" : "localAi.guide.startTitle", said),
           body:
             command === "" ? (
               <div className={styles.plain}>
