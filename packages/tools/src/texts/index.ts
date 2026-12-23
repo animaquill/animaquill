@@ -19,7 +19,7 @@ export const DEFAULT_TEXTS: TextTable = {
   ...TYPE_TEXTS,
 };
 
-/** Where AI works: the browser has all seven parts, the instructions of MCP four of them. */
+/** Where AI works: the browser has all eight parts, the instructions of MCP four of them. */
 export type Entry = "browser" | "mcp";
 
 const PARTS_OF: Readonly<Record<Entry, readonly (typeof SYSTEM_PARTS)[number][]>> = {

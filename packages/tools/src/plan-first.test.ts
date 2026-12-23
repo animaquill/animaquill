@@ -72,7 +72,7 @@ describe("plan first", () => {
       expect(store.revisionId).toBe(revision);
       expect(store.exportFiles().files).toEqual(files);
       // Nothing is held back: the answer goes on reading, and hands over its plan.
-      expect(caller.answer.failedWrite).toBeFalsy();
+      expect(caller.answer.failed).toEqual([]);
       expect((await call("aq_timeline_read", {})).isError).toBe(false);
       const plan = await call("aq_propose", {
         kind: "plan",

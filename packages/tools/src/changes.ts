@@ -15,6 +15,7 @@ import {
 } from "@animaquill/core";
 import { fieldOf, nameOf, objectText } from "./context.ts";
 import { clipLine, transitionText } from "./lines.ts";
+import { TIME_KEYS, seconds, shownTimes } from "./times.ts";
 
 /** What a batch did to one object, for the summary of a turn and for AI. */
 export interface ObjectChange {
@@ -23,7 +24,7 @@ export interface ObjectChange {
   readonly timeline?: string;
   readonly name?: string;
   readonly change: "added" | "removed" | "changed";
-  /** Short texts, at most 40 characters each. */
+  /** Short texts, at most 40 characters each, but for the picture formats. */
   readonly fields?: readonly {
     readonly path: string;
     readonly before?: string;
@@ -36,6 +37,8 @@ export interface ObjectChange {
 }
 
 const MAX_TEXT = 40;
+/** How much of the picture formats of a project shows: a project has a few, and each one counts. */
+const MAX_FORMATS = 200;
 
 /** What the project holds at a path. */
 export function valueAt(state: ProjectState, path: readonly string[]): unknown {
@@ -68,14 +71,33 @@ function animationText({ keys, before, after, modifiers }: Animation): string {
   return `animated (${parts.join(", ")})`;
 }
 
-/** A value in a few characters. */
+/** The picture formats of a project as people name them: "landscape 1920×1080, portrait 1080×1920". */
+export function formatsText(formats: unknown): string | undefined {
+  if (!Array.isArray(formats)) return undefined;
+  const parts = formats.map((format: unknown) => {
+    const { id, width, height, fps } = (format ?? {}) as Record<string, unknown>;
+    return `${String(id)} ${String(width)}×${String(height)}${typeof fps === "string" ? ` ${fps} fps` : ""}`;
+  });
+  const text = parts.join(", ");
+  return text.length > MAX_FORMATS ? `${text.slice(0, MAX_FORMATS - 1)}…` : text;
+}
+
+/** A value in a few characters, times as `seconds` has them. */
 export function shortText(value: unknown, field = ""): string {
   if (value === undefined) return "none";
   if (field === "enter" || field === "exit") return transitionText(value as never);
   if (typeof value === "object" && value !== null && isAnimation(value as never)) {
     return animationText(value as Animation);
   }
-  const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (field === "formats") return formatsText(value) ?? "none";
+  const isTime =
+    typeof value === "string" && TIME_KEYS.has(field.slice(field.lastIndexOf(".") + 1));
+  const text =
+    typeof value === "string"
+      ? isTime
+        ? seconds(value)
+        : value
+      : JSON.stringify(shownTimes(value));
   return [...text].length > MAX_TEXT ? `${[...text].slice(0, MAX_TEXT - 1).join("")}…` : text;
 }
 
@@ -243,8 +265,8 @@ export function changeLine(state: ProjectState, change: ObjectChange): string {
     if (clip) return `${who}: added, ${clipLine(clip).slice(clip.id.length).trim()}`;
   }
   if (change.change !== "changed") return `${who}: ${change.change}`;
-  const fields = (change.fields ?? []).map(
-    ({ path, before, after }) => `${path} ${before}→${after}`,
+  const fields = (change.fields ?? []).map(({ path, before, after }) =>
+    path === "formats" ? `${path} ${before} → ${after}` : `${path} ${before}→${after}`,
   );
   return `${who}: ${fields.join("; ")}`;
 }

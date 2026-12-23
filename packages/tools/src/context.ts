@@ -60,9 +60,12 @@ export function objectText(state: ProjectState, ref: ObjectRef): string {
   return `${kind}${named(ref.id, nameOf(state, ref))}`;
 }
 
-/** What of an object a path is about, as the parameters of operations name it: `start`, `properties.opacity`. */
+/**
+ * What of an object a path is about, as the parameters of operations name it: `start`,
+ * `properties.opacity`. The settings of the project lie right under its manifest, which has no id
+ * in its paths: `["manifest", "formats"]` is `formats`.
+ */
 export function fieldOf(path: readonly string[], ref: ObjectRef): string | undefined {
-  // The settings of the project lie right under its manifest, which has no id in its paths.
   if (ref.kind === "project") return path[0] === "manifest" ? path[1] : undefined;
   const at = path.indexOf(ref.id);
   const rest = at < 0 ? [] : path.slice(at + 1);

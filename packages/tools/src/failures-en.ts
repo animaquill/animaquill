@@ -7,6 +7,7 @@ import type {
 } from "@animaquill/core";
 import { BUILT_IN_TRANSITIONS, EFFECT_TYPES } from "@animaquill/schema";
 import { englishRule } from "./issues.ts";
+import { seconds, shownTimes } from "./times.ts";
 
 /**
  * What a failure says to AI, in English, from its code and parameters: what went wrong, and where
@@ -297,13 +298,25 @@ export function aiCode(code: FailureCode): string {
   return code;
 }
 
+/** The parameters of a failure with their times as results show them. */
+function shownParams(params: object): Readonly<Record<string, unknown>> {
+  const shown = shownTimes(params) as Readonly<Record<string, unknown>>;
+  const { length, longest, kind, id } = shown;
+  return {
+    ...shown,
+    ...(typeof length === "string" && { length: seconds(length) }),
+    ...(typeof longest === "string" && { longest: seconds(longest) }),
+    ...(kind === "key" && typeof id === "string" && { id: seconds(id) }),
+  };
+}
+
 /** What a failure says, without its code. */
 export function failureWords(failure: CommandFailure): string {
   const text = FAILURE_TEXTS[failure.code] as (
     params: Readonly<Record<string, unknown>>,
     failure: CommandFailure,
   ) => string;
-  return text(failure.params, failure);
+  return text(shownParams(failure.params), failure);
 }
 
 /** What a failure says, with its code first, as AI reads it. */

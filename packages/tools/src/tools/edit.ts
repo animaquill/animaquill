@@ -42,6 +42,7 @@ import {
   type TextTable,
 } from "../texts/index.ts";
 import { schemaOf, type ToolDefinition } from "../tool.ts";
+import { seconds } from "../times.ts";
 import type { ToolResult } from "../types.ts";
 
 /** How many new and resolved problems a result lists; how many changed objects is up to the pack. */
@@ -96,6 +97,75 @@ function notForAi(name: string, where: string): ToolResult | undefined {
     return error("not-allowed", `${name} needs a file that only the user can pick.`);
   }
   return error("unknown-operation", `${name} is not an operation here.${use}`);
+}
+
+/** How each operation about clips names them: one (`clip`) or a list (`clips`), of ids or records. */
+let clipParams: ReadonlyMap<string, "clip" | "ids" | "records"> | undefined;
+
+function clipParamsOf(op: string): "clip" | "ids" | "records" | undefined {
+  if (!clipParams) {
+    const branches = (operationsParameter().items as { anyOf: readonly Record<string, unknown>[] })
+      .anyOf;
+    const found = new Map<string, "clip" | "ids" | "records">();
+    for (const { properties } of branches) {
+      const { op: name, clip, clips } = properties as Record<string, Record<string, unknown>>;
+      if (typeof name?.const !== "string") continue;
+      if (clip) found.set(name.const, "clip");
+      else if (clips) {
+        const items = clips.items as { readonly type?: string } | undefined;
+        found.set(name.const, items?.type === "object" ? "records" : "ids");
+      }
+    }
+    clipParams = found;
+  }
+  return clipParams.get(op);
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Operations take one clip as `clip` and several as `clips`, and which takes which is easy to get
+ * wrong: one clip given the other way is put as the operation has it. Anything that could mean more
+ * than one thing stays as it is, for the check to say.
+ */
+function withClips(args: unknown): unknown {
+  if (!isObject(args) || !Array.isArray(args.operations)) return args;
+  let changed = false;
+  const operations = args.operations.map((operation: unknown) => {
+    if (!isObject(operation) || typeof operation.op !== "string") return operation;
+    const takes = clipParamsOf(operation.op);
+    const { clip, clips, ...rest } = operation;
+    if (takes === "clip" && clip === undefined && Array.isArray(clips) && clips.length === 1) {
+      const [one] = clips as unknown[];
+      changed = true;
+      return isObject(one) ? { ...rest, ...one } : { ...rest, clip: one };
+    }
+    if (takes === "ids" && clips === undefined && typeof clip === "string") {
+      changed = true;
+      return { ...rest, clips: [clip] };
+    }
+    if (takes === "records") {
+      // Where it goes stands next to the clip, or in its record.
+      const { start, track, ...others } = rest;
+      const place = {
+        ...(start !== undefined && { start }),
+        ...(track !== undefined && { track }),
+      };
+      const one =
+        clips === undefined
+          ? clip
+          : Array.isArray(clips) && clips.length === 1 && clip === undefined
+            ? (clips as unknown[])[0]
+            : undefined;
+      if (typeof one === "string") {
+        changed = true;
+        return { ...others, clips: [{ clip: one, ...place }] };
+      }
+    }
+    return operation;
+  });
+  return changed ? { ...args, operations } : args;
 }
 
 const AI_NAMES = AI_OPERATIONS.map(({ name }) => name);
@@ -575,6 +645,9 @@ export const edit: ToolDefinition<EditArgs> = {
     return { ...schema, properties: { ...properties, operations: operationsParameter(texts) } };
   },
   writes: true,
+  target: ({ operations }) =>
+    operations === undefined ? undefined : { batch: JSON.stringify(operations) },
+  prepare: withClips,
   check: checkOperations,
   run: (call, args) => {
     const { store, host } = call;
@@ -608,7 +681,7 @@ export const edit: ToolDefinition<EditArgs> = {
       const gone = (value as { readonly removed?: readonly RemovedKeys[] } | undefined)?.removed;
       return (gone ?? []).map(
         ({ clip, track, path, times }) =>
-          `${clip ?? `track ${track}`} ${path} at ${times.join(", ")} (operations[${index}])`,
+          `${clip ?? `track ${track}`} ${path} at ${times.map(seconds).join(", ")} (operations[${index}])`,
       );
     });
     // Tracks the batch left without clips, which went with it: see `Tidying` in the core.

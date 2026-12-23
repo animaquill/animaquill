@@ -378,7 +378,7 @@ describe("asked before a change", () => {
     expect(asked.length).toBe(1);
     expect(store.revisionId).toBe(revision);
     // Not a failure of this answer, and no result to give again: the next answer asks.
-    expect(caller.answer.failedWrite).toBe(false);
+    expect(caller.answer.failed).toEqual([]);
     caller.beginAnswer();
     const again = call("aq_file_write", { ...CHANGES.aq_file_write, request_id: "behind" });
     await askedTimes(asked, 2);
@@ -405,7 +405,7 @@ describe("asked before a change", () => {
     expect(codeOf(await second)).toBe("not-run");
     expect(asked.length).toBe(1);
     expect(store.revisionId).toBe(revision);
-    expect(caller.answer.failedWrite).toBe(false);
+    expect(caller.answer.failed).toEqual([]);
     // The next answer, which read what they said, asks again.
     caller.beginAnswer();
     const again = call("aq_edit", CHANGES.aq_edit);

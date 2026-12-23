@@ -625,7 +625,7 @@ describe("the packs that come with AnimaQuill", () => {
     );
     expect(usePack(claude, "claude-opus-5-5").call).toEqual({
       reasoning: "medium",
-      maxOutputTokens: 32_000,
+      maxOutputTokens: 128_000,
       anthropic: { thinkingDisplay: "summarized" },
     });
     expect(usePack(claude, "anthropic/claude-fable-5-2").call.reasoning).toBe("high");

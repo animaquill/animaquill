@@ -5,8 +5,9 @@ import {
   type ClipState,
   type TimelineState,
 } from "@animaquill/core";
-import { formatTime, isAnimation, type Asset, type Transition } from "@animaquill/schema";
+import { isAnimation, type Asset, type Transition } from "@animaquill/schema";
 import { named, quoted } from "./context.ts";
+import { seconds } from "./times.ts";
 
 /**
  * Objects as results show them: one compact line each, the id first and unquoted, the name quoted,
@@ -16,7 +17,7 @@ import { named, quoted } from "./context.ts";
 
 const end = (clip: ClipState) => {
   try {
-    return formatTime(clipEnd(clip));
+    return seconds(clipEnd(clip));
   } catch {
     return "?";
   }
@@ -40,7 +41,7 @@ export function sourceText(source: unknown): string {
 /** A transition, as `fade(0.5)`. */
 export function transitionText(transition: Partial<Transition> | undefined): string {
   if (!transition) return "none";
-  return `${String(transition.type)}(${String(transition.duration ?? "?")})`;
+  return `${String(transition.type)}(${transition.duration === undefined ? "?" : seconds(String(transition.duration))})`;
 }
 
 /** One clip, as timeline lists show it. */
@@ -51,9 +52,9 @@ export function clipLine(clip: ClipState): string {
   const parts = [
     named(clip.id, clip.name),
     `track=${clip.track}`,
-    `${clip.start}..${end(clip)}`,
+    `${seconds(clip.start)}..${end(clip)}`,
     sourceText(clip.source),
-    ...(clip.offset !== undefined ? [`offset=${clip.offset}`] : []),
+    ...(clip.offset !== undefined ? [`offset=${seconds(clip.offset)}`] : []),
     ...(clip.loop ? ["loop"] : []),
     ...(clip.hidden ? ["hidden"] : []),
     ...(clip.draft ? ["draft"] : []),
@@ -71,7 +72,7 @@ export function clipLine(clip: ClipState): string {
 export function sectionsLine(timeline: TimelineState): string {
   const parts = placedSections(timeline).map((section) => {
     const own = section.follows ? " (no duration: ends with the last clip)" : "";
-    const span = `${formatTime(section.start)}..${formatTime(section.end)}`;
+    const span = `${seconds(section.start)}..${seconds(section.end)}`;
     return `${named(section.id, section.name)} ${span}${own}`;
   });
   return `sections: ${parts.join(" | ")}`;
@@ -84,9 +85,13 @@ export function assetLine(id: string, asset: Asset, uses = 0): string {
     named(id, asset.name),
     asset.kind === "image" && info?.duration !== undefined ? "image (moving)" : asset.kind,
     `path=${quoted(asset.path)}`,
-    ...(info?.duration !== undefined ? [`${info.duration}s`] : []),
+    ...(info?.duration !== undefined ? [`${seconds(info.duration)}s`] : []),
     ...(info?.width !== undefined && info.height !== undefined
       ? [`${info.width}x${info.height}`]
+      : []),
+    // Whether a video has sound, where the editor has found it out.
+    ...(asset.kind === "video" && info?.hasAudio !== undefined
+      ? [`audio=${info.hasAudio ? "yes" : "no"}`]
       : []),
     ...(asset.tags && asset.tags.length > 0
       ? [`tags=${asset.tags.map((tag) => quoted(tag)).join(",")}`]

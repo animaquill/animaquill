@@ -1,4 +1,5 @@
 import type { ImageFrame } from "@animaquill/agent";
+import { seconds } from "@animaquill/tools";
 
 /**
  * Pictures that go with a message to AI: a frame of the project, rendered as the export renders it,
@@ -148,7 +149,7 @@ export function pictureNote(
     frame.timelineName && frame.timelineName !== frame.timeline
       ? `"${frame.timelineName}" (${frame.timeline})`
       : frame.timeline;
-  return `[image ${number}: the frame of timeline ${named} at t=${frame.t} (${frame.timecode}), as the export renders it, ${width}×${height}]`;
+  return `[image ${number}: the frame of timeline ${named} at t=${seconds(frame.t)} (${frame.timecode}), as the export renders it, ${width}×${height}]`;
 }
 
 /** A size of a file as people read it. */

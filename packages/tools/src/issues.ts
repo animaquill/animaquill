@@ -16,7 +16,7 @@ const RULES: Readonly<Record<string, string>> = {
   "颜色要写成 #rrggbb 或 #rrggbbaa": 'a color such as "#rrggbb" or "#rrggbbaa"',
   "只支持 https 地址": "an https address",
   '时间要写成字符串，单位是秒，比如 "12.5" 或 "1001/30000"':
-    'a time: seconds as a string, such as "12.5" or "1001/30000"',
+    'a time: seconds as a string, such as "12.5"',
   '帧率要写成字符串，比如 "30" 或 "30000/1001"':
     'a frame rate as a string, such as "30" or "30000/1001"',
   "帧率要大于 0": "a frame rate above 0",

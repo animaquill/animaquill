@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CallerState } from "./caller.ts";
+import type { CallerState, WriteTarget } from "./caller.ts";
 import { withoutAddresses } from "./address.ts";
 import { Approvals, allowedStore, previewStore, type Approval } from "./approve.ts";
 import { failed, type Call } from "./context.ts";
@@ -9,6 +9,7 @@ import type { DetailLimits } from "./packs/detail.ts";
 import { othersOf } from "./since.ts";
 import { PARAM, textOf, type TextTable } from "./texts/index.ts";
 import type { JsonSchema, Tool, ToolAnnotations, ToolHost, ToolResult } from "./types.ts";
+import { exactTimes } from "./times.ts";
 
 /** How many things wrong with parameters one error lists. */
 const MAX_ISSUES = 5;
@@ -25,8 +26,15 @@ export interface ToolDefinition<P> {
   readonly describe?: (texts: TextTable) => string;
   /** The schema of parameters as the model sees it, where it is not the one zod makes. */
   readonly inputSchema?: (texts: TextTable) => JsonSchema;
-  /** It changes the project: one failure holds back the changes after it in the same answer. */
+  /**
+   * It changes the project: one failure holds back the changes after it in the same answer that may
+   * go by it, as `target` tells.
+   */
   readonly writes?: boolean;
+  /** What a change is of, from its parameters, also those that do not fit; unknown where left out. */
+  readonly target?: (args: Readonly<Record<string, unknown>>) => WriteTarget;
+  /** Other ways to write the parameters that mean one thing, put as the schema has them. */
+  readonly prepare?: (args: unknown) => unknown;
   /** More checks of parameters than the schema has, as the lines of an error. */
   readonly check?: (args: P, texts: TextTable) => ToolResult | undefined;
   run(call: Call, args: P): ToolResult | Promise<ToolResult>;
@@ -134,7 +142,7 @@ export function paramsError(error: z.ZodError, schema: z.ZodType, input: unknown
 
 /** The text of a call that was not run, because of what came before it in the same answer. */
 const NOT_RUN_FAILED =
-  "error not-run: an earlier change in this answer failed, so this one was not run; the same call in a later answer runs. Nothing was written.";
+  "error not-run: an earlier change in this answer that this one may go by failed, so this one was not run; the same call in a later answer runs. Nothing was written.";
 const NOT_RUN_WAITING =
   "error not-run: this answer asked the user a question, so this change was not run; the turn is waiting for the user.";
 const NOT_RUN_DECLINED =
@@ -206,9 +214,15 @@ export function makeTool<P>(
     ...(writes && { destructiveHint: false, idempotentHint: false }),
     openWorldHint: false,
   };
-  const parse = (args: unknown): { ok: true; value: P } | { ok: false; error: ToolResult } => {
+  const targetOf = (args: unknown): WriteTarget =>
+    typeof args === "object" && args !== null
+      ? definition.target?.(args as Readonly<Record<string, unknown>>)
+      : undefined;
+  const prepare = (args: unknown): unknown => definition.prepare?.(args) ?? args;
+  const parse = (given: unknown): { ok: true; value: P } | { ok: false; error: ToolResult } => {
     // A link of the editor pasted as it is (aq://object/…, aq://time?…) stands for its id or time.
-    const parsed = params.safeParse(withoutAddresses(args ?? {}));
+    const args = withoutAddresses(prepare(given ?? {}));
+    const parsed = params.safeParse(args);
     if (!parsed.success) return { ok: false, error: paramsError(parsed.error, params, args) };
     const extra = definition.check?.(parsed.data, texts);
     return extra ? { ok: false, error: extra } : { ok: true, value: parsed.data };
@@ -218,10 +232,10 @@ export function makeTool<P>(
   const blocked = (): ToolResult | undefined =>
     writes && host.planFirst?.() === true ? failed(PLAN_FIRST) : undefined;
   /** What holds back a change in this answer: a question asked, a change not allowed or failed. */
-  const heldBack = (): ToolResult | undefined => {
+  const heldBack = (args: P): ToolResult | undefined => {
     if (caller.answer.proposed) return failed(NOT_RUN_WAITING);
     if (caller.answer.declined) return withData(failed(NOT_RUN_DECLINED), { afterDeclined: true });
-    if (caller.answer.failedWrite) return failed(NOT_RUN_FAILED);
+    if (caller.heldByFailure(targetOf(args))) return failed(NOT_RUN_FAILED);
     return undefined;
   };
   /**
@@ -262,7 +276,7 @@ export function makeTool<P>(
     if (known === "other") return { result: failed(OTHER_REQUEST(kept.request)), untried: true };
     if (known) return { result: known, untried: true };
     // What came of the changes asked before it, while it waited its turn.
-    const held = heldBack();
+    const held = heldBack(args);
     if (held) return { result: held, untried: true };
     const { store } = call;
     if (host.store() !== store) return { result: failed(CLOSED), untried: true };
@@ -332,6 +346,7 @@ export function makeTool<P>(
     description,
     inputSchema,
     annotations,
+    ...(definition.prepare && { prepare }),
     validate: (args) => {
       caller.answerIs(host.answer?.());
       const gate = blocked();
@@ -339,7 +354,7 @@ export function makeTool<P>(
       const parsed = parse(args);
       if (parsed.ok) return undefined;
       // The call came from the model and goes no further: a failed change holds back the rest.
-      if (writes) caller.hold("failed");
+      if (writes) caller.hold("failed", targetOf(args));
       return parsed.error;
     },
     run: async (args) => {
@@ -348,7 +363,7 @@ export function makeTool<P>(
       if (gate) return gate;
       const parsed = parse(args);
       if (!parsed.ok) {
-        if (writes) caller.hold("failed");
+        if (writes) caller.hold("failed", targetOf(args));
         return parsed.error;
       }
       const store = host.store();
@@ -360,6 +375,9 @@ export function makeTool<P>(
       // A dry run writes nothing: there is nothing to keep from doing twice.
       const request = rest.dry_run === true ? undefined : given;
       const key = JSON.stringify(rest);
+      // Times as results round them, back to the exact ones they stand for. After the key: the same
+      // call sent again is the same, whatever the project became meanwhile.
+      const value = exactTimes(store.getState(), parsed.value);
       if (writes) {
         if (request !== undefined) {
           const known = caller.resultOf(request, key);
@@ -368,20 +386,20 @@ export function makeTool<P>(
           }
           if (known) return known;
         }
-        const held = heldBack();
+        const held = heldBack(value);
         if (held) return held;
       }
       if (writes) caller.own.add(host.origin());
       const call: Call = { host, caller, store, texts, tool: name, limits };
       if (writes && rest.dry_run !== true) {
-        const inHand = await handsOff(call, parsed.value);
+        const inHand = await handsOff(call, value);
         if (inHand) {
           // As any change that failed, but nothing was tried: sent again, it is a new call.
-          caller.hold("failed");
+          caller.hold("failed", targetOf(value));
           return inHand;
         }
         // What came of the changes beside it, while it waited.
-        const held = heldBack();
+        const held = heldBack(value);
         if (held) return held;
       }
       // Read once for the call: people may turn it on or off meanwhile, for the next call.
@@ -394,8 +412,8 @@ export function makeTool<P>(
       caller.keepState(at, store.getState());
       const others = othersOf(call);
       const asked = ask
-        ? await approvals.inTurn(() => allowed(call, parsed.value, ask, { request, key }))
-        : { result: await definition.run(call, parsed.value) };
+        ? await approvals.inTurn(() => allowed(call, value, ask, { request, key }))
+        : { result: await definition.run(call, value) };
       const { result } = asked;
       caller.keepState(store.revisionId, store.getState());
       const last = caller.lastCall === undefined ? undefined : store.revisionOf(caller.lastCall);
@@ -403,7 +421,9 @@ export function makeTool<P>(
       if (last === undefined || now === undefined || now >= last) caller.lastCall = at;
       caller.told(store, at);
       const busy = result.data?.busy !== undefined;
-      if (writes && result.isError && (!asked.untried || busy)) caller.hold("failed");
+      if (writes && result.isError && (!asked.untried || busy)) {
+        caller.hold("failed", targetOf(value));
+      }
       // What others changed goes to the model as a line, and to people as data with the result.
       const told = others.line ? { ...result, text: `${result.text}\n${others.line}` } : result;
       const done =

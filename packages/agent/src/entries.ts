@@ -1,4 +1,4 @@
-import type { AgentFrom, SelectionFacts, TextsUsed } from "@animaquill/tools";
+import { type AgentFrom, type SelectionFacts, type TextsUsed, shownLinks } from "@animaquill/tools";
 
 /**
  * A conversation with AI, as this editor keeps it. This is our own shape and not the one of the
@@ -192,6 +192,13 @@ export interface AssistantEntry {
   /** When the answer was over, in milliseconds since 1970; `at` is when its request went out. */
   readonly endedAt?: number;
 }
+
+/**
+ * An answer whose words were cut off at the limit of their length. The answer after it in the same
+ * turn goes on right where it stopped, so people read them as one (see `GO_ON` in `pi.ts`).
+ */
+export const wasCut = (entry: ChatEntry): boolean =>
+  entry.role === "assistant" && entry.end === "length" && entry.calls.length === 0;
 
 /**
  * The tokens of one request and its answer, as the service counted them. The cost, in US dollars,
@@ -479,7 +486,8 @@ export function promptOf(
       ? `${image.note.slice(0, -1)} — not attached: ${why}]`
       : `${image.note} (not attached: ${why})`;
   });
-  const said = entry.from ? framedMessage(entry.from, entry.text, entry.seal) : entry.text;
+  const written = shownLinks(entry.text);
+  const said = entry.from ? framedMessage(entry.from, written, entry.seal) : written;
   const words = entry.since === undefined ? said : `${said}\n\n${entry.since}`;
   const text = entry.plan ? `${words}\n\n${PLAN_FIRST_LINE}` : words;
   return notes.length === 0 ? text : `${text}\n\n${notes.join("\n")}`;

@@ -25,6 +25,32 @@ const KEPT_STATES = 40;
 /** The version of what `toJSON` gives, for reading it back later. */
 const SNAPSHOT_VERSION = 1;
 
+/**
+ * What a change is of, to tell whether a later one goes by it: a file, or a batch of operations with
+ * its text, where the ids it names are. Undefined where it cannot be told.
+ */
+export type WriteTarget = { readonly file: string } | { readonly batch: string } | undefined;
+
+/** Files that belong together: those of one scene or sound, else a file by itself. */
+function ownerOf(path: string): string {
+  const [top, owner] = path.split("/");
+  return (top === "scenes" || top === "sounds") && owner ? `${top}/${owner}` : path;
+}
+
+/**
+ * Whether a change may go by one that failed before it, which then holds it back. A batch may go by
+ * anything, as a clip by what the code of its scene became. A file goes by files of the same scene or
+ * sound, and by a batch that names it or the scene or sound it is in.
+ */
+function goesBy(next: WriteTarget, failed: WriteTarget): boolean {
+  if (next === undefined || failed === undefined || "batch" in next) return true;
+  if ("file" in failed) return ownerOf(next.file) === ownerOf(failed.file);
+  const owner = ownerOf(next.file);
+  if (owner === next.file) return failed.batch.includes(JSON.stringify(next.file));
+  const id = JSON.stringify(owner.slice(owner.indexOf("/") + 1));
+  return failed.batch.includes(id) || failed.batch.includes(`${owner}/`);
+}
+
 /** Where a list goes on, for the call that asks for its next part. */
 export interface Cursor {
   readonly tool: string;
@@ -145,7 +171,12 @@ export class CallerState {
   /** The project at the revisions results told of, for as long as the page: never kept with it. */
   readonly #states = new Map<RevisionId, ProjectState>();
   /** What happened so far in the answer of the model that is running, see `beginAnswer`. */
-  answer = { failedWrite: false, proposed: false, declined: false };
+  answer: {
+    /** What the changes that failed are of. */
+    failed: WriteTarget[];
+    proposed: boolean;
+    declined: boolean;
+  } = { failed: [], proposed: false, declined: false };
   /** Which answer `answer` is of, as the host numbers them, see `answerIs`. */
   #answerId: string | undefined;
   /** When what holds back changes happened, see `answerIs`. */
@@ -271,13 +302,13 @@ export class CallerState {
 
   /**
    * A new answer of the model begins, with the calls it makes together: one of them that asks the
-   * user, or a change that failed, holds back the changes after it in the same answer. The host
-   * says so, once for each answer: with this, or with `ToolHost.answer`. A host that does neither
-   * gets the hold let go after `HOLD_MS`, so that one failure never holds back the rest of a
-   * conversation: the calls of one answer run right after each other.
+   * user holds back the changes after it in the same answer, one that failed those that may go by
+   * it. The host says so, once for each answer: with this, or with `ToolHost.answer`. A host that
+   * does neither gets the hold let go after `HOLD_MS`, so that one failure never holds back the rest
+   * of a conversation: the calls of one answer run right after each other.
    */
   beginAnswer(): void {
-    this.answer = { failedWrite: false, proposed: false, declined: false };
+    this.answer = { failed: [], proposed: false, declined: false };
   }
 
   /** The answer a call is of, by the host's id of it, before the call: another one begins anew. */
@@ -287,19 +318,24 @@ export class CallerState {
       this.#answerId = id;
       return;
     }
-    const held = this.answer.failedWrite || this.answer.proposed || this.answer.declined;
+    const held = this.answer.failed.length > 0 || this.answer.proposed || this.answer.declined;
     if (held && this.#now() - this.#heldAt > HOLD_MS) this.beginAnswer();
   }
 
   /**
-   * Holds back the changes after this one in the same answer: it failed, it asked the user, or the
-   * user did not allow it.
+   * Holds back the changes after this one in the same answer: it failed (then only those that may go
+   * by it, see `heldByFailure`), it asked the user, or the user did not allow it.
    */
-  hold(why: "failed" | "asked" | "declined"): void {
+  hold(why: "failed" | "asked" | "declined", target?: WriteTarget): void {
     this.#heldAt = this.#now();
-    if (why === "failed") this.answer.failedWrite = true;
+    if (why === "failed") this.answer.failed.push(target);
     else if (why === "declined") this.answer.declined = true;
     else this.answer.proposed = true;
+  }
+
+  /** Whether a change that failed in this answer holds back one of this target. */
+  heldByFailure(next: WriteTarget): boolean {
+    return this.answer.failed.some((failed) => goesBy(next, failed));
   }
 
   /**

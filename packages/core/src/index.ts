@@ -350,7 +350,13 @@ export {
   type TrialSaved,
 } from "./trial.ts";
 export { INSTRUCTIONS_FILE, isSourceFile } from "./import-file.ts";
-export { INSTRUCTIONS_START, startingFiles } from "./instructions.ts";
+export {
+  INSTRUCTIONS_START,
+  MAX_PROJECT_NOTES,
+  projectNotes,
+  startingFiles,
+  withProjectNotes,
+} from "./instructions.ts";
 export {
   PROJECT_FOLDERS,
   inRanks,

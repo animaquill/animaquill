@@ -94,6 +94,7 @@ const System = z.strictObject({
   intro: PartEdit.optional(),
   project: PartEdit.optional(),
   work: PartEdit.optional(),
+  craft: PartEdit.optional(),
   rules: PartEdit.optional(),
   extra: PartEdit.optional(),
   guard: PartEdit.optional(),

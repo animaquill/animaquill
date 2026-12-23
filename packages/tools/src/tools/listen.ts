@@ -5,11 +5,12 @@ import {
   timelineLength,
   type ProjectState,
 } from "@animaquill/core";
-import { Time, compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
+import { Time, compare, parseTime, toSeconds } from "@animaquill/schema";
 import { z } from "zod";
 import { answer, failed, named } from "../context.ts";
 import { mostLike } from "../similar.ts";
 import { PARAM } from "../texts/index.ts";
+import { seconds as timeText } from "../times.ts";
 import type { ToolDefinition } from "../tool.ts";
 import type { Heard, ListenFailure } from "../types.ts";
 
@@ -188,7 +189,7 @@ export const audioAnalyze: ToolDefinition<Params> = {
     const to = args.range ? toSeconds(parseTime(args.range.to)) : (sound?.end ?? end);
     if (args.range && compare(parseTime(args.range.to), length) > 0)
       return failed(
-        `error out-of-range: range.to ${args.range.to} is past the end of timeline ${timeline}, which is ${formatTime(length)} long.`,
+        `error out-of-range: range.to ${args.range.to} is past the end of timeline ${timeline}, which is ${timeText(length)} long.`,
       );
     if (to - from <= 0)
       return failed(`error out-of-range: timeline ${timeline} is empty; there is nothing to hear.`);

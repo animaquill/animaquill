@@ -279,9 +279,9 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
     text: lines(
       "# Times and frames",
       "",
-      'Times are strings of exact seconds: "12.5", or a fraction where nine decimals are not exact, such as "1001/30000". The editor also reads other forms, such as "0.50" or "2/4", and writes them back as "0.5". Moments are 0 or more; durations are more than 0.',
+      'Times are strings of seconds: "12.5". The editor keeps them exact, and results round them to three decimals: "8.733" for frame 262 at 30 frames a second. A time of three decimals given back means the exact moment of the project it stands for, or else the frame there, so what a result says can be used as it is. Moments are 0 or more; durations are more than 0.',
       "",
-      'Frames: frame n at a frame rate f is the time n / f. At "30" frame 45 is "1.5"; at "30000/1001" it is 45 × 1001 / 30000, "45045/30000". aq_project_status gives the frame rate of the project (fps); times do not depend on it.',
+      'Frames: frame n at a frame rate f is the time n / f. At "30" frame 45 is "1.5" and frame 262 "8.733"; at "30000/1001" frame 45 is "1.502". aq_project_status gives the frame rate of the project (fps); times do not depend on it.',
       "",
       "Three clocks:",
       "- The timeline: start of clip.add and clip.move, start and end of clip.trim, at of clip.split, time of markers, from and to of aq_timeline_read.",

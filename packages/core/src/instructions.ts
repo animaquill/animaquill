@@ -18,6 +18,34 @@ This folder is an AnimaQuill project: a video made of timelines, clips, HTML sce
 
 `;
 
+/** The heading that the ways of a project go below, in `INSTRUCTIONS_START`. */
+const NOTES_HEADING = /^##[ \t]+This project[ \t]*\r?$/im;
+
+/** How much of the notes of a project AI gets with its overview, in characters. */
+export const MAX_PROJECT_NOTES = 4000;
+
+/** Where the notes of a project begin in its AGENTS.md: below their heading, or all of it without. */
+function notesFrom(text: string): number {
+  const heading = NOTES_HEADING.exec(text);
+  return heading ? heading.index + heading[0].length : 0;
+}
+
+/**
+ * What AGENTS.md says of this very project, which AI gets in every conversation: what is below
+ * "## This project", or the whole file where people wrote one of their own without that heading.
+ */
+export const projectNotes = (text: string | undefined): string =>
+  text === undefined ? "" : text.slice(notesFrom(text)).trim();
+
+/** AGENTS.md with other notes: the rest stays as it is. A project without the file gets a new one. */
+export function withProjectNotes(text: string | undefined, notes: string): string {
+  const file = text ?? INSTRUCTIONS_START;
+  const from = notesFrom(file);
+  const said = notes.trim();
+  const body = said === "" ? "" : `${said}\n`;
+  return from === 0 ? body : `${file.slice(0, from).trimEnd()}\n\n${body}`;
+}
+
 /** The files a new project starts with, besides its documents. */
 export const startingFiles = (): Readonly<Record<string, string>> => ({
   [INSTRUCTIONS_FILE]: INSTRUCTIONS_START,

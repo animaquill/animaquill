@@ -452,6 +452,11 @@ export interface Tool {
    * failed change for what comes after it in the same answer, as when `run` finds it.
    */
   validate(args: unknown): ToolResult | undefined;
+  /**
+   * The arguments as the parameters have them, where the model put them another way that means the
+   * same: for hosts that check them against `inputSchema` themselves. `validate` and `run` do it.
+   */
+  readonly prepare?: (args: unknown) => unknown;
   run(args: unknown): Promise<ToolResult>;
 }
 

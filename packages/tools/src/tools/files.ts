@@ -1,4 +1,4 @@
-import { entryOf, type ProjectState } from "@animaquill/core";
+import { entryOf, type ProjectState, INSTRUCTIONS_FILE } from "@animaquill/core";
 import { z } from "zod";
 import { describeChanges } from "../changes.ts";
 import { answer, failed, type Call } from "../context.ts";
@@ -18,8 +18,16 @@ import { notInFolder } from "../problems-en.ts";
 const MAX_SHOWN = 30;
 const AROUND = 2;
 
+/** What a result says of code besides its syntax; AGENTS.md is no code. */
+const codeFacts = async (path: string, text: string): Promise<readonly string[]> =>
+  path === INSTRUCTIONS_FILE ? [] : [`syntax: ${await syntaxOf(path, text)}`, RUNTIME];
+
 const RUNTIME =
   "Errors it throws as it runs show in aq_render_frames, which shows its picture too, and in aq_check_run: both run it.";
+
+/** What a change of a file is of, see `WriteTarget`. */
+const fileOf = ({ path }: Readonly<Record<string, unknown>>) =>
+  typeof path === "string" ? { file: path } : undefined;
 
 const request = z.string().max(64).optional().describe(PARAM);
 
@@ -60,7 +68,7 @@ function write(
   );
   if (result.ok && call.preview) return { after: result.state };
   if (result.ok) {
-    call.caller.changedCode.add(path);
+    if (path !== INSTRUCTIONS_FILE) call.caller.changedCode.add(path);
     // What the caller wrote all of, it knows all of; what it changed parts of, as it knew it before.
     const lines = text.split("\n").length;
     call.caller.readFile(
@@ -145,6 +153,7 @@ export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
   title: "Edit a code file",
   params: FileEditParams,
   writes: true,
+  target: fileOf,
   run: async (call, args) => {
     const state = call.store.getState();
     const before = entryOf(state.files, args.path);
@@ -206,9 +215,8 @@ export const fileEdit: ToolDefinition<z.output<typeof FileEditParams>> = {
       [
         `edited ${args.path}: ${count} replacement${count === 1 ? "" : "s"}, now ${linesWord(text.split("\n").length)}`,
         ...changedLines(before, text),
-        `syntax: ${await syntaxOf(args.path, text)}`,
+        ...(await codeFacts(args.path, text)),
         ...missingLines(written.after, args.path, text),
-        RUNTIME,
         ...(call.preview === true ? [] : notInFolder(call.host, changes)),
       ],
       { changes },
@@ -230,8 +238,11 @@ function pathProblem(state: ProjectState, path: string): ToolResult | undefined 
   const refuse = (why: string) =>
     failed(`error path-not-allowed: ${path}: ${why} Nothing was written.`);
   if (top === "code") return owner ? undefined : refuse("a file under code/ needs a name.");
+  if (path === INSTRUCTIONS_FILE) return undefined;
   if (top !== "scenes" && top !== "sounds") {
-    return refuse("code files go under scenes/<scene id>/, sounds/<sound id>/ or code/.");
+    return refuse(
+      "code files go under scenes/<scene id>/, sounds/<sound id>/ or code/, and the notes of the project in AGENTS.md.",
+    );
   }
   const manifests = top === "scenes" ? state.scenes : state.sounds;
   if (name === "" || name === "scene.json" || name === "sound.json") {
@@ -252,6 +263,7 @@ export const fileWrite: ToolDefinition<z.output<typeof FileWriteParams>> = {
   title: "Write a code file",
   params: FileWriteParams,
   writes: true,
+  target: fileOf,
   run: async (call, args) => {
     const state = call.store.getState();
     const { path, text } = args;
@@ -299,9 +311,8 @@ export const fileWrite: ToolDefinition<z.output<typeof FileWriteParams>> = {
       call,
       [
         `wrote ${path} (${what})`,
-        `syntax: ${await syntaxOf(path, text)}`,
+        ...(await codeFacts(path, text)),
         ...missingLines(written.after, path, text),
-        RUNTIME,
         ...(call.preview === true ? [] : notInFolder(call.host, changes)),
       ],
       { changes },

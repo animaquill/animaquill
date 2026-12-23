@@ -35,7 +35,7 @@ describe("frames for AI", () => {
         frame: { timeline: "main", timelineName: "主时间轴", t: "73/6", timecode: "0:12/05" },
       }),
     ).toBe(
-      '[image 1: the frame of timeline "主时间轴" (main) at t=73/6 (0:12/05), as the export renders it, 1568×882]',
+      '[image 1: the frame of timeline "主时间轴" (main) at t=12.167 (0:12/05), as the export renders it, 1568×882]',
     );
     expect(pictureNote(2, { width: 800, height: 600 })).toBe(
       "[image 2: a picture the user added, 800×600]",
