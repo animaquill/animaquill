@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN" data-bg="none">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #77bce9;
+        color: #183c48;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+      }
+      :root {
+        --font-display: "Noto Sans SC", sans-serif;
+        --font-body: "Noto Sans SC", sans-serif;
+      }
+      h1,
+      p {
+        position: absolute;
+        margin: 0;
+        white-space: pre-line;
+        line-height: 1.16;
+        font-weight: 850;
+        letter-spacing: -0.03em;
+      }
+      #title {
+        left: 9vw;
+        top: 9.5vh;
+        font-size: 8.6vw;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas data-aq-layer="back"></canvas>
+    <h1 id="title" data-param="title" data-in="rise" data-split="char" data-at="0.15"></h1>
+    <script type="module" src="paint.js"></script>
+  </body>
+</html>

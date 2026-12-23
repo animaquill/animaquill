@@ -1,0 +1,26 @@
+{
+  "formatVersion": 1,
+  "id": "example-sky",
+  "name": "天空为什么是蓝的",
+  "languages": [
+    {
+      "id": "zh-CN",
+      "name": "中文"
+    }
+  ],
+  "formats": [
+    {
+      "id": "landscape",
+      "name": "横屏",
+      "width": 1920,
+      "height": 1080,
+      "fps": "30"
+    }
+  ],
+  "timelines": ["main"],
+  "cover": {
+    "timeline": "main",
+    "time": "2.3"
+  },
+  "description": "扁平插画的科普短片：阳光怎样被空气散开，傍晚又为什么变红。"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "光点动作拟音",
+  "entry": "fx.js",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "kind",
+      "name": "动作",
+      "type": "choice",
+      "default": "折光",
+      "options": ["折光", "散开", "特写", "汇入眼睛", "日落"]
+    }
+  ]
+}

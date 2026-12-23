@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN" data-bg="none">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #77bce9;
+        color: #183c48;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+      }
+      :root {
+        --font-display: "Noto Sans SC", sans-serif;
+        --font-body: "Noto Sans SC", sans-serif;
+      }
+      h1,
+      p {
+        position: absolute;
+        margin: 0;
+        white-space: pre-line;
+        line-height: 1.16;
+        font-weight: 850;
+        letter-spacing: -0.03em;
+      }
+      p {
+        white-space: nowrap;
+      }
+      #lead {
+        left: 9vw;
+        top: 10vh;
+        font-size: 3.9vw;
+      }
+      #number {
+        left: 9vw;
+        top: 17vh;
+        font-size: 26vw;
+        line-height: 1;
+      }
+      #number span {
+        font-size: 0.3em;
+        margin-left: 0.04em;
+      }
+      #red {
+        left: 45vw;
+        top: 32.4vh;
+        font-size: 3.4vw;
+      }
+      #blue {
+        left: 45vw;
+        top: 56.4vh;
+        font-size: 3.4vw;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas data-aq-layer="back"></canvas>
+    <p id="lead" data-param="lead" data-in="rise" data-at="0.05"></p>
+    <p id="number" data-in="pop" data-at="0.3">
+      <b id="value"></b><span id="unit" data-param="unit"></span>
+    </p>
+    <p id="red" data-param="red" data-in="fade" data-at="0.6"></p>
+    <p id="blue" data-param="violet" data-in="fade" data-at="0.9"></p>
+    <script type="module" src="paint.js"></script>
+  </body>
+</html>

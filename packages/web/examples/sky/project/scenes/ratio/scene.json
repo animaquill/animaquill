@@ -1,0 +1,69 @@
+{
+  "name": "约 6 倍",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "lead",
+      "name": "上面一行",
+      "type": "text",
+      "default": "蓝光被散开的程度，约是红光的"
+    },
+    {
+      "id": "ratio",
+      "name": "倍数",
+      "type": "number",
+      "default": 6,
+      "min": 1,
+      "max": 12
+    },
+    {
+      "id": "unit",
+      "name": "单位",
+      "type": "text",
+      "default": "倍"
+    },
+    {
+      "id": "red",
+      "name": "红光",
+      "type": "text",
+      "default": "红光"
+    },
+    {
+      "id": "violet",
+      "name": "蓝光",
+      "type": "text",
+      "default": "蓝光"
+    },
+    {
+      "id": "sky",
+      "name": "天空蓝",
+      "type": "color",
+      "default": "#77bce9"
+    },
+    {
+      "id": "cream",
+      "name": "奶油黄",
+      "type": "color",
+      "default": "#fff2c9"
+    },
+    {
+      "id": "coral",
+      "name": "珊瑚红",
+      "type": "color",
+      "default": "#e86e5e"
+    },
+    {
+      "id": "blue",
+      "name": "蓝光",
+      "type": "color",
+      "default": "#216bc8"
+    },
+    {
+      "id": "grass",
+      "name": "草地绿",
+      "type": "color",
+      "default": "#427968"
+    }
+  ]
+}

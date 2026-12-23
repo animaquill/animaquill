@@ -1,0 +1,37 @@
+{
+  "name": "一句话记住",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "ending",
+      "name": "收尾的话",
+      "type": "text",
+      "default": "天空的蓝，\n是散开的阳光。"
+    },
+    {
+      "id": "sky",
+      "name": "天空蓝",
+      "type": "color",
+      "default": "#77bce9"
+    },
+    {
+      "id": "cream",
+      "name": "奶油黄",
+      "type": "color",
+      "default": "#fff2c9"
+    },
+    {
+      "id": "coral",
+      "name": "珊瑚红",
+      "type": "color",
+      "default": "#e86e5e"
+    },
+    {
+      "id": "grass",
+      "name": "草地绿",
+      "type": "color",
+      "default": "#427968"
+    }
+  ]
+}

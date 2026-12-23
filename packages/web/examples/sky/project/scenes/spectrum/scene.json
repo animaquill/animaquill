@@ -1,0 +1,49 @@
+{
+  "name": "白光里的颜色",
+  "entry": "index.html",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "red",
+      "name": "红光的字",
+      "type": "text",
+      "default": "红光 波长长"
+    },
+    {
+      "id": "violet",
+      "name": "蓝光的字",
+      "type": "text",
+      "default": "蓝光 波长短"
+    },
+    {
+      "id": "sky",
+      "name": "天空蓝",
+      "type": "color",
+      "default": "#77bce9"
+    },
+    {
+      "id": "cream",
+      "name": "奶油黄",
+      "type": "color",
+      "default": "#fff2c9"
+    },
+    {
+      "id": "coral",
+      "name": "珊瑚红",
+      "type": "color",
+      "default": "#e86e5e"
+    },
+    {
+      "id": "blue",
+      "name": "蓝光",
+      "type": "color",
+      "default": "#216bc8"
+    },
+    {
+      "id": "grass",
+      "name": "草地绿",
+      "type": "color",
+      "default": "#427968"
+    }
+  ]
+}
