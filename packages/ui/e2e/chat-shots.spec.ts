@@ -287,6 +287,7 @@ test("the work of a turn waiting: a busy service, a quiet model; an answer cut s
   await page.setViewportSize({ width: 1600, height: 1000 });
   const waiting: Route[] = [];
   let busy = 0;
+  let isLong = false;
   await page.route(ANTHROPIC, (route) => {
     const sent = route.request().postDataJSON() as { messages?: { content: unknown }[] };
     const said = JSON.stringify(sent?.messages?.at(-1)?.content ?? "");
@@ -310,7 +311,9 @@ test("the work of a turn waiting: a busy service, a quiet model; an answer cut s
         });
       return void waiting.push(route);
     }
-    if (said.includes("长"))
+    if (said.includes("长")) isLong = true;
+    // Told to go on, it is cut short again, until the chat asks no more.
+    if (isLong)
       return fulfil(
         anthropicSays("这是一段很长的回答，写到一半就到了单次回答的上限……").replace(
           '"stop_reason":"end_turn"',

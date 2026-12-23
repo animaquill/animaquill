@@ -13,6 +13,7 @@ import {
 } from "@animaquill/core";
 import { isAnimation, type Animation } from "@animaquill/schema";
 import { changeLine, describeChanges, shortText, valueAt } from "./changes.ts";
+import { seconds } from "./times.ts";
 import type { CallerState } from "./caller.ts";
 import {
   existsIn,
@@ -334,16 +335,16 @@ function withKeys(
   const was = new Map(old.keys.map((key) => [key.time, key]));
   const is = new Map(next.keys.map((key) => [key.time, key]));
   const parts = [...new Set([...was.keys(), ...is.keys()])]
-    .toSorted((a, b) => Number(a) - Number(b))
+    .toSorted((a, b) => Number(seconds(a)) - Number(seconds(b)))
     .flatMap((time) => {
       const left = was.get(time);
       const right = is.get(time);
-      if (!left) return [`${time}s added ${shortText(right?.value)}`];
-      if (!right) return [`${time}s removed ${shortText(left.value)}`];
+      if (!left) return [`${seconds(time)}s added ${shortText(right?.value)}`];
+      if (!right) return [`${seconds(time)}s removed ${shortText(left.value)}`];
       if (deepEqual(left, right)) return [];
       return deepEqual(left.value, right.value)
-        ? [`${time}s easing`]
-        : [`${time}s ${shortText(left.value)}→${shortText(right.value)}`];
+        ? [`${seconds(time)}s easing`]
+        : [`${seconds(time)}s ${shortText(left.value)}→${shortText(right.value)}`];
     });
   if (parts.length === 0) return value;
   const more = parts.length > MAX_FIELDS ? ` and ${parts.length - MAX_FIELDS} more` : "";

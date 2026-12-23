@@ -11,7 +11,6 @@ import { Button, GroupPage, Segmented, SettingRow, Toggle, Fold } from "./parts.
 import { clearChats, usageOfChats, type ChatsUsage } from "./storage.ts";
 import styles from "./Settings.module.css";
 
-
 /** Where the code of the editor is, with its licence and its issues. */
 export const REPOSITORY = "https://github.com/animaquill/animaquill";
 

@@ -32,6 +32,7 @@ import {
   type Side,
 } from "../look-facts.ts";
 import { mostLike } from "../similar.ts";
+import { seconds } from "../times.ts";
 import { PARAM } from "../texts/index.ts";
 import type { ToolDefinition } from "../tool.ts";
 import type {
@@ -514,7 +515,7 @@ export const renderFrames: ToolDefinition<Params> = {
     }
     const plan = planOf(state, timeline, format.id) as RenderPlan;
     const length = timelineLength(timelineState);
-    const end = formatTime(length);
+    const end = seconds(length);
     const picture = pictureRect(plan.stage);
     const unit = format.width / plan.stage.width;
 

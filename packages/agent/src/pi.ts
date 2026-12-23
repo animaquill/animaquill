@@ -38,7 +38,25 @@ import { mistralConversationsApi } from "@earendil-works/pi-ai/api/mistral-conve
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import type { CallSettings, TextsUsed } from "@animaquill/tools";
-import { NOT_ATTACHED, framedMessage, promptOf, type MessageEntry, type MessageFrom, type AnswerEnd, type AnswerUsage, type AssistantEntry, type AttachedImage, type ChatEntry, type ImageRef, type PackNote, type SummaryEntry, type ToolEntry, type ToolPicture, type UserEntry, wasCut } from "./entries.ts";
+import {
+  NOT_ATTACHED,
+  framedMessage,
+  promptOf,
+  type MessageEntry,
+  type MessageFrom,
+  type AnswerEnd,
+  type AnswerUsage,
+  type AssistantEntry,
+  type AttachedImage,
+  type ChatEntry,
+  type ImageRef,
+  type PackNote,
+  type SummaryEntry,
+  type ToolEntry,
+  type ToolPicture,
+  type UserEntry,
+  wasCut,
+} from "./entries.ts";
 import type { ModelValues } from "./ai-settings.ts";
 import type { Inbox, Mail } from "./inbox.ts";
 import {

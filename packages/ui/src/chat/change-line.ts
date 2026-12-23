@@ -1,4 +1,11 @@
-import { type ProjectState, clipEnd, clipStart, entryOf, orderedTracks, projectFrameRate } from "@animaquill/core";
+import {
+  type ProjectState,
+  clipEnd,
+  clipStart,
+  entryOf,
+  orderedTracks,
+  projectFrameRate,
+} from "@animaquill/core";
 import type { TFunction } from "i18next";
 import type { ChangeRow, FieldRow } from "./change-rows.ts";
 import { fieldName, isNone, toldWords, type About, type ValueWords } from "./change-value.ts";

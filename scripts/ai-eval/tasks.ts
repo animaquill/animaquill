@@ -1,6 +1,6 @@
 import type { ProjectState } from "../../packages/core/src/index.ts";
-import { clipEnd, orderedSections } from "../../packages/core/src/index.ts";
-import { add, compare, parseTime } from "../../packages/schema/src/index.ts";
+import { clipEnd, placedSections } from "../../packages/core/src/index.ts";
+import { compare, parseTime } from "../../packages/schema/src/index.ts";
 import { bounces, changeOf, changes, isEmpty, wentRight, type Picture } from "./pictures.ts";
 
 /**
@@ -89,10 +89,9 @@ export const toNumber = (time: string): number => {
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
 export const lengthOf = (state: ProjectState): number => {
-  let length = parseTime("0");
-  for (const { duration } of orderedSections(main(state)))
-    length = add(length, parseTime(duration));
-  return Number(length.n) / Number(length.d);
+  // Where the last section ends: it can be without a duration of its own.
+  const { end } = placedSections(main(state)).at(-1) ?? { end: parseTime("0") };
+  return Number(end.n) / Number(end.d);
 };
 
 /** Where the last clip ends that is no sound. */

@@ -21,7 +21,6 @@ export {
 export { Approvals, type Approval, type ApproveRequest } from "./approve.ts";
 export { CallerState } from "./caller.ts";
 export { describeChanges, shortText, type ObjectChange } from "./changes.ts";
-export { describeChanges, type ObjectChange } from "./changes.ts";
 export type { AiName, OtherChange, OtherWho } from "./context.ts";
 export {
   MAX_TOLD,

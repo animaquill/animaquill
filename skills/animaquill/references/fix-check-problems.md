@@ -11,4 +11,4 @@
    - Codes that start with `unsupported-`: the project uses something this version of the editor does not do yet. Nothing in the project is wrong; they stay unless the user wants another way.
 4. `aq_check_run` again: the problem is gone when its line is.
 
-Scene code runs only in the editor: errors it throws are in the list once the editor has run the scene. When the first line of the answer says that it is from the files on the disk, no editor has the project open and no code has run; `aq_render_frames` opens the editor, runs the scenes in the frames it draws, and shows what they look like.
+`aq_check_run` runs the scenes and sounds whose code changed, in the editor, and says which did not run and why. When the first line of the answer says that it is from the files on the disk, no editor has the project open and no code has run; `aq_render_frames` opens the editor, runs the scenes in the frames it draws, and shows what they look like.

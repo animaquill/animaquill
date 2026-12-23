@@ -1,5 +1,4 @@
 import {
-  add,
   compare,
   divide,
   formatTime,
@@ -9,7 +8,7 @@ import {
   subtract,
   type Rational,
 } from "@animaquill/schema";
-import { clipEnd, orderedSections, projectFrameRate, type ProjectState } from "@animaquill/core";
+import { clipEnd, placedSections, projectFrameRate, type ProjectState } from "@animaquill/core";
 
 /**
  * Times as AI reads and writes them. The project keeps them exact, so a frame at 30 a second can be
@@ -129,10 +128,10 @@ function roundedTimes(state: ProjectState): ReadonlyMap<string, readonly string[
         // A clip whose times do not read: what checks the project says so.
       }
     }
-    let at = parseTime("0");
-    for (const section of orderedSections(timeline)) {
-      at = add(at, parseTime(section.duration));
-      keep(formatTime(at));
+    try {
+      for (const { end } of placedSections(timeline)) keep(formatTime(end));
+    } catch {
+      // The same: the last section can end with such a clip.
     }
   }
   for (const asset of Object.values(state.assets ?? {})) keepAll(asset.info);

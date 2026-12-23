@@ -72,7 +72,7 @@ function animationText({ keys, before, after, modifiers }: Animation): string {
 }
 
 /** The picture formats of a project as people name them: "landscape 1920×1080, portrait 1080×1920". */
-export function formatsText(formats: unknown): string | undefined {
+function formatsText(formats: unknown): string | undefined {
   if (!Array.isArray(formats)) return undefined;
   const parts = formats.map((format: unknown) => {
     const { id, width, height, fps } = (format ?? {}) as Record<string, unknown>;

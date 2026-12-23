@@ -63,12 +63,13 @@ export function useDetails(
   const shown = workbench.timeline.model?.id;
   const may = rows.some(({ change }) => mayOpen(change) !== "never");
   const seen = given ?? (may ? store?.beforeAfterOf(origin) : undefined);
+  const isAsked = given !== undefined;
   return useMemo(() => {
     const found = new Map<string, Detail>();
     if (!seen) return found;
     for (const { key, change } of rows) {
       if (mayOpen(change) === "never") continue;
-      const detail = detailOf(change, seen, shown, given !== undefined);
+      const detail = detailOf(change, seen, shown, isAsked);
       if (!detail) continue;
       const hasMore =
         detail.code !== undefined ||
@@ -79,7 +80,7 @@ export function useDetails(
       found.set(key, { detail, seen, hasMore });
     }
     return found;
-  }, [rows, seen, shown]);
+  }, [rows, seen, shown, isAsked]);
 }
 
 /**

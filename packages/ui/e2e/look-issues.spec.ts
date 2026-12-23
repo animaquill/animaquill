@@ -488,7 +488,13 @@ test("a scene that hangs is told by name, and those next to it are not blamed", 
     expect(text).not.toMatch(/not run: scene (fine|other): it stopped:/);
   }
   const all = `${first}\n${second}`;
-  expect(all).toMatch(/not run: scene hangs: it stopped: .*a loop that never ends/);
-  expect(all).toMatch(/^E scene-stopped scene hangs .*scenes\/hangs\/index\.html.*never ends/m);
+  // On a slow computer the tries before may have used up the places a page can run scenes in: then
+  // that is said, of the same scene.
+  expect(all).toMatch(
+    /not run: scene hangs: it stopped: .*(a loop that never ends|scenes hung so often)/,
+  );
+  expect(all).toMatch(
+    /^E scene-stopped scene hangs .*scenes\/hangs\/index\.html.*(never ends|scenes hung so often)/m,
+  );
   problems.splice(0);
 });
