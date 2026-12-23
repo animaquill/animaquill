@@ -1,5 +1,6 @@
 import type { FitTextOptions, SplitText, Target } from "aq/kit";
 import { complain } from "./complain.ts";
+import { isRunning } from "./numbers.ts";
 import { addPart, isUpright, noteMeasured, onBuilt, unit } from "./runtime.ts";
 import { someElements } from "./targets.ts";
 import { linesFor } from "./lines.ts";
@@ -10,15 +11,57 @@ const RUNNING = ".k-display, .k-title, .k-body, .k-caption, .k-eyebrow";
 /** Holds what the text of an element was before it was taken apart, for whoever reads the page. */
 const WHOLE = "data-k-text";
 
-/** The pieces of text in an element that show, in order. */
-function textsIn(element: Element): Text[] {
+/** The texts in an element that show, in order, and together those that nothing stands between. */
+function textsIn(element: Element): Text[][] {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  const texts: Text[] = [];
+  const runs: Text[][] = [];
   while (walker.nextNode()) {
     const text = walker.currentNode as Text;
-    if (text.data.trim() !== "") texts.push(text);
+    const last = runs.at(-1);
+    if (last && last.at(-1) === text.previousSibling) last.push(text);
+    else runs.push([text]);
   }
-  return texts;
+  return runs.filter((run) => run.some(({ data }) => data.trim() !== ""));
+}
+
+/** Words, or a number that runs, which stays the text it is. */
+type Part = string | Text;
+type Piece = readonly Part[];
+const wordsOf = (piece: Piece) =>
+  piece.map((part) => (typeof part === "string" ? part : part.data)).join("");
+
+/** What stays together in texts that follow each other. */
+function piecesIn(texts: readonly Text[]): Piece[] {
+  const ends: number[] = [];
+  for (const { length } of piecesOf(wordsOf(texts))) ends.push((ends.at(-1) ?? 0) + length);
+  const pieces: Piece[] = [];
+  let piece: Part[] = [];
+  let at = 0;
+  for (const text of texts) {
+    const end = at + text.length;
+    while (at < end) {
+      // A number that runs is not taken apart, whatever its digits are right now.
+      const to = isRunning(text) ? end : Math.min(ends[0] ?? end, end);
+      piece.push(
+        isRunning(text) ? text : text.data.slice(at - end + text.length, to - end + text.length),
+      );
+      at = to;
+      while (ends[0] !== undefined && ends[0] < at) ends.shift();
+      if (ends[0] !== at) continue;
+      ends.shift();
+      pieces.push(piece);
+      piece = [];
+    }
+  }
+  return pieces;
+}
+
+/** Puts something where a few texts are. They go first, as a number of them may be in what comes. */
+function replaceTexts(texts: readonly Text[], make: () => readonly (Node | string)[]): void {
+  const place = document.createTextNode("");
+  texts[0]?.before(place);
+  for (const text of texts) text.remove();
+  place.replaceWith(...make());
 }
 
 /** Whether a line break in the text of an element is one on the page. */
@@ -40,23 +83,31 @@ function breakBetweenWords(element: Element): void {
   // Split text already breaks between words, and this may come by more than once.
   if (element.closest(`[${WHOLE}]`) || element.querySelector(`wbr, [${WHOLE}], svg`)) return;
   trimBreaks(element);
-  for (const text of textsIn(element)) {
-    const pieces = piecesOf(text.data).map((piece) =>
-      isSpace(piece) ? piece : piece.replaceAll(" ", NBSP),
-    );
+  for (const texts of textsIn(element)) {
     const parts: (Node | string)[] = [];
     let run = "";
-    for (const piece of pieces) {
+    let isAfterSpace = true;
+    for (const piece of piecesIn(texts)) {
+      const space = isSpace(wordsOf(piece));
       // Space is a place to break already.
-      if (run !== "" && !isSpace(piece) && !isSpace(run.slice(-1))) {
+      if (!isAfterSpace && !space) {
         parts.push(run, document.createElement("wbr"));
         run = "";
       }
-      run += piece;
+      isAfterSpace = space;
+      for (const part of piece) {
+        if (typeof part === "string") run += space ? part : part.replaceAll(" ", NBSP);
+        else {
+          parts.push(run, part);
+          run = "";
+        }
+      }
     }
     parts.push(run);
-    if (parts.length > 1) text.replaceWith(...parts);
-    else if (run !== text.data) text.data = run;
+    const [text] = texts;
+    if (parts.length > 1 || !text || texts.length > 1) {
+      replaceTexts(texts, () => parts.filter((part) => part !== ""));
+    } else if (run !== text.data) text.data = run;
   }
   (element as HTMLElement).style.wordBreak = "keep-all";
 }
@@ -140,25 +191,30 @@ function splitOne(element: HTMLElement, { mask = false }: { readonly mask?: bool
   if (before && element.hasAttribute(WHOLE)) return before;
   noteMeasured();
   for (const wbr of element.querySelectorAll("wbr")) wbr.remove();
-  element.normalize();
   trimBreaks(element);
   element.setAttribute(WHOLE, element.textContent.trim());
   const chars: HTMLElement[] = [];
   const words: HTMLElement[] = [];
-  for (const text of textsIn(element)) {
-    const parts = piecesOf(text.data).map((piece) => {
-      if (isSpace(piece)) return piece;
+  for (const texts of textsIn(element)) {
+    const pieces = piecesIn(texts);
+    const partOf = (piece: Piece) => {
+      const said = wordsOf(piece);
+      if (isSpace(said)) return said;
       const word = span(mask ? "k-word k-mask" : "k-word");
-      for (const character of charactersOf(piece)) {
+      // A number that runs is one of them, however many digits it has.
+      const all: Part[] = piece.flatMap((part): Part[] =>
+        typeof part === "string" ? charactersOf(part) : [part],
+      );
+      for (const character of all) {
         const char = span("k-char");
-        char.textContent = character;
+        char.append(character);
         word.append(char);
-        if (!isSpace(character)) chars.push(char);
+        if (typeof character !== "string" || !isSpace(character)) chars.push(char);
       }
       words.push(word);
       return word;
-    });
-    text.replaceWith(...parts);
+    };
+    replaceTexts(texts, () => pieces.map(partOf));
   }
   let lines: readonly HTMLElement[] | undefined;
   const result: SplitText = {
@@ -221,22 +277,26 @@ function breakLines(
   }
   // What a run before made of it, after which a font came that has other widths.
   for (const br of element.querySelectorAll("br[data-k]")) br.remove();
-  const pieces = piecesOf(element.textContent.trim());
+  const pieces = piecesIn([...element.childNodes].filter((node) => node instanceof Text));
+  const isBlank = (piece: Piece | undefined) => piece !== undefined && isSpace(wordsOf(piece));
+  if (isBlank(pieces[0])) pieces.shift();
+  if (isBlank(pieces.at(-1))) pieces.pop();
+  const words = pieces.map(wordsOf);
   const room = Math.min(
     element.clientWidth || Number.POSITIVE_INFINITY,
     element.parentElement?.clientWidth || Number.POSITIVE_INFINITY,
   );
-  const widths = pieces.length > LONG ? undefined : widthsOf(element, pieces);
+  const widths = pieces.length > LONG ? undefined : widthsOf(element, words);
   if (!widths || !Number.isFinite(room)) return undefined;
-  const best = linesFor(pieces, widths, { room: room / unit(), max, most });
+  const best = linesFor(words, widths, { room: room / unit(), max, most });
   const parts = best.lines.flatMap(([from, to], index) => {
     const line = pieces
       .slice(from, to)
-      .filter((piece, at, all) => !(isSpace(piece) && (at === 0 || at === all.length - 1)));
-    const inner = line.flatMap((piece, at) =>
-      at > 0 && !isSpace(piece) && !isSpace(line[at - 1] as string)
-        ? [document.createElement("wbr"), piece]
-        : [piece],
+      .filter((piece, at, all) => !(isBlank(piece) && (at === 0 || at === all.length - 1)));
+    const inner = line.flatMap((piece, at): readonly (Node | string)[] =>
+      at > 0 && !isBlank(piece) && !isBlank(line[at - 1])
+        ? [document.createElement("wbr"), ...piece]
+        : piece,
     );
     if (index === 0) return inner;
     const br = document.createElement("br");

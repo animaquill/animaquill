@@ -2,13 +2,14 @@ import type { Ease, TweenOptions, TweenProperties } from "aq/kit";
 import { complain } from "./complain.ts";
 import { digitsOf } from "./format.ts";
 import { spring } from "./math.ts";
-import { countUp } from "./numbers.ts";
+import { countUp, runNumber } from "./numbers.ts";
 import { sway } from "./overlay.ts";
 import { drawPath, followPath } from "./paths.ts";
 import { aq, clipDuration, onPageReady, unit } from "./runtime.ts";
 import { springs } from "./springs.ts";
 import { fitText, splitText } from "./text.ts";
-import { stagger, timeline } from "./timeline.ts";
+import { isLate, stagger, timeline } from "./timeline.ts";
+import { ownOpacity } from "./track.ts";
 
 /**
  * The usual moves, written as attributes: `<p data-in="rise">`. Nothing here moves anything by
@@ -107,16 +108,6 @@ function easeOf(element: Moving): Ease | undefined {
   return Object.hasOwn(springs, name) ? springs[name as keyof typeof springs] : name;
 }
 
-/** What elements have when nothing moves them, from before anything here does. */
-const opacities = new WeakMap<Element, number>();
-function noteOpacity(element: Element): void {
-  const { style } = element as Moving;
-  // What somebody set in the editor is not of the page, and something with none was moved by code.
-  const isOwn = style.getPropertyPriority("opacity") === "";
-  opacities.set(element, (isOwn && Number(getComputedStyle(element).opacity)) || 1);
-}
-const opacityOf = (element: Element) => opacities.get(element) ?? 1;
-
 const clip = (left: string, right: string) => `inset(-50% ${right} -50% ${left})`;
 const WHOLE = clip("-20%", "-20%");
 const blur = (radius: number) => `blur(${radius * unit()}px)`;
@@ -188,7 +179,7 @@ function enter(element: Moving, at: number): void {
   if (parts.length === 0) return;
   const isPiece = split !== undefined && parts[0] !== element;
   // All parts of one are alike, and a move has one set of values.
-  const opacity = isPiece ? 1 : opacityOf(parts[0] as Element);
+  const opacity = isPiece ? 1 : ownOpacity(parts[0] as Element);
   const tween = { ...entranceOf(kind, opacity, isPiece), ...options };
   timeline().add(parts, delay === 0 ? tween : { ...tween, delay: stagger(delay) }, at);
 }
@@ -198,7 +189,7 @@ function exit(element: Moving): void {
   if (!kind) return;
   timeline().add(
     element,
-    { ...exitOf(kind, opacityOf(element)), duration: EXIT, ease: "inCubic" },
+    { ...exitOf(kind, ownOpacity(element)), duration: EXIT, ease: "inCubic" },
     Math.max(clipDuration() - LAST_FRAME - EXIT, 0),
   );
 }
@@ -222,37 +213,53 @@ function draw(element: Moving, at: number): void {
   drawPath(lines, { ...wayOf(element, at), stagger: gap });
 }
 
-const NUMBER = /-?\d[\d,]*(?:\.\d+)?/;
+/** The hyphen of COVID-19 is no minus. */
+const NUMBER = /(?:(?<![\p{L}\p{N}])-)?\d[\d,]*(?:\.\d+)?/u;
 
+/** The first text in an element that has all of `words` in it. */
+function textWith(element: Element, words: string): Text | undefined {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text;
+    if (text.data.includes(words)) return text;
+  }
+  return undefined;
+}
+
+/** Only the number runs. What is around it stays as it is, such as a small unit with its own style. */
 function count(element: Moving, at: number): void {
-  const text = element.textContent.trim();
-  const [written = ""] = NUMBER.exec(text) ?? [];
+  const [written = ""] = NUMBER.exec(element.textContent) ?? [];
   const given = amountOf(
     element,
     "count",
     "the number it gets to, or none for the one in its text",
     NaN,
   );
-  const inText = written === "" ? undefined : Number(written.replaceAll(",", ""));
+  const inText = Number(written.replaceAll(",", ""));
   const to = given === undefined || Number.isNaN(given) ? inText : given;
-  if (to === undefined) {
-    if (given !== undefined)
+  const from = amountOf(element, "from", "a number") ?? 0;
+  if (written === "") {
+    if (given === undefined) return;
+    if (Number.isNaN(given) || element.querySelector(":not(wbr, br)")) {
       complain(`${nameOf(element)} data-count: there is no number in its text`);
+    } else countUp(element, { from, to, ...wayOf(element, at) });
     return;
   }
-  const from = amountOf(element, "from", "a number") ?? 0;
-  if (inText === undefined) {
-    countUp(element, { from, to, ...wayOf(element, at) });
+  const text = textWith(element, written);
+  if (!text) {
+    complain(
+      `${nameOf(element)} data-count: ${written} is in more than one element; put it in one, <b data-count>${written}</b>`,
+    );
     return;
   }
   // It ends as it is written: 1957 is a year, 1,957 a number, and 3.50 keeps its last digit.
-  const start = text.indexOf(written);
+  const start = text.data.indexOf(written);
   const [, digits = ""] = to === inText ? written.split(".") : [];
-  countUp(element, {
+  runNumber([{ put: (...parts) => text.replaceWith(...parts) }], {
     from,
     to,
-    prefix: text.slice(0, start),
-    suffix: text.slice(start + written.length),
+    prefix: text.data.slice(0, start),
+    suffix: text.data.slice(start + written.length),
     separator: written.includes(",") ? "," : "",
     digits: Math.max(digits.length, digitsOf(to)),
     ...wayOf(element, at),
@@ -346,7 +353,10 @@ function checkNames(element: Moving): void {
 function startOf(element: Moving, before: number | undefined): number {
   const next = before === undefined ? 0 : before + STEP;
   const at = amountOf(element, "at", 'seconds, such as 1.2, or "+0.3" after the one before');
-  if (at === undefined) return next;
+  // As if it were not there, so that one sees the element all the same.
+  if (at === undefined || isLate(at, `${nameOf(element)} data-at="${element.dataset["at"]}"`)) {
+    return next;
+  }
   return element.dataset["at"]?.trim().startsWith("+") ? (before ?? 0) + at : at;
 }
 
@@ -358,16 +368,18 @@ function followAttributes(): void {
   // Text first, then its size, and only then can it be taken apart.
   for (const element of has("param")) write(element);
   for (const element of has("fit")) if (element instanceof HTMLElement) fit(element);
-  for (const element of elements) {
-    noteOpacity(element);
-    if (element.dataset["stagger"] !== undefined)
-      for (const one of itemsOf(element)) noteOpacity(one);
-  }
+  const starts = new Map<Moving, number>();
   let before: number | undefined;
   for (const element of elements) {
-    if (MOVES.some((name) => element.dataset[name] !== undefined)) {
-      const at = (before = startOf(element, before));
-      if (element.dataset["count"] !== undefined) count(element, at);
+    if (!MOVES.some((name) => element.dataset[name] !== undefined)) continue;
+    before = startOf(element, before);
+    starts.set(element, before);
+  }
+  // Numbers as well before the text around them is taken apart.
+  for (const element of has("count")) count(element, starts.get(element) ?? 0);
+  for (const element of elements) {
+    const at = starts.get(element);
+    if (at !== undefined) {
       if (element.dataset["in"] !== undefined) enter(element, at);
       if (element.dataset["draw"] !== undefined) draw(element, at);
       if (element.dataset["along"] !== undefined) along(element, at);

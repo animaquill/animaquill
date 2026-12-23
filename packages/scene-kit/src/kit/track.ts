@@ -40,6 +40,27 @@ interface Last {
 /** What starts last, by element and property. */
 const lasts = new WeakMap<Element, Map<string, Last>>();
 
+/** Whether something on a timeline moves this of an element. */
+export function isMoved(element: Element, property: string): boolean {
+  return lasts.get(element)?.get(property)?.track.gone === false;
+}
+
+function readOpacity(element: Element): number {
+  const { style } = element as HTMLElement | SVGElement;
+  // What somebody set in the editor is not of the page, and something with none was moved by code.
+  const isOwn = style.getPropertyPriority("opacity") === "";
+  return (isOwn && Number(getComputedStyle(element).opacity)) || 1;
+}
+
+/** From before the first timeline that moves it, which writes where it starts from at once. */
+const opacities = new WeakMap<Element, { readonly track: Track; readonly value: number }>();
+
+/** The opacity an element has where nothing moves it. */
+export function ownOpacity(element: Element): number {
+  const noted = opacities.get(element);
+  return noted && !noted.track.gone ? noted.value : readOpacity(element);
+}
+
 /** In seconds. What is set at a moment is a trace before it for anime, and at it for anybody else. */
 const seconds = (milliseconds: number) => Math.round(milliseconds * 1000) / 1e6;
 
@@ -71,6 +92,11 @@ class Track {
     options: Readonly<Record<string, unknown>>,
     at: number | PerTarget<number>,
   ): { start: number; end: number } {
+    if (options["opacity"] !== undefined) {
+      for (const element of elements) {
+        opacities.set(element, { track: this, value: ownOpacity(element) });
+      }
+    }
     const { _tail: before } = this.#timer as unknown as { _tail?: Move | null };
     this.#put(elements, options, at);
     const { _tail: tail } = this.#timer as unknown as { _tail: Move };

@@ -48,13 +48,19 @@ and the motion, as attributes and as calls.
 | `data-split="char"` (`word`, `line`) | its text comes in piece by piece |
 | `data-stagger="0.1"` | what is in it comes in one after the other, for lists and cards; with `data-split`, the gap between pieces |
 | `data-draw` | draws the lines of SVG, or all those in it |
-| `data-count` | the number in its text runs up to what is written, `about 128,400 people` too; `data-from` |
+| `data-count` | the first number in its text runs up to what is written, `about 128,400 people` too; `data-from`. The rest stays as it is |
 | `data-along="#path"` | moves along a path of SVG; `data-turn` points it where it goes, `data-settle` lets it hop at the end |
 | `data-loop` | `float pulse spin` for as long as the clip is; `data-period` seconds |
 | `data-param="id"` | its text is that param of the scene, and follows it |
 | `data-fit` | its type gets smaller until the text fits; `data-fit="190"` starts at 190 u |
 
 Attributes and calls go together, also for one element. What needs a loop, data or a camera is code.
+
+A large number with its small unit, on one line in every format:
+
+```html
+<p class="k-num" data-fit="300" data-count>384,400<span style="font-size: 0.3em"> 公里</span></p>
+```
 
 ## Motion as calls
 
@@ -100,10 +106,10 @@ did to the page is taken back first. Write text first, then `fitText`, then `spl
 
 Targets are a selector, an element or a list. A tween is `{ y: [from, to] }` for `x y scale scaleX
 rotate opacity color filter clipPath width` and any property of CSS, with `duration delay ease loop
-alternate`. `at` is seconds, `"+=0.2"` after everything, `"<"` the end and `"<<"` the start of the one
-before, or `"name+=0.3"`; without it, after everything. Eases are `in` `out` `inOut` with `Quad Cubic
-Quart Expo Sine Back Elastic Bounce`, `"linear"`, and `springs.soft`, `springs.pop`,
-`springs.bouncy`, which bring their own duration.
+alternate`; `transformOrigin`, where it grows from, holds from the start. `at` is seconds, `"+=0.2"`
+after everything, `"<"` the end and `"<<"` the start of the one before, or `"name+=0.3"`; without it,
+after everything. Eases are `in` `out` `inOut` with `Quad Cubic Quart Expo Sine Back Elastic Bounce`,
+`"linear"`, and `springs.soft`, `springs.pop`, `springs.bouncy`, which bring their own duration.
 
 <!-- calls -->
 - `scene(build)` Builds the scene, and builds it again when a parameter that `build` read has another value.

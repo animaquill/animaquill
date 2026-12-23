@@ -13,9 +13,9 @@ import type {
 import { complain } from "./complain.ts";
 import { keepTransform, letMove } from "./layout.ts";
 import { easeOf } from "./math.ts";
-import { noteMeasured, unit } from "./runtime.ts";
+import { clipDuration, noteMeasured, unit } from "./runtime.ts";
 import { someElements } from "./targets.ts";
-import { currentTrack } from "./track.ts";
+import { currentTrack, isMoved } from "./track.ts";
 
 const DEFAULTS = { duration: 0.8, ease: "outExpo" } as const;
 
@@ -24,6 +24,17 @@ const FOREVER = 3600;
 
 /** Nobody means a move of more than this, but 800 for 800 ms is an easy slip. */
 const TOO_LONG = 60;
+
+/** Says of a moment after the end of the clip that it was meant in milliseconds, when it was. */
+export function isLate(at: number, what: string): boolean {
+  // Only then does it matter how long the clip is, and a scene is built again when that changes. Half
+  // of a clip that was cut in two has moves after its end, so that alone is no mistake.
+  if (!(at > TOO_LONG) || at <= clipDuration() + TOO_LONG) return false;
+  complain(
+    `${what} is in seconds, and the clip ends at ${clipDuration()}; for ${at} ms write ${at / 1000}`,
+  );
+  return true;
+}
 
 /** What moves an element, and not what it looks like. */
 const TURNS = /^(scale|rotate|skew)/;
@@ -73,6 +84,17 @@ function settled(value: unknown, length: (number: number) => unknown): unknown {
 }
 const asIs = (number: number) => number;
 
+/** What a value ends as: "50% 100%" for `["0% 0%", "50% 100%"]`. */
+function goalOf(value: unknown): unknown {
+  if (Array.isArray(value)) return goalOf(value.at(-1));
+  if (typeof value === "function") {
+    return (...args: unknown[]) => goalOf((value as (...args: unknown[]) => unknown)(...args));
+  }
+  return typeof value === "object" && value !== null
+    ? goalOf((value as { to?: unknown }).to)
+    : value;
+}
+
 /** "cards+=0.3": what it counts from, and how far from there. */
 const POSITION = /^\s*(.*?)\s*(?:([+-])=\s*([\d.]+))?\s*$/s;
 
@@ -98,6 +120,20 @@ function prepareShape(shape: SVGElement, turns: boolean): void {
   if (turns && shape.style.transformOrigin === "") {
     shape.style.transformBox = "fill-box";
     shape.style.transformOrigin = "center";
+  }
+}
+
+/** Has elements turn and grow around `origin` from the start, if nothing else says where. */
+function placeOrigin(elements: readonly Element[], origin: unknown, isFirst: boolean): void {
+  for (const [index, element] of elements.entries()) {
+    const { style } = element as HTMLElement | SVGElement;
+    if (isShape(element)) style.transformBox = "fill-box";
+    if (!isFirst || isMoved(element, "transformOrigin")) continue;
+    style.transformOrigin = String(
+      typeof origin === "function"
+        ? (origin as (...args: unknown[]) => unknown)(element, index, elements)
+        : origin,
+    );
   }
 }
 
@@ -155,17 +191,23 @@ export function timeline(defaults: TimelineDefaults = {}): Timeline {
     add(targets: Target, tween: TweenProperties & TweenOptions, at?: Position) {
       const elements = someElements(targets, "timeline().add");
       if (elements.length === 0) return api;
-      const { loop, ...given } = tween;
+      const { loop, transformOrigin, ...given } = tween;
       const options: Record<string, unknown> = { ...given };
       const names = Object.keys(given);
       const turns = names.some((name) => TURNS.test(name));
+      const shapes = isShape(elements[0] as Element);
+      const u = shapes ? 1 : unit();
+      const origin =
+        transformOrigin === undefined
+          ? undefined
+          : settled(goalOf(transformOrigin), (number) => `${number * u}px`);
+      // Before the shapes get theirs, and there from the start, unless it is set at a moment.
+      if (origin !== undefined) placeOrigin(elements, origin, given.duration !== 0);
       if (names.some((name) => MOVES.test(name))) {
         letMove(elements);
         for (const element of elements) if (isShape(element)) prepareShape(element, turns);
         keepTransform(elements.filter((element) => element instanceof HTMLElement));
       }
-      const shapes = isShape(elements[0] as Element);
-      const u = shapes ? 1 : unit();
       for (const name of names) {
         if (NO_VALUE.has(name)) continue;
         const far = FAR[name];
@@ -189,6 +231,11 @@ export function timeline(defaults: TimelineDefaults = {}): Timeline {
           complain(`${name}: ${long} is in seconds; for ${long} ms write ${long / 1000}`);
         }
       }
+      if (typeof at === "number") isLate(at, `timeline().add(…, ${at})`);
+      else if (typeof at === "string") {
+        const [, name, , seconds = name] = POSITION.exec(at) ?? [];
+        isLate(Number(seconds), `timeline().add(…, "${at}")`);
+      }
       const once = typeof given.duration === "number" ? given.duration : duration;
       if (forever) {
         const turn = once + (given.loopDelay ?? 0);
@@ -201,7 +248,14 @@ export function timeline(defaults: TimelineDefaults = {}): Timeline {
               asIs,
             ) as PerTarget<number>)
           : positionOf(at);
-      last = track.add(elements, options, position);
+      if (origin !== undefined) {
+        // Not on its way while something grows from it: a bar would leave its ground.
+        const { delay = 0 } = options;
+        last = track.add(elements, { transformOrigin: origin, duration: 0, delay }, position);
+      }
+      if (origin === undefined || names.some((name) => !NO_VALUE.has(name))) {
+        last = track.add(elements, options, position);
+      }
       if (!forever) end = Math.max(end, last.end);
       return api;
     },

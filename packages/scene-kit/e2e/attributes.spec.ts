@@ -66,10 +66,24 @@ const PAIRS: Readonly<Record<string, readonly [string, string, string]>> = {
   ],
 };
 
+const LATER = `timeline().add("#later", { opacity: [0.3, 1], duration: 0.4 }, 1.6).add("#early", { opacity: [1, 0.2], duration: 0.4 }, 1.4);`;
+const LINES = `<p id="later" LATER>一</p><p id="early" style="opacity:0.8" EARLY>二</p>`;
+const MIXED = [
+  LINES.replace("LATER", 'data-in="rise"').replace("EARLY", 'data-in="fade" data-out="fade"'),
+  LINES.replace("LATER", "").replace("EARLY", ""),
+  `timeline().add("#later", { y: [50, 0], opacity: [0, 1] }, 0).add("#early", { opacity: [0, 0.8] }, 0.15)
+     .add("#early", { opacity: [0.8, 0], duration: 0.5, ease: "inCubic" }, ${END}); ${LATER}`,
+] as const;
+
 /** The attributes themselves, and what tells the undone `style` of one page from the other. */
 const plain = (look: string) => look.replaceAll(/;data-(?!k-)[\w-]+=[^;\n]*/g, "");
 
-for (const [name, [attributes, without, script]] of Object.entries(PAIRS)) {
+const ALL = {
+  ...PAIRS,
+  "moves of the code on the same elements, before the attributes": [...MIXED, code(LATER)],
+} as const;
+
+for (const [name, [attributes, without, script, own]] of Object.entries(ALL)) {
   test(`${name}: the same as with calls, in any order of frames`, async ({ page: tab }) => {
     const looks = async (html: string, frames: readonly number[]) => {
       const scene = await openKit(tab, html, { duration: DURATION });
@@ -85,7 +99,7 @@ for (const [name, [attributes, without, script]] of Object.entries(PAIRS)) {
       return found;
     };
     const calls = await looks(page(without, code(script)), FRAMES);
-    const said = await looks(page(attributes), FRAMES);
+    const said = await looks(page(attributes, own), FRAMES);
     expect(new Set(calls.values()).size).toBeGreaterThan(5);
     for (const at of FRAMES) {
       // The attributes of an element can be the same in another order.
@@ -186,7 +200,7 @@ test("the ball hops when it gets to the end of its way, and lies still", async (
 });
 
 test("a value that is not one is told with those there are", async ({ page: tab }) => {
-  const cases: readonly (readonly [string, string])[] = [
+  const cases: readonly (readonly [string, string, string?])[] = [
     [
       `<p id="x" data-in="slide">字</p>`,
       `<p id="x"> data-in="slide": it takes rise, fade, left, right, pop, wipe, blur`,
@@ -197,6 +211,8 @@ test("a value that is not one is told with those there are", async ({ page: tab 
     ],
     [`<p data-in="rise" data-at="soon">字</p>`, `data-at="soon": it takes seconds`],
     [`<p data-in="rise" data-for="600">字</p>`, `for 600 ms write 0.6`],
+    [`<p data-in="rise" data-at="500">字</p>`, `data-at="500" is in seconds`],
+    [`<p>一</p>`, `for 800 ms write 0.8`, `timeline().add("p", { opacity: [0, 1] }, 800);`],
     [`<p data-in="rise" data-ease="bouncy-out">字</p>`, `there is no ease "bouncy-out"`],
     [`<p data-in="rise" data-delay="1">字</p>`, `data-delay does nothing; write data-at`],
     [`<p data-split="char">字</p><p data-in="fade"></p>`, `data-split goes with data-in`],
@@ -206,6 +222,7 @@ test("a value that is not one is told with those there are", async ({ page: tab 
     ],
     [`<p data-loop="shake">字</p>`, `data-loop="shake": it takes float, pulse, spin`],
     [`<p data-count>字</p>`, `data-count: there is no number in its text`],
+    [`<p data-count><b>384</b>,<b>400</b></p>`, `384,400 is in more than one element`],
     [
       `<p data-param="titel">字</p>`,
       `data-param="titel": it takes the id of a param of scene.json`,
@@ -213,10 +230,90 @@ test("a value that is not one is told with those there are", async ({ page: tab 
     [`<i data-along="#rode">字</i>`, `data-along="#rode": it takes the path it follows`],
     [`<p data-draw>字</p>`, `data-draw: there is no line of SVG in it`],
   ];
-  for (const [body, said] of cases) {
-    const scene = await openKit(tab, page(body));
+  for (const [body, said, script] of cases) {
+    const scene = await openKit(tab, page(body, script && code(script)));
     await scene.seek(0);
     const problems = (await scene.problems()).map((problem) => JSON.stringify(problem));
     expect(problems.join("\n").replaceAll('\\"', '"'), body).toContain(said);
   }
+});
+
+test("a long clip has late moves, and one that was meant in milliseconds shows all the same", async ({
+  page: tab,
+}) => {
+  const long = await openKit(tab, page(`<p data-in="fade" data-at="100">字</p>`), {
+    duration: 120,
+  });
+  await long.seek(0);
+  expect(await problemsOf(long)).toEqual([]);
+  const short = await openKit(tab, page(`<p data-in="fade" data-at="500">字</p>`));
+  await short.seek(60);
+  expect(await short.read(() => getComputedStyle(document.querySelector("p")!).opacity)).toBe("1");
+});
+
+test("a number runs wherever it stands, and only the number", async ({ page: tab }) => {
+  const scene = await openKit(
+    tab,
+    page(
+      `<main>
+         <p class="k-body" data-count data-at="1">共 3 次，每次 5 秒</p>
+         <h2 class="k-title" data-count data-at="1">每天眨眼 15000 次</h2>
+         <h2 class="k-title" data-count data-at="1" data-fit="70">我们每天眨眼 15000 次，你知道吗？</h2>
+         <h2 class="k-title" data-count data-at="1" data-in="rise" data-split="char">约 128,400 人</h2>
+         <p data-in="rise" data-split="word">走了 <b data-count data-at="1">42</b> 天</p>
+         <p id="moon" data-count data-at="1"><b class="k-num" style="font-size:200px">384,400</b><span style="font-size:40px">公里</span></p>
+         <p class="k-body" id="virus" data-count data-at="1">COVID-19 来了</p>
+         <p class="k-body" id="code"></p>
+       </main>`,
+      code(`countUp("#code", { to: 7000, at: 1, prefix: "全程，约 ", suffix: " 公里，不远" });`),
+    ),
+  );
+  const said = () =>
+    scene.read(() =>
+      [...document.querySelectorAll("main > *")].map((one) =>
+        one.textContent.replaceAll(/\s+/g, " ").trim(),
+      ),
+    );
+  const START = [
+    "共 0 次，每次 5 秒",
+    "每天眨眼 0 次",
+    "我们每天眨眼 0 次，你知道吗？",
+    "约 0 人",
+    "走了 0 天",
+    "0公里",
+    "COVID-0 来了",
+    "全程，约 0 公里，不远",
+  ];
+  const END_OF_IT = [
+    "共 3 次，每次 5 秒",
+    "每天眨眼 15000 次",
+    "我们每天眨眼 15000 次，你知道吗？",
+    "约 128,400 人",
+    "走了 42 天",
+    "384,400公里",
+    "COVID-19 来了",
+    "全程，约 7,000 公里，不远",
+  ];
+  await scene.seek(80);
+  expect(await said()).toEqual(END_OF_IT);
+  await scene.seek(0);
+  expect(await said()).toEqual(START);
+  await scene.seek(36);
+  const between = await said();
+  for (const [index, text] of between.entries()) {
+    expect(text).not.toBe(START[index]);
+    // 3 and 19 are nearly there early on, the large ones are not.
+    if (index > 0 && index !== 6) expect(text).not.toBe(END_OF_IT[index]);
+  }
+  await scene.seek(80);
+  const { sizes, breaks } = await scene.read(() => ({
+    sizes: [...document.querySelector("#moon")!.children].map(
+      (one) => `${one.localName} ${getComputedStyle(one).fontSize}`,
+    ),
+    breaks: document.querySelector("#code")!.innerHTML,
+  }));
+  expect(sizes).toEqual(["b 200px", "span 40px"]);
+  // Its lines still break between words, and never between a number and what comes after it.
+  expect(breaks).toBe("全程，<wbr>约 7,000&nbsp;公里，<wbr>不远");
+  expect(await problemsOf(scene)).toEqual([]);
 });

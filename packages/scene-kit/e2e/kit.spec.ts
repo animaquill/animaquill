@@ -246,6 +246,40 @@ test("every move has its time, whichever timeline it is on and whatever comes fi
   expect(await shown(title(`timeline()${dots};`), ".dot")).toBe(WANTED);
 });
 
+test("a bar stands on its ground while it grows, wherever it grows from", async ({ page: tab }) => {
+  const scene = await openKit(
+    tab,
+    page(
+      `<svg viewBox="0 0 1920 1080" style="position:absolute;inset:0"><rect id="a" x="100" y="300" width="60" height="200" /><rect id="b" x="300" y="300" width="60" height="200" /></svg>
+       <div id="c" style="position:absolute;left:500px;top:300px;width:60px;height:200px"></div>`,
+      `timeline({ ease: "linear", duration: 1 })
+         .add("#a", { scaleY: [0, 1], transformOrigin: "50% 100%" }, 0)
+         .add("#b, #c", { scaleY: [0, 1], transformOrigin: ["50% 0%", "50% 100%"], delay: stagger(0.2) }, 0)
+         .add("#a", { scaleX: [1, 0], transformOrigin: "0% 50%" }, 2);`,
+    ),
+  );
+  const boxes = () =>
+    scene.read(() =>
+      [..."abc"].map((id) => {
+        const { left, right, top, bottom } = document.getElementById(id)!.getBoundingClientRect();
+        return [left, right, top, bottom].map(Math.round);
+      }),
+    );
+  for (const frame of [75, 15, 24, 75, 9]) {
+    await scene.seek(frame);
+    const found = await boxes();
+    if (frame === 75) {
+      expect(found[0]).toEqual([100, 130, 300, 500]);
+      continue;
+    }
+    for (const [index, [, , top = 0, bottom]] of found.entries()) {
+      expect(bottom, `${index}, frame ${frame}`).toBe(500);
+      expect(top, `${index}, frame ${frame}`).toBeGreaterThan(300);
+    }
+  }
+  expect(await problemsOf(scene)).toEqual([]);
+});
+
 test("positions", async ({ page: tab }) => {
   const scene = await openKit(
     tab,

@@ -101,6 +101,8 @@ declare module "aq/kit" {
     readonly rotateX?: Tween;
     readonly rotateY?: Tween;
     readonly skewX?: Tween;
+    /** Where it grows and turns from, such as "50% 100%" for its foot. It stays there from the start. */
+    readonly transformOrigin?: string | PerTarget<string>;
     /** 0 to 1. */
     readonly opacity?: Tween;
     readonly color?: Tween;

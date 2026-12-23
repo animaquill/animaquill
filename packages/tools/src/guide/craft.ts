@@ -166,7 +166,7 @@ export const CRAFT_PAGES: readonly ManualPage[] = [
       "- Everything to read is in a k-stage, which keeps clear of the edges and of the buttons of apps. Pictures and shapes may go over the edge, and a large one that does looks better than a small one in the middle. They stay clear of the words in every format: k-split puts the two side by side, and one above the other upright.",
       "- Fill the picture. A drawing takes half of it or more; a title alone gets a large shape beside it or particles behind it. Heights in vh fill an upright picture too. Lines are 6 u or thicker.",
       "- Line things up: left with left, on the same line from scene to scene. Center only what stands alone, such as a title or one number.",
-      "- Numbers are large, with their unit small beside them. Names stand at the bar or the line, not in a legend.",
+      "- Numbers are large, with their unit small beside them (howto/scene-kit has one to copy). Names stand at the bar or the line, not in a legend.",
       "- Scenes of one video share the theme, the place of the title and the kind of shapes. What goes on from one scene to the next, such as a sun, stays where it was.",
       "- Not a slide: no lists of more than 4 lines, no box around everything, no clip art of emoji.",
       "",

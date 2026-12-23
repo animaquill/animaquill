@@ -117,7 +117,11 @@ export function pageAsText(): string {
       // A style that had something in it and one that never did are the same.
       if (name !== "style" || value !== "") line += `;${name}=${value}`;
     }
-    if (element.childElementCount === 0) line += `;${element.textContent}`;
+    const words = [...element.childNodes].filter((node) => node instanceof Text);
+    line += `;${words
+      .map(({ data }) => data)
+      .join("")
+      .replaceAll(/\s+/g, " ")}`;
     if (element instanceof HTMLCanvasElement) line += `;${pixelsOf(element)}`;
     lines.push(line);
   }
