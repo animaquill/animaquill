@@ -10,6 +10,7 @@ import { CommandPaletteView } from "./CommandPaletteView.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { SettingsHost } from "../settings/SettingsDialog.tsx";
 import { ProjectPropertiesHost } from "../project/ProjectDialog.tsx";
+import { InlineAsk } from "../chat/inline/InlineAsk.tsx";
 import { LocalAiGuideHost } from "../local-ai/LocalAiGuide.tsx";
 import styles from "./App.module.css";
 import { WorkbenchContext, useSession } from "./context.ts";
@@ -93,6 +94,7 @@ export function App({ workbench, i18n }: AppProps) {
             <TitleBar />
             <Content />
             <StatusBar />
+            <InlineAsk />
             <NotificationList />
             <CommandPaletteView />
             <SettingsHost />

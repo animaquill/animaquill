@@ -25,7 +25,7 @@ export const optionId = (list: string, index: number): string => `${list}-${inde
 
 /**
  * The menu of `/` and `@`: close to where they were typed, over the line (under it where there is
- * no room). The focus stays in the box, which goes through it with ↑ ↓ and picks with Enter or Tab;
+ * no room); of a box beside an object, under all of the box or over it, so that it hides none of it. The focus stays in the box, which goes through it with ↑ ↓ and picks with Enter or Tab;
  * the pointer picks too, and the caret stays.
  */
 export function Completion(props: {
@@ -50,25 +50,34 @@ export function Completion(props: {
     maxHeight: number;
   }>();
   const { at, within } = props;
+  /** Which side of a box beside an object it took: it stays there while what it has changes. */
+  const beside = useRef<"under" | "over">(undefined);
   // Placed again as it changes size: what is found changes how tall it is.
   useLayoutEffect(() => {
     const element = menu.current;
     if (!element || !within) return;
     const placeIt = () => {
       const card = within.getBoundingClientRect();
-      const panel = within.closest('[data-testid="chat"]')?.getBoundingClientRect() ?? card;
+      // Outside the chat, as beside an object, all of the window is there for it.
+      const chat = within.closest('[data-testid="chat"]')?.getBoundingClientRect();
+      const panel = chat ?? new DOMRect(0, 0, innerWidth, innerHeight);
+      const line = chat ? at : card;
       const height = element.scrollHeight;
       const width = element.offsetWidth;
       const left = Math.round(Math.max(0, Math.min(at.left - card.left - 4, card.width - width)));
       // Over the line it was typed on, as menus of words do; under it where there is no room.
-      const above = at.top - panel.top - 8;
-      const below = panel.bottom - at.bottom - 8;
-      const under = height > above && below > above;
+      const above = line.top - panel.top - 8;
+      const below = panel.bottom - line.bottom - 8;
+      let under = height > above && below > above;
+      if (!chat) {
+        beside.current ??= Math.min(height, 300) <= below || below >= above ? "under" : "over";
+        under = beside.current === "under";
+      }
       const maxHeight = Math.round(Math.max(80, Math.min(300, under ? below : above)));
       setPlace(
         under
-          ? { left, top: Math.round(at.bottom - card.top + 4), maxHeight }
-          : { left, bottom: Math.round(card.bottom - at.top + 4), maxHeight },
+          ? { left, top: Math.round(line.bottom - card.top + 4), maxHeight }
+          : { left, bottom: Math.round(card.bottom - line.top + 4), maxHeight },
       );
     };
     placeIt();

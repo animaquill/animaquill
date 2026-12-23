@@ -25,6 +25,7 @@ import styles from "./ChatPanel.module.css";
 import { EmptyStart } from "./ChatStart.tsx";
 import { AllConversations } from "./header/AllConversations.tsx";
 import { PanelHeader, type Renaming } from "./header/PanelHeader.tsx";
+import { bothDrops, useRefDrop } from "./inline/ref-drop.ts";
 import { InputArea, type InputAreaHandle } from "./input/InputArea.tsx";
 import { firstWords } from "./conversations.ts";
 import { setOpened } from "./expanded.ts";
@@ -130,6 +131,8 @@ export function ChatPanel() {
       });
     },
   };
+  // Assets and files of the editor dragged over it go in the box as blocks; clips only on the box.
+  const refDrop = useRefDrop((refs) => workbench.addToChat(refs));
   // A view of model packs over the whole chat: details, all a model gets, or a comparison.
   const [packView, setPackView] = useState<PackViewRequest | undefined>();
   const modelName = useCallback(
@@ -228,11 +231,11 @@ export function ChatPanel() {
           data-testid="chat"
           ref={panelRef}
           data-dropping={dropping ? "" : undefined}
-          {...drop}
+          {...(allOpen ? drop : bothDrops(drop, refDrop.events))}
         >
-          {dropping && (
+          {(dropping || refDrop.over) && (
             <div className={styles.dropHint} data-testid="chat-drop-hint">
-              {t("chat.pictures.dropHere")}
+              <span>{t(dropping ? "chat.pictures.dropHere" : "chat.inline.dropHere")}</span>
             </div>
           )}
           <PanelHeader

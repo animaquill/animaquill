@@ -6,6 +6,7 @@ import { useWorkbench } from "../app/context.ts";
 import { isPage, type PageTab as PageTabItem, type ResourceTab } from "../resources/pages.ts";
 import { isDirty, type CodeDocument } from "./documents.ts";
 import { loadCodeEditor } from "./load.ts";
+import { aiGroup } from "../workbench/ai-menu.ts";
 import styles from "./CodePanel.module.css";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -187,7 +188,8 @@ interface EditorHostProps {
 
 /** Monaco is most of what it takes to edit code, and nobody needs it to open a project. */
 function EditorHost({ hidden, onStage }: EditorHostProps) {
-  const { code, problems, t } = useWorkbench();
+  const workbench = useWorkbench();
+  const { code, problems, t } = workbench;
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -198,7 +200,9 @@ function EditorHost({ hidden, onStage }: EditorHostProps) {
     loadCodeEditor().then(
       ({ CodeView }) => {
         if (editor.signal.aborted) return;
-        const view = new CodeView(element, code, problems, t);
+        const view = new CodeView(element, code, problems, t, (lines) =>
+          aiGroup(workbench, { kind: "file", ...lines }),
+        );
         editor.signal.addEventListener("abort", () => view.dispose());
         onStage("ready");
       },
@@ -208,7 +212,7 @@ function EditorHost({ hidden, onStage }: EditorHostProps) {
       },
     );
     return () => editor.abort();
-  }, [code, onStage, problems, t]);
+  }, [code, onStage, problems, t, workbench]);
 
   return <div ref={host} className={styles.editor} hidden={hidden} />;
 }

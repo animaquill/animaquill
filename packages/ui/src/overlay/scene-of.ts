@@ -101,6 +101,18 @@ export interface Body {
   readonly corners: readonly Point[];
 }
 
+/** Something a scene registered and says where it is, of the clip with handles. */
+export interface SceneElement {
+  readonly clip: string;
+  /** What it is in the project: its properties are `<id>.…`. */
+  readonly id: string;
+  readonly name: string;
+  /** Around it; none where it only has handles. */
+  readonly corners: readonly Point[];
+  /** The ids of its handles. */
+  readonly grips: readonly string[];
+}
+
 export interface OverlayScene {
   readonly marks: readonly Mark[];
   /** In the order they are drawn: the last is on top. */
@@ -109,6 +121,8 @@ export interface OverlayScene {
   readonly bodies: readonly Body[];
   /** The clip with handles. */
   readonly target: Body | undefined;
+  /** What is in it, in the order it is drawn. */
+  readonly elements: readonly SceneElement[];
 }
 
 /** The parts of the workbench the overlay goes by. */
@@ -143,7 +157,13 @@ export interface OverlayMessages {
 }
 
 /** Nothing to see. */
-export const EMPTY: OverlayScene = { marks: [], grips: [], bodies: [], target: undefined };
+export const EMPTY: OverlayScene = {
+  marks: [],
+  grips: [],
+  bodies: [],
+  target: undefined,
+  elements: [],
+};
 
 /** What the scene depends on that the overlay knows by itself. */
 export interface OverlayView {
@@ -231,6 +251,7 @@ export class OverlaySceneMaker {
       .toReversed();
     const marks: Mark[] = [...(safe ? [safe] : []), ...this.#aiMarks(frame, placed)];
     const grips: Grip[] = [];
+    const elements: SceneElement[] = [];
     const [only] = selected;
     const target = pictures === 1 && only && this.#isChangeable(only) ? only : undefined;
     for (const one of selected) {
@@ -248,13 +269,14 @@ export class OverlaySceneMaker {
       if (!view.pointed.has(one.layer.id) || selection.has(one.layer.id)) continue;
       marks.push({ kind: "outline", clip: one.layer.id, corners: one.corners, style: "selected" });
     }
-    if (target) this.#targetScene(frame, target, marks, grips);
+    if (target) this.#targetScene(frame, target, marks, grips, elements);
     handles.want(target?.layer.source.kind === "scene" ? target.layer.id : undefined);
     return {
       marks,
       grips,
       bodies,
       target: target && { clip: target.layer.id, corners: target.corners },
+      elements,
     };
   }
 
@@ -410,7 +432,13 @@ export class OverlaySceneMaker {
     return timeline.model?.rowOfClip.get(layer.id)?.track.locked !== true;
   }
 
-  #targetScene(frame: Frame, target: Placed, marks: Mark[], grips: Grip[]): void {
+  #targetScene(
+    frame: Frame,
+    target: Placed,
+    marks: Mark[],
+    grips: Grip[],
+    elements: SceneElement[],
+  ): void {
     const { layer, corners } = target;
     marks.push({ kind: "outline", clip: layer.id, corners, style: "target" });
     const context = this.#extensionTarget(frame, target);
@@ -422,7 +450,7 @@ export class OverlaySceneMaker {
       }
     }
     // What code objects say is inside the clip, so it goes on top, and wins where both are.
-    if (layer.source.kind === "scene") this.#codeHandles(frame, target, marks, grips);
+    if (layer.source.kind === "scene") this.#codeHandles(frame, target, marks, grips, elements);
   }
 
   /** The built-in kinds of object of a clip that have an extension, in the order it has them. */
@@ -483,7 +511,13 @@ export class OverlaySceneMaker {
     };
   }
 
-  #codeHandles(frame: Frame, target: Placed, marks: Mark[], grips: Grip[]): void {
+  #codeHandles(
+    frame: Frame,
+    target: Placed,
+    marks: Mark[],
+    grips: Grip[],
+    elements: SceneElement[],
+  ): void {
     const { layer, box } = target;
     const { source } = layer;
     if (source.kind !== "scene") return;
@@ -515,16 +549,17 @@ export class OverlaySceneMaker {
         const spec = specOf(bind);
         return spec && numberIn(shown, spec, clock);
       };
+      const name = registered.name ?? registered.id;
+      let corners: readonly Point[] = [];
       if (entry.bounds) {
         const [x, y, width, height] = entry.bounds;
-        marks.push({
-          kind: "bounds",
-          corners: cornersOf(sceneToScreen, { x, y, width, height }),
-        });
+        corners = cornersOf(sceneToScreen, { x, y, width, height });
+        marks.push({ kind: "bounds", corners });
       }
+      const mine: string[] = [];
       for (const handle of entry.handles) {
         const grip = this.#codeGrip(frame, target, entry, handle, {
-          name: registered.name ?? registered.id,
+          name,
           onScreen,
           toScene,
           specOf,
@@ -532,8 +567,11 @@ export class OverlaySceneMaker {
           shown,
           marks,
         });
-        if (grip) grips.push(grip);
+        if (!grip) continue;
+        grips.push(grip);
+        mine.push(grip.id);
       }
+      elements.push({ clip: layer.id, id: own.id, name, corners, grips: mine });
     }
   }
 

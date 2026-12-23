@@ -38,6 +38,7 @@ import { useStable } from "../resources/stable.ts";
 import { FADE_TYPES, TRANSITION_TYPES } from "../resources/transitions.ts";
 import type { MediaPick } from "../timeline/editor.ts";
 import { BuiltInLibrary } from "./BuiltInLibrary.tsx";
+import { aboutItem, withAi } from "../workbench/ai-menu.ts";
 
 /** What a drag from this list carries, for other windows: here the timeline asks `mediaDrag`. */
 export const ASSET_DRAG_TYPE = "application/x-animaquill-asset";
@@ -356,7 +357,7 @@ function ProjectLibraryView() {
               kind={kindOf}
               Tools={CardTools}
               markOf={markOf}
-              menu={menuOf}
+              menu={(resources) => withAi(workbench, aboutOne(resources), menuOf(resources))}
               notice={notice}
               canDrag={(resource) => placeable([resource]).length > 0}
               onDragStart={startDrag}
@@ -452,6 +453,10 @@ const kindOf = ({ data }: Resource<ResourceItem>): ClipKind | undefined => {
       return undefined;
   }
 };
+
+/** The one thing of the project a menu is about, for AI; several or a missing one are none. */
+const aboutOne = ([resource, more]: readonly Resource<ResourceItem>[]) =>
+  aboutItem(resource?.data.kind === "project" && !more ? resource.data.item : undefined);
 
 /** What a list says beside a name: how long it plays, and how large its picture is. */
 function aboutOf({ data, length }: Resource<ResourceItem>): string | undefined {

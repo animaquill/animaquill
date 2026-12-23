@@ -89,6 +89,21 @@
   border-color: var(--aq-border-strong);
 }
 
+/* Clips held over the box: let go, they go in as blocks. */
+.dropHint {
+  position: absolute;
+  inset: -1px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--aq-text-strong);
+  background: var(--aq-bg-menu);
+  border: 2px dashed var(--aq-you);
+  border-radius: var(--aq-radius-card);
+  pointer-events: none;
+}
+
 .row {
   display: flex;
   gap: 4px;

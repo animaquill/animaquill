@@ -4,6 +4,7 @@ import {
   useRef,
   useSyncExternalStore,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,12 +13,14 @@ import { aiMarkOf, aiText } from "../workbench/ai-words.ts";
 import type { Grip, Side } from "./editor.ts";
 import type { BoxSide, OverlayPointer } from "./gestures.ts";
 import { paintOverlay, readOverlayTheme, type OverlayTheme } from "./paint.ts";
+import { boundsOf } from "./pick.ts";
+import { usePreviewMenu } from "./PreviewMenu.tsx";
 import styles from "./PreviewOverlay.module.css";
 
 /** How large the stand-in of a handle is in the list, for whoever reads the page instead of seeing it. */
 const STAND_IN = 10;
 
-function pointerOf(event: PointerEvent, element: HTMLElement): OverlayPointer {
+function pointerOf(event: MouseEvent, element: HTMLElement): OverlayPointer {
   const box = element.getBoundingClientRect();
   return {
     x: event.clientX - box.left,
@@ -58,6 +61,7 @@ export function PreviewOverlay() {
   const snapshot = useSyncExternalStore(overlay.subscribe, overlay.getSnapshot);
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const previewMenu = usePreviewMenu(canvas);
   const painted = useRef<{ theme: OverlayTheme; ratio: number } | undefined>(undefined);
   const frame = useRef<number | undefined>(undefined);
 
@@ -120,11 +124,13 @@ export function PreviewOverlay() {
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     const { currentTarget } = event;
+    // Before the focus goes: what is typed in a field is written first, and leaves its row.
+    const anchors = overlay.inAnchorRow;
     currentTarget.focus({ preventScroll: true });
     currentTarget.setPointerCapture(event.pointerId);
     input.noticePointer(event.pointerType);
     overlay.setTouchInput(input.isTouch(event.pointerType));
-    overlay.press(pointerOf(event, currentTarget));
+    overlay.press(pointerOf(event, currentTarget), anchors);
   };
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -174,8 +180,13 @@ export function PreviewOverlay() {
         onPointerCancel={() => overlay.cancel()}
         onLostPointerCapture={() => overlay.cancel()}
         onPointerLeave={() => overlay.leave()}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          previewMenu.open(event.clientX, event.clientY, pointerOf(event, event.currentTarget));
+        }}
         onKeyDown={onKeyDown}
       />
+      {previewMenu.menu}
       {/* What is drawn, where it is drawn, for whoever reads the page. The pointer goes to the canvas. */}
       <ul className={styles.list} aria-label={t("overlay.list")}>
         {target && targetBox && (
@@ -218,12 +229,4 @@ export function PreviewOverlay() {
       </ul>
     </div>
   );
-}
-
-function boundsOf(corners: readonly { readonly x: number; readonly y: number }[]) {
-  const xs = corners.map(({ x }) => x);
-  const ys = corners.map(({ y }) => y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }

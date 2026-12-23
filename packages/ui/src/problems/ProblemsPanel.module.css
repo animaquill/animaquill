@@ -16,11 +16,16 @@
 }
 
 .toolbar {
+  display: flex;
   flex: none;
+  gap: 6px;
   padding: 4px 8px;
 }
 
 .toolbar button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
   padding: 2px 8px;
   color: var(--aq-text);
   font-size: var(--aq-font-12);
@@ -153,4 +158,42 @@
 
 .action:hover {
   background: var(--aq-bg-control-hover);
+}
+
+/* Asking AI to fix it: words, not a button that shouts from every row. */
+.item .fix {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--aq-ai);
+  background: none;
+  box-shadow: none;
+  border-radius: var(--aq-radius-clip);
+}
+
+.item .fix:hover {
+  background: var(--aq-bg-hover);
+}
+
+.panel button[aria-disabled],
+.panel button[aria-disabled]:hover {
+  color: var(--aq-text-muted);
+  background: none;
+  cursor: default;
+}
+
+.spin {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
 }

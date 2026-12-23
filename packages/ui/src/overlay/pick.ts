@@ -1,5 +1,5 @@
 import { isInside, type Point } from "@animaquill/core";
-import type { OverlayScene, Grip } from "./scene-of.ts";
+import type { OverlayScene, Grip, SceneElement } from "./scene-of.ts";
 
 /** How far from a handle the pointer can be and still grab it, in pixels. A finger needs more. */
 export const REACH = 7;
@@ -18,15 +18,18 @@ export interface Hit {
 
 /**
  * What is under the pointer: a handle first, then the clip with handles, then any clip, front first.
+ * The anchor starts in the middle of the picture, which is where people take hold of it to move it.
+ * So it lets the pointer through, unless `anchors` says that people work with it.
  */
 export function pickAt(
   scene: OverlayScene,
   pointer: Point,
-  { touch }: { readonly touch: boolean },
+  { touch, anchors }: { readonly touch: boolean; readonly anchors: boolean },
 ): Hit | undefined {
   let best: Grip | undefined;
   let nearest = touch ? TOUCH_REACH : REACH;
   for (const grip of scene.grips) {
+    if (grip.role === "anchor" && !anchors) continue;
     const distance = Math.hypot(grip.at.x - pointer.x, grip.at.y - pointer.y);
     // What is drawn later is on top, and wins at the same distance.
     if (distance <= nearest) {
@@ -50,4 +53,27 @@ export function pickAt(
     cursor: "default",
     body: { clip: body.clip, isTarget: false },
   };
+}
+
+/**
+ * The element of the scene with handles that is under the pointer, whose hit is `what`: the one its
+ * handle is of, else the front one the pointer is in, as far as nothing else is over the clip there.
+ */
+export function elementAt(
+  { elements, target }: OverlayScene,
+  pointer: Point,
+  what: string | undefined,
+): SceneElement | undefined {
+  const held = elements.find(({ grips }) => what !== undefined && grips.includes(what));
+  if (held || !target || what !== `body ${target.clip}`) return held;
+  return elements.findLast(({ corners }) => corners.length > 0 && isInside(corners, pointer));
+}
+
+/** The box around points. */
+export function boundsOf(corners: readonly Point[]) {
+  const xs = corners.map(({ x }) => x);
+  const ys = corners.map(({ y }) => y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }

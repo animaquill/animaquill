@@ -71,6 +71,7 @@ it("what people set is where it always was", async () => {
     "previewQuality",
     "properties",
     "proxyOffer",
+    "recentColors",
     "removeEmptyTracks",
     "resources",
     "start.keepReminded",

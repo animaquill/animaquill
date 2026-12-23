@@ -36,7 +36,7 @@ import { mediaOfTrack } from "@animaquill/schema";
 import { useTranslation } from "react-i18next";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
-import { useWorkbench } from "../app/context.ts";
+import { useWorkbench, useSession } from "../app/context.ts";
 import { KeyList } from "../keyframes/KeyList.tsx";
 import { InterpBubble, useKeyPopups } from "../keyframes/KeyPopups.tsx";
 import { LaneRows } from "../keyframes/LaneRows.tsx";
@@ -47,7 +47,6 @@ import {
   SCENE_DRAG_TYPE,
   SOUND_DRAG_TYPE,
 } from "../panels/AssetsPanel.tsx";
-import type zhCN from "../i18n/zh-CN.json";
 import { RULER_HEIGHT, type TimelineEditor, type VisibleClip } from "./editor.ts";
 import { formatTimecode, frameAt } from "./frames.ts";
 import type { Pointer } from "./gestures.ts";
@@ -85,6 +84,9 @@ import {
 } from "./menus.ts";
 import { aiMarkOf } from "../workbench/ai-words.ts";
 import { AiAwaySigns } from "./AiAwaySigns.tsx";
+import { ClipColorBubble } from "../color/ClipColor.tsx";
+import { clipName } from "../properties/names.ts";
+import { useStageMenu, withAi } from "../workbench/ai-menu.ts";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -106,17 +108,15 @@ function useEditorView<T>(editor: TimelineEditor, read: () => T): T {
   return useSyncExternalStore(editor.subscribeView, read);
 }
 
-type ClipKind = keyof typeof zhCN.timeline.kind;
-
-/** What a clip is called. A kind from a plugin has no word here, and shows as it is. */
+/** What a clip says on the timeline: what it is called, and what a sound made by code is up to. */
 function useClipLabel() {
   const { t } = useTranslation();
   const { sounds } = useWorkbench();
+  const { store } = useSession();
   // What a sound is up to shows on its clip, and that comes from elsewhere than the timeline.
   useSyncExternalStore(sounds.subscribe, sounds.getVersion);
   return ({ clip }: ClipBox) => {
-    const { kind } = clip.source;
-    const name = clip.name ?? t(`timeline.kind.${kind as ClipKind}`, { defaultValue: kind });
+    const name = clipName(t, store?.getState(), clip);
     const sound = sounds.stateOf(clip);
     return !sound || sound.state === "ready"
       ? name
@@ -315,7 +315,8 @@ function TrackHeader({
   const { t } = useTranslation();
   const nameOf = useTrackName();
   const reorder = useRef<Reorder | undefined>(undefined);
-  const { input, dialogs } = useWorkbench();
+  const workbench = useWorkbench();
+  const { input, dialogs } = workbench;
   const [renaming, setRenaming] = useState(false);
   const name = nameOf(row);
   const { track } = row;
@@ -467,10 +468,14 @@ function TrackHeader({
           x: event.clientX,
           y: event.clientY,
           label: name,
-          groups: trackMenu({ editor, t }, row, {
-            rename: () => setRenaming(true),
-            remove: () => void remove(),
-          }),
+          groups: withAi(
+            workbench,
+            { kind: "track", id: row.id },
+            trackMenu({ editor, t }, row, {
+              rename: () => setRenaming(true),
+              remove: () => void remove(),
+            }),
+          ),
         });
       }}
     >
@@ -867,7 +872,7 @@ function ClipList({ editor }: { editor: TimelineEditor }) {
 function Surface({
   editor,
   model,
-  showMenu,
+  showMenu: show,
 }: {
   editor: TimelineEditor;
   model: TimelineModel;
@@ -878,11 +883,15 @@ function Surface({
   const { input, media, clipPictures, keyframes, keybindings, sounds } = workbench;
   const labelOf = useClipLabel();
   const stage = useRef<HTMLDivElement>(null);
+  const showMenu = useStageMenu(editor, stage, show);
   const canvas = useRef<HTMLCanvasElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const labels = useRef(labelOf);
   const lanes = keyframes.inTimeline;
   const popups = useKeyPopups(lanes);
+  const painter = useRef<TimelinePainter>(undefined);
+  /** The clips of one color whose color is open to change, and where. */
+  const [colorAt, setColorAt] = useState<{ anchor: DOMRect; clips: readonly string[] }>();
   /** How the key of a volume line goes on, which a right click on it asks about. */
   const [volumeKey, setVolumeKey] = useState<{ x: number; y: number; bubble: boolean }>();
 
@@ -895,8 +904,8 @@ function Surface({
     { stage, canvas, playhead },
     {
       paint: (element) => {
-        const painter = new LanePainter(lanes, keyframes.labelOfValue);
-        return new TimelinePainter(element, editor, {
+        const lanePainter = new LanePainter(lanes, keyframes.labelOfValue);
+        return (painter.current = new TimelinePainter(element, editor, {
           labelOf: (box) => labels.current(box),
           peaksOf: (clip) => media.peaksOf(clip),
           stripOf: (clip) =>
@@ -916,12 +925,12 @@ function Surface({
             }),
           deltaText: (of, time) => t(`timeline.delta.${of}`, { time }),
           below: (context, theme, sharp) => {
-            painter.paint(context, theme, sharp);
+            lanePainter.paint(context, theme, sharp);
             lanes.paintRanges(context, theme);
             paintMarquee(context, lanes, theme);
             paintSnapLine(context, lanes, theme, sharp);
           },
-        });
+        }));
       },
       repaintOn: (listener) => {
         const stopMedia = media.subscribe(listener);
@@ -1038,6 +1047,8 @@ function Surface({
     });
   };
 
+  /** Where the menu opened last, which is where what it opens points. */
+  const menuPlace = useRef({ x: 0, y: 0 });
   /** The menu key or Shift+F10 came: the menu is about what is selected, as there is no pointer. */
   const menuKey = useRef(false);
   const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
@@ -1064,6 +1075,10 @@ function Surface({
     isInAssets: (clip) => workbench.resourceOfClip(clip) !== undefined,
     showInAssets: (clip) => workbench.showClipInAssets(clip),
     openProperties: () => workbench.layout.openPanel("properties"),
+    pickColor: (clips) => {
+      const { x, y } = menuPlace.current;
+      setColorAt({ anchor: new DOMRect(x, y, 0, 0), clips });
+    },
     soundFailed: (clip) => sounds.stateOf(clip)?.state === "failed",
     retrySound: (clip) => sounds.retry(clip),
   };
@@ -1079,8 +1094,9 @@ function Surface({
       }
     }
     const { label, groups } = menuAt(pointer);
-    if (groups.length === 0) return;
-    showMenu({ x: pointer.x + stageBox.left, y: pointer.y + stageBox.top, label, groups });
+    const place = { x: pointer.x + stageBox.left, y: pointer.y + stageBox.top };
+    menuPlace.current = place;
+    showMenu({ ...place, label, groups });
   };
 
   /** Selects what is at a place, and says what its menu has, see menus.ts. */
@@ -1126,7 +1142,10 @@ function Surface({
     }
   };
 
-  /** A double click opens what is there: the code of a clip, its file, or its properties. */
+  /**
+   * A double click opens what is there: the name of a clip to change it, and anywhere else on it
+   * its code, its file, or its properties.
+   */
   const onDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
     const pointer = pointerOf(event, event.currentTarget);
     if (pointer.y >= RULER_HEIGHT && popups.doubleClick(pointer)) return;
@@ -1145,7 +1164,9 @@ function Surface({
         return;
       }
       const { clip } = hit.box;
-      if (site.hasCode(clip)) site.openCode(clip);
+      if (painter.current?.nameAt(pointer) === clip.id && !hit.row.track.locked)
+        editor.renameClip(clip.id);
+      else if (site.hasCode(clip)) site.openCode(clip);
       else if (site.isInAssets(clip)) site.showInAssets(clip);
       else site.openProperties();
     }
@@ -1194,6 +1215,7 @@ function Surface({
         <MarkList editor={editor} />
         <MarkerList editor={editor} />
         <DropStatus editor={editor} />
+        <ClipNameBox editor={editor} />
         <KeyList area={lanes} />
         <ClipNameBox editor={editor} />
         {model.boxes.size === 0 && <p className={styles.hint}>{t("timeline.emptyHint")}</p>}
@@ -1283,6 +1305,7 @@ function Surface({
           onClose={() => setVolumeKey(undefined)}
         />
       )}
+      {colorAt && <ClipColorBubble {...colorAt} onClose={() => setColorAt(undefined)} />}
       <MarkerBubble editor={editor} stage={stage} />
     </div>
   );

@@ -15,7 +15,7 @@ import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import type { TFunction } from "i18next";
 import type { ProblemList } from "../problems/list.ts";
 import { onAppearanceChange } from "../theme/watch.ts";
-import type { CodeDocument, CodeDocuments, CodeSnapshot } from "./documents.ts";
+import type { CodeDocument, CodeDocuments, CodeSnapshot, SelectedLines } from "./documents.ts";
 
 /**
  * This file is the only one that knows Monaco, and it comes with the code panel, not with the page.
@@ -134,6 +134,11 @@ function configure(): void {
   // This key opens the command palette of the editor around it.
   monaco.editor.addKeybindingRules([
     { keybinding: monaco.KeyCode.F1, command: "-editor.action.quickCommand" },
+    // Asking AI about the lines; suggestions come as people type, and with Ctrl+Space.
+    ...["editor.action.triggerSuggest", "toggleSuggestionDetails"].map((command) => ({
+      keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyI,
+      command: `-${command}`,
+    })),
   ]);
 }
 
@@ -149,6 +154,12 @@ const uriOf = (path: string) => monaco.Uri.from({ scheme: "file", path: `/${path
 
 const SEVERE = new Set([monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Warning]);
 
+interface LinesItem {
+  readonly id: string;
+  readonly label: string;
+  readonly run: () => void;
+}
+
 /** The editor in the code panel. */
 export class CodeView {
   readonly #editor: monaco.editor.IStandaloneCodeEditor;
@@ -162,11 +173,20 @@ export class CodeView {
   /** True while text from outside goes in, which is not people typing. */
   #applying = false;
 
-  constructor(host: HTMLElement, code: CodeDocuments, problems: ProblemList, t: TFunction) {
+  constructor(
+    host: HTMLElement,
+    code: CodeDocuments,
+    problems: ProblemList,
+    t: TFunction,
+    /** The first group of the menu, for the lines selected, else the one with the caret. */
+    menuOf: (lines: SelectedLines) => readonly LinesItem[],
+  ) {
     configure();
     this.#code = code;
     this.#problems = problems;
     this.#origin = t("problems.origin.editor");
+    // Its menu opens in the host, beside the editor, and takes the colours of the theme from there.
+    host.classList.add("monaco-component");
     this.#editor = monaco.editor.create(host, {
       model: null,
       theme: THEME,
@@ -184,6 +204,24 @@ export class CodeView {
       scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
     });
     editors.add(this.#editor);
+    const linesNow = (): SelectedLines => {
+      const at = this.#editor.getSelection();
+      const [from, to] = [at?.startLineNumber ?? 1, at?.endLineNumber ?? 1];
+      return code.selectedLines ?? { path: this.#shown ?? "", from, to };
+    };
+    menuOf({ path: "", from: 1, to: 1 }).forEach(({ id, label }, order) =>
+      this.#editor.addAction({
+        id: `aq.${id}`,
+        label,
+        // This group comes first, and what Monaco has in it counts from 1.
+        contextMenuGroupId: "navigation",
+        contextMenuOrder: order / 10,
+        run: () =>
+          menuOf(linesNow())
+            .find((item) => item.id === id)
+            ?.run(),
+      }),
+    );
     const markers = monaco.editor.onDidChangeMarkers((uris) => this.#noteMarkers(uris));
     const stopCode = code.subscribe(this.#sync);
     // Lines people select can go into what they write to AI.

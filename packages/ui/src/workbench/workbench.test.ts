@@ -119,6 +119,7 @@ async function trying(folders = noFolders, more: Partial<Host> = {}) {
   const id = store.getState().manifest.id;
   // What was kept is read first, then what is tried is written: leaving comes after both.
   await workbench.trials.settle();
+  workbench.trials.setEnabled(true);
   workbench.properties.commit([edit(10)]);
   await workbench.trials.settle();
   return { ...context, store, saved, edit, id, main };
@@ -126,6 +127,21 @@ async function trying(folders = noFolders, more: Partial<Host> = {}) {
 
 const run = (workbench: Workbench, action: string) => workbench.actions.get(action)?.run();
 const countOf = (workbench: Workbench) => workbench.trials.getSnapshot().count;
+
+describe("trying things out, while it is off", () => {
+  it("has no place in the menus, and shows up once there is something to try or to save", async () => {
+    const { workbench } = setup();
+    await create(workbench, "不试改");
+    const inMenu = () =>
+      workbench.actions
+        .menu("edit")
+        .flat()
+        .filter(({ id }) => id.startsWith("trial.")).length;
+    expect(inMenu()).toBe(0);
+    workbench.trials.setEnabled(true);
+    expect(inMenu()).toBe(2);
+  });
+});
 
 describe("saving what is being tried", () => {
   it("is what the key for saving does", async () => {

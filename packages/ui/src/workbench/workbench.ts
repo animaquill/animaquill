@@ -32,7 +32,7 @@ import {
   type UndoPart,
   withProjectNotes,
 } from "@animaquill/core";
-import type { Conversation as ChatConversation } from "@animaquill/agent";
+import type { Conversation as ChatConversation, AttachedImage } from "@animaquill/agent";
 import {
   aiRelayOf,
   memoryChatImages,
@@ -66,8 +66,8 @@ import { proposedIn } from "../chat/conversations.ts";
 import { namesIn as chatNamesIn } from "../chat/names.ts";
 import { ModelPacks } from "../chat/packs.ts";
 import { ChatPointing } from "../chat/pointing.ts";
-import { shortName } from "../chat/refs.ts";
-import { ChatSession } from "../chat/session.ts";
+import { shortName, type ChatRef } from "../chat/refs.ts";
+import { ChatSession, WITHHELD, type ChatHold } from "../chat/session.ts";
 import { AiSettingsStore } from "../chat/settings.ts";
 import { placesOf, summaryOf } from "../chat/summary.ts";
 import type { Say } from "../chat/toolSummary.ts";
@@ -159,7 +159,7 @@ import { Flag } from "./flag.ts";
 import { followSelection } from "./follow-selection.ts";
 import { InputMode } from "./input-mode.ts";
 import { KeybindingService } from "./keybindings.ts";
-import type { Platform } from "./keys.ts";
+import { type Platform, formatCombo } from "./keys.ts";
 import { LayoutController, type LayoutChoice, type LayoutPreset } from "./layout.ts";
 import { NewProjectDraft, type NewFormat } from "./new-project.ts";
 import { Notifications } from "./notifications.ts";
@@ -203,6 +203,9 @@ import { changeName } from "../chat/objectName.ts";
 import { ElementBoxes } from "../overlay/element-boxes.ts";
 import { reducedMotion } from "../theme/watch.ts";
 import { AiPresence, clipMarksOn, isToolWorker, toolWorker } from "./ai-presence.ts";
+import { InlineAsks } from "../chat/inline/asks.ts";
+import { RecentColors } from "../color/recent-colors.ts";
+import { askAbout, goToAnswer, selectedNow, subjectNow } from "./ai-menu.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -271,6 +274,7 @@ export class Workbench {
   readonly currentPictures: CurrentPictures;
   /** Which groups of the properties tab people folded up, by the kind of clip. */
   readonly propertySections: PropertySections;
+  readonly recentColors: RecentColors;
   /** Where people are in the assets tab, and whose details show in the properties. */
   readonly library = new LibraryState();
   /** What people marked of the files of the project to use, see `SourceMarksState`. */
@@ -404,6 +408,8 @@ export class Workbench {
   readonly agentsFile: SwitchSetting;
   /** What the chat points at: the playhead, what is selected, and where its blocks go. */
   readonly pointing: ChatPointing;
+  /** Asking AI beside what it is about, see `InlineAsks`; the menus have it from `ai-menu.ts`. */
+  readonly asks: InlineAsks;
   /** The boxes of the chat that take the commands, the one people were in last at the end. */
   #composers: Partial<ComposeHandlers>[] = [];
   /** The browser was asked in this page whether the chat may tell people. */
@@ -555,6 +561,7 @@ export class Workbench {
     this.palette = new CommandPalette(host.settings, this.actions);
     this.resourceHabits = new ResourceHabits(host.settings);
     this.propertySections = new PropertySections(host.settings);
+    this.recentColors = new RecentColors(host.settings);
     this.startHabits = new StartHabits(host.settings);
     this.#address = host.address;
     this.persistence = host.persistence;
@@ -750,6 +757,7 @@ export class Workbench {
       },
       problems: () => this.#problemsNow(),
       describe: (clip) => this.keyframes.describe(clip),
+      trying: () => this.trials.getTried(),
       ranNow: (object, state) => this.#ranNow(object, state),
       scenesOff: (state) => this.#scenesOff(state),
       checkedNow: (object, state) => this.#checkedNow(object, state),
@@ -1074,6 +1082,44 @@ export class Workbench {
         this.chat.conversationOf(id) !== undefined,
     });
     this.#followLibrary();
+    const { chat, ai } = this;
+    this.asks = new InlineAsks({
+      chat: {
+        subscribe: chat.subscribe,
+        get projectKey() {
+          return chat.projectKey;
+        },
+        drafts: chat.drafts,
+        attachments: chat.attachments,
+        ask: (text, images, where) => chat.ask(text, images, where),
+        askState: (ticket) => chat.askState(ticket),
+        unask: (ticket) => chat.unask(ticket),
+        askNow: (ticket) => chat.askNow(ticket),
+        holdFor: (images, id) => chat.holdFor(images, id),
+        conversationOf: (id) => chat.conversationOf(id),
+        waiting: (task) => chat.getSnapshot().allApprovals.some((each) => each.task === task),
+      },
+      watchSetup: (listener) => {
+        const stops = [
+          ai.subscribe(listener),
+          chat.subscribe(listener),
+          this.settingsNav.shown.subscribe(listener),
+        ];
+        return () => {
+          for (const stop of stops) stop();
+        };
+      },
+      setUp: (why) => this.#setUpFor(why),
+      settingUp: () => this.settingsNav.isOpen,
+      selection: () =>
+        ai.getSnapshot().carrySelection === false ? WITHHELD : this.chat.shownNow(),
+      gone: (href) => this.pointing.stateOf(href) === "gone",
+      later: (run, ms) => {
+        const timer = setTimeout(run, ms);
+        return () => clearTimeout(timer);
+      },
+    });
+    this.session.subscribe(() => this.asks.refresh());
     this.#keepTrail();
     this.#keepPropertyProblems();
     this.#followChatForNotices();
@@ -1946,6 +1992,7 @@ export class Workbench {
       this.palette.load(),
       this.resourceHabits.load(),
       this.propertySections.load(),
+      this.recentColors.load(),
       this.startHabits.load(),
       this.ask.load(),
       this.reminders.load(),
@@ -2424,6 +2471,7 @@ export class Workbench {
         },
         problems: () => this.#problemsNow(),
         describe: (clip) => this.keyframes.describe(clip),
+        trying: () => this.trials.getTried(),
         ranNow: (object, state) => this.#ranNow(object, state),
         scenesOff: (state) => this.#scenesOff(state),
         checkedNow: (object, state) => this.#checkedNow(object, state),
@@ -3339,7 +3387,7 @@ export class Workbench {
   }
 
   /** What a command of the box does, in the box people were in last that does it. */
-  #compose(which: keyof ComposeHandlers): (() => void) | undefined {
+  #compose(which: Exclude<keyof ComposeHandlers, "insert">): (() => void) | undefined {
     return this.#composers.findLast((each) => each[which] !== undefined)?.[which];
   }
 
@@ -3348,6 +3396,91 @@ export class Workbench {
     this.layout.openPanel("chat", { focus: true });
     // Once the panel is there and has the focus.
     requestAnimationFrame(() => this.#compose("begin")?.());
+  }
+
+  /** The keys of a command as people have them, as they are written; nothing where it has none. */
+  keysOf(action: string): string | undefined {
+    const [combo] = this.keybindings.keysFor(action);
+    return combo === undefined ? undefined : formatCombo(combo, this.keybindings.platform);
+  }
+
+  /**
+   * Opens the box to ask AI beside what people are on now; where it is open already, what is
+   * selected meanwhile goes in it too.
+   */
+  askHere(): void {
+    if (this.asks.getSnapshot().box) {
+      const more = selectedNow(this);
+      if (more) this.asks.add(more.about);
+      return;
+    }
+    const subject = subjectNow(this);
+    if (subject) askAbout(this, subject);
+  }
+
+  /** Puts blocks in the box of the chat, where the caret is, and shows it; nothing goes yet. */
+  addToChat(refs: readonly ChatRef[]): void {
+    this.writeToChat(refs.map(linkOf).join(" "), refs);
+  }
+
+  /**
+   * Puts words with their blocks in the box of the chat, and shows it. Where the box is not there
+   * now, they go to the end of the draft it opens with.
+   */
+  writeToChat(text: string, refs?: readonly ChatRef[]): void {
+    const project = this.chat.projectKey;
+    const id = this.chat.getSnapshot().id;
+    if (text === "" || project === undefined || id === undefined) return;
+    const insert = this.#composers.findLast((each) => each.insert)?.insert;
+    if (refs && insert?.(refs)) return;
+    const before = this.chat.drafts.read(project, id);
+    const space = before === "" || /\s$/.test(before) ? "" : " ";
+    this.chat.drafts.write(project, id, `${before}${space}${text}${refs ? " " : ""}`);
+    this.layout.openPanel("chat");
+    requestAnimationFrame(() => this.#compose("focus")?.());
+  }
+
+  /** What the open box beside an object has goes on in the box of the chat. */
+  askInChat(): void {
+    const { box } = this.asks.getSnapshot();
+    const project = this.chat.projectKey;
+    const taken = this.asks.take();
+    if (!taken || project === undefined) return;
+    if (box?.chat !== undefined && box.chat !== this.chat.getSnapshot().id) {
+      void this.chat.open(box.chat).then(() => this.#writeOn(project, taken));
+    } else this.#writeOn(project, taken);
+  }
+
+  #writeOn(
+    project: string,
+    { message, images }: { readonly message: string; readonly images: readonly AttachedImage[] },
+  ): void {
+    const id = this.chat.getSnapshot().id;
+    if (id !== undefined) this.chat.attachments.restore(project, id, images);
+    if (message === "") this.layout.openPanel("chat");
+    else this.writeToChat(message);
+  }
+
+  /** Shows a conversation in the chat, as from the line of a message sent beside an object. */
+  showChat(id: string | undefined): void {
+    if (id === undefined) this.layout.openPanel("chat");
+    else this.#showChat(id);
+  }
+
+  /** What is missing before a message can go, opened where people can add it. */
+  #setUpFor(why: ChatHold): void {
+    if (why === "noService" || why === "noModel" || why === "badUrl") {
+      const service = why === "badUrl" ? this.chat.modelNow()?.ref.service : undefined;
+      this.openSettings({
+        group: "models",
+        depth: service === undefined ? 1 : 2,
+        ...(service !== undefined && { service }),
+      });
+      return;
+    }
+    // Another model for the conversation: its bubble, in the chat.
+    this.layout.openPanel("chat");
+    requestAnimationFrame(() => this.#compose("models")?.());
   }
 
   /** The frame at the playhead goes with the next message of the chat, which opens for it. */
@@ -3447,6 +3580,12 @@ export class Workbench {
           return this.goToObject({ kind: "marker", id: address.id, timeline });
         if (on?.tracks[address.id])
           return this.goToObject({ kind: "track", id: address.id, timeline });
+        const section = model?.sections.find(({ id }) => id === address.id);
+        if (section && model) {
+          this.timeline.goTo(frameAt(section.start, model.rate));
+          this.layout.openPanel("timeline");
+          return true;
+        }
         return this.goToUse({ timeline, clip: address.id });
       }
       case "objects": {
@@ -3974,7 +4113,7 @@ export class Workbench {
   /** The buttons of the box of the chat as commands, and sending the frame from the preview. */
   #registerChatActions(): void {
     const hasProject = () => this.session.store !== undefined && this.timeline.model !== undefined;
-    const viaBox = (which: keyof ComposeHandlers) => () => {
+    const viaBox = (which: Exclude<keyof ComposeHandlers, "insert">) => () => {
       // The box takes it right away where it is there, else once the chat shows.
       const run = this.#compose(which);
       if (run) {
@@ -3988,6 +4127,29 @@ export class Workbench {
     const keys = (letter: string) => [
       this.keybindings.platform === "mac" ? `ctrl+alt+${letter}` : `alt+${letter}`,
     ];
+    this.actions.register({
+      id: "chat.askHere",
+      title: (t) => t("chat.action.askHere"),
+      run: () => this.askHere(),
+      keys: ["mod+i"],
+      enabled: () => this.session.store !== undefined,
+    });
+    this.actions.register({
+      id: "chat.goToAnswer",
+      title: (t) => t("chat.action.goToAnswer"),
+      run: () => goToAnswer(this),
+      keys: keys("i"),
+      enabled: () => this.asks.getSnapshot().asks.length > 0,
+    });
+    this.actions.register({
+      id: "chat.addSelection",
+      title: (t) => t("chat.action.addSelection"),
+      run: () => {
+        const target = selectedNow(this);
+        if (target) this.addToChat(target.about.flatMap(({ ref }) => (ref ? [ref] : [])));
+      },
+      enabled: () => this.session.store !== undefined && selectedNow(this) !== undefined,
+    });
     this.actions.register({
       id: "chat.insertTime",
       title: (t) => t("chat.action.insertTime"),
@@ -4459,8 +4621,14 @@ export class Workbench {
       menu: { name: "edit", group: "history" },
       enabled: () => this.latest.can("redo"),
     });
+    // Nobody hears of trying things out before they turned it on, or while there is nothing left of it.
+    const hasTrial = () => {
+      const { enabled, count, setAside } = this.trials.getSnapshot();
+      return enabled || count + setAside > 0;
+    };
     this.actions.register({
       id: "trial.compare",
+      visible: hasTrial,
       title: (t) => t("trial.action.compare"),
       run: () => this.trials.toggleCompare(),
       menu: { name: "edit", group: "trial" },
@@ -4468,6 +4636,7 @@ export class Workbench {
     });
     this.actions.register({
       id: "trial.discard",
+      visible: hasTrial,
       title: (t) => t("trial.action.discard"),
       run: () => this.trials.discard(),
       menu: { name: "edit", group: "trial" },
@@ -4616,6 +4785,8 @@ export interface ComposeHandlers {
   readonly focus: () => void;
   /** Leads people who want a first version to what is left to do for it, see `beginWithAi`. */
   readonly begin: () => void;
+  /** Puts blocks where the caret is, or at the end; false where the box does not show. */
+  readonly insert: (refs: readonly ChatRef[]) => boolean;
 }
 
 /** The browser, as people call it: for who takes the calls of AI tools. */

@@ -292,7 +292,8 @@ export class ChatPointing {
           return (
             entryOf(found?.clips, address.id) ??
             entryOf(found?.markers, address.id) ??
-            entryOf(found?.tracks, address.id)
+            entryOf(found?.tracks, address.id) ??
+            entryOf(found?.sections, address.id)
           );
         });
         if (onOne) return onTimeline(address.timeline);
@@ -305,8 +306,12 @@ export class ChatPointing {
       }
       case "file":
         return entryOf(state.files, address.path) !== undefined ? "here" : "gone";
-      case "objects":
-        return "here";
+      case "objects": {
+        const { ids, timeline } = address;
+        const each = (id: string) =>
+          this.stateOf(formatAddress({ kind: "object", id, timeline }), state);
+        return ids.length > 0 && ids.every((id) => each(id) === "gone") ? "gone" : "here";
+      }
       case "note": {
         const note = entryOf(state.notes, address.id);
         return note ? onTimeline(note.timeline) : "gone";

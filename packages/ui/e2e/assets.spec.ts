@@ -335,6 +335,8 @@ test("asks before a file in use goes, and leaves everything where people say no"
   // Looking after it is right there in its menu.
   await items(page).first().click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveText([
+    /^让 AI /,
+    "加入聊天",
     /^放到播放头/,
     "详细信息",
     /^改名/,

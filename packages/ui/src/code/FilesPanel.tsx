@@ -5,7 +5,9 @@ import { AiObjectDot } from "../app/AiDot.tsx";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import { PopupMenu, type MenuItem } from "../parts/Menu.tsx";
 import { Tip } from "../app/Tip.tsx";
+import { aiGroup } from "../workbench/ai-menu.ts";
 import { formatCombo } from "../workbench/keys.ts";
+import { FILE_DRAG_TYPE } from "./file-drag.ts";
 import { canChange, takesFiles, visibleRows, type TreeNode } from "./tree.ts";
 import styles from "./FilesPanel.module.css";
 
@@ -22,7 +24,8 @@ function isSceneFile(node: TreeNode) {
 }
 
 export function FilesPanel() {
-  const { files, timeline, keybindings } = useWorkbench();
+  const workbench = useWorkbench();
+  const { files, timeline, keybindings } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   // The tree comes from the project, so every change of the project can change it.
@@ -67,7 +70,11 @@ export function FilesPanel() {
           },
         ]
       : [];
-    const groups = [items, changes].filter((group) => group.length > 0);
+    const ai = aiGroup(
+      workbench,
+      node.kind === "file" ? { kind: "file", path: node.path } : undefined,
+    );
+    const groups = [ai, items, changes].filter((group) => group.length > 0);
     if (groups.length > 0) setPopup({ x: event.clientX, y: event.clientY, groups });
   };
 
@@ -142,6 +149,11 @@ export function FilesPanel() {
               data-group={(node.kind === "folder" && node.role === "group") || undefined}
               style={{ paddingLeft: `${depth * 12 + 6}px` }}
               title={node.path}
+              draggable={node.kind === "file"}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(FILE_DRAG_TYPE, node.path);
+                event.dataTransfer.effectAllowed = "copy";
+              }}
               onClick={() => files.activate(node)}
               onContextMenu={(event) => openMenu(event, node)}
             >

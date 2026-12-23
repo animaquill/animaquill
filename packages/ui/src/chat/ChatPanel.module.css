@@ -808,6 +808,14 @@
   pointer-events: none;
 }
 
+/* Readable over the conversation under it. */
+.dropHint span {
+  padding: 6px 12px;
+  background: var(--aq-bg-menu);
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-control);
+}
+
 /* What AI looked at: a row of small pictures under its call, open to one large. */
 .lookStrip {
   display: flex;

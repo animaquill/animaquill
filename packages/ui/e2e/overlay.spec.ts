@@ -127,6 +127,41 @@ test("dragging the picture moves its clip, as one step to undo", async ({ page }
   await expectNear(page, "位置 X", 100 * per);
 });
 
+test("dragging the middle of the picture moves it, and working with the anchor takes that", async ({
+  page,
+}) => {
+  await placeImage(page);
+  const per = await unitsPerPixel(page, 1080);
+  const middle = await middleOf(handle(page, "锚点"));
+  await drag(page, middle, { x: middle.x + 60, y: middle.y + 30 });
+  await expectNear(page, "位置 X", 60 * per);
+  await expect(field(page, "锚点 X")).toHaveValue("50%");
+  // With the keyboard in the row of the anchor, the same drag takes the anchor.
+  await field(page, "锚点 X").click();
+  const anchor = await middleOf(handle(page, "锚点"));
+  await drag(page, anchor, { x: anchor.x + 30, y: anchor.y + 20 });
+  await expect(field(page, "锚点 X")).not.toHaveValue("50%");
+  // Out of that row again, whatever people did there, the picture moves.
+  await typeInto(field(page, "锚点 X"), "50");
+  await typeInto(field(page, "锚点 Y"), "50");
+  await typeInto(field(page, "位置 X"), "0");
+  await field(page, "锚点 X").click();
+  await page.keyboard.press("Escape");
+  const again = await middleOf(handle(page, "锚点"));
+  await drag(page, again, { x: again.x + 60, y: again.y + 30 });
+  await expectNear(page, "位置 X", 60 * per);
+  await expect(field(page, "锚点 X")).toHaveValue("50%");
+  // The same from the timeline, a while after typing in it.
+  await typeInto(field(page, "锚点 X"), "40");
+  await showTab(page, "timeline");
+  await goTo(page, "0:01/00");
+  const later = await middleOf(handle(page, "锚点"));
+  const before = await valueOf(page, "位置 X");
+  await drag(page, later, { x: later.x + 60, y: later.y + 30 });
+  await expectNear(page, "位置 X", before + 60 * per);
+  await expect(field(page, "锚点 X")).toHaveValue("40%");
+});
+
 test("Shift keeps a move to one direction, and Escape takes a drag back", async ({ page }) => {
   await placeImage(page);
   const anchor = await middleOf(handle(page, "锚点"));
@@ -241,7 +276,10 @@ test("the anchor moves without the picture, and things turn around it then", asy
   await expectColor(page, 960 - 260, 540 - 260, [...RED], 4);
   // To the top left corner, where it stops.
   const corner = await middleOf(handle(page, "缩放（左上）"));
+  // Alt takes the anchor, which lets the pointer through to the picture otherwise.
+  await page.keyboard.down("Alt");
   await drag(page, await middleOf(handle(page, "锚点")), { x: corner.x + 3, y: corner.y + 2 });
+  await page.keyboard.up("Alt");
   // The anchor is a share of the clip box, which is the stage for a picture without a size.
   await expect(field(page, "锚点 X")).toHaveValue("21.88%");
   await expect(field(page, "锚点 Y")).toHaveValue("0%");
@@ -333,13 +371,14 @@ test("keys on the position make a path, and dragging a key on it changes that ke
   await content(page, "preview").screenshot({ path: test.info().outputPath("path.png") });
 
   const per = await unitsPerPixel(page, 270);
-  // Y has no keys, and a drag does not move all of the path down.
+  // Y has no keys, and gets them along the path: only this end of it goes down.
   await drag(page, last, { x: last.x - 100, y: last.y + 40 });
   await goTo(page, "0:02/00");
   await expectNear(page, "位置 X", 500 - 100 * per, 2);
-  await expect(field(page, "位置 Y")).toHaveValue("0");
+  await expectNear(page, "位置 Y", 40 * per, 2);
   await goTo(page, "0:00/00");
   await expect(field(page, "位置 X")).toHaveValue("-500");
+  await expect(field(page, "位置 Y")).toHaveValue("0");
   await page.keyboard.press("Control+z");
   await goTo(page, "0:02/00");
   await expect(field(page, "位置 X")).toHaveValue("500");
@@ -404,5 +443,17 @@ test.describe("code objects", () => {
 
     await page.keyboard.press("Control+z");
     await expect.poll(() => said(page, "x")).toBe("0");
+
+    // From its menu, AI is asked about it and not about the whole clip; beside it, about the clip.
+    await expect.poll(async () => Math.abs((await middleOf(tip)).x - from.x)).toBeLessThan(2);
+    const block = page.getByTestId("ask-box").getByRole("listitem");
+    await page.mouse.click(from.x + 12, from.y + 8, { button: "right" });
+    await page.getByRole("menuitem", { name: /AI/ }).first().click();
+    await expect(block).toHaveText([/手臂/]);
+    await page.keyboard.press("Escape");
+    await page.mouse.click(from.x + 150, from.y + 80, { button: "right" });
+    await page.getByRole("menuitem", { name: /AI/ }).first().click();
+    await expect(block).toHaveCount(1);
+    await expect(block).not.toHaveText(/手臂/);
   });
 });

@@ -1,7 +1,17 @@
-import { CircleCheck, CircleX, FileCode, TriangleAlert } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import {
+  CircleCheck,
+  CircleX,
+  FileCode,
+  LoaderCircle,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
+import { fixing } from "../chat/inline/asks.ts";
+import { PopupMenu } from "../parts/Menu.tsx";
+import { fixProblems, withAi } from "../workbench/ai-menu.ts";
 import { canGoTo, type ListedProblem } from "./list.ts";
 import styles from "./ProblemsPanel.module.css";
 
@@ -16,14 +26,52 @@ function byFile(problems: readonly ListedProblem[]) {
   return [...groups];
 }
 
-function Row({ problem }: { problem: ListedProblem }) {
+interface RowMenu {
+  readonly x: number;
+  readonly y: number;
+  readonly problem: ListedProblem;
+}
+
+/** Asks AI to fix problems, or says that it is at it. */
+function Fix({ problems, all }: { problems: readonly ListedProblem[]; all?: boolean }) {
+  const workbench = useWorkbench();
+  const { t } = useTranslation();
+  const { asks } = useSyncExternalStore(workbench.asks.subscribe, workbench.asks.getSnapshot);
+  const going = fixing(asks);
+  const busy = problems.every(({ id }) => going.has(id));
+  return (
+    <button
+      type="button"
+      className={all ? undefined : `${styles.action} ${styles.fix}`}
+      data-fix-all={all ? "" : undefined}
+      aria-disabled={busy || undefined}
+      onClick={() => fixProblems(workbench, problems)}
+    >
+      {busy ? (
+        <LoaderCircle size={12} aria-hidden className={styles.spin} />
+      ) : (
+        <Sparkles size={12} aria-hidden />
+      )}
+      {t(busy ? "chat.inline.fixing" : all ? "chat.inline.fixAll" : "chat.inline.fix")}
+    </button>
+  );
+}
+
+function Row({ problem, onMenu }: { problem: ListedProblem; onMenu: (menu: RowMenu) => void }) {
   const workbench = useWorkbench();
   const { t } = useTranslation();
   const { severity, text, line, column, place, origin, action } = problem;
   const Icon = severity === "error" ? CircleX : TriangleAlert;
   const where = line === undefined ? place : t("problems.position", { line, column: column ?? 1 });
   return (
-    <li className={styles.item}>
+    <li
+      className={styles.item}
+      data-problem={problem.id}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onMenu({ x: event.clientX, y: event.clientY, problem });
+      }}
+    >
       <button
         type="button"
         className={styles.row}
@@ -46,13 +94,16 @@ function Row({ problem }: { problem: ListedProblem }) {
           {action.label}
         </button>
       )}
+      <Fix problems={[problem]} />
     </li>
   );
 }
 
 export function ProblemsPanel() {
-  const { problems } = useWorkbench();
+  const workbench = useWorkbench();
+  const { problems } = workbench;
   const { t } = useTranslation();
+  const [menu, setMenu] = useState<RowMenu>();
   const snapshot = useSyncExternalStore(problems.subscribe, problems.getSnapshot);
   const { imported } = snapshot;
 
@@ -67,11 +118,14 @@ export function ProblemsPanel() {
 
   return (
     <div className={styles.panel}>
-      {imported && (
+      {(imported || snapshot.problems.length > 1) && (
         <div className={styles.toolbar}>
-          <button type="button" onClick={() => problems.clearImport()}>
-            {t("problems.clearImport")}
-          </button>
+          {snapshot.problems.length > 1 && <Fix problems={snapshot.problems} all />}
+          {imported && (
+            <button type="button" onClick={() => problems.clearImport()}>
+              {t("problems.clearImport")}
+            </button>
+          )}
         </div>
       )}
       <ul className={styles.groups} aria-label={t("panel.problems.title")}>
@@ -84,12 +138,21 @@ export function ProblemsPanel() {
             </div>
             <ul>
               {listed.map((problem) => (
-                <Row key={problem.id} problem={problem} />
+                <Row key={problem.id} problem={problem} onMenu={setMenu} />
               ))}
             </ul>
           </li>
         ))}
       </ul>
+      {menu && (
+        <PopupMenu
+          label={menu.problem.text}
+          x={menu.x}
+          y={menu.y}
+          groups={withAi(workbench, { kind: "problems", problems: [menu.problem] }, [])}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
     </div>
   );
 }

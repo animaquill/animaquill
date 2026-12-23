@@ -55,7 +55,7 @@ const theme = {
 const draw = (...marks: Mark[]) => {
   const { context, calls } = canvas(960, 540);
   const snapshot: OverlaySnapshot = {
-    scene: { marks, grips: [], bodies: [], target: undefined },
+    scene: { marks, grips: [], bodies: [], target: undefined, elements: [] },
     hovered: undefined,
     dragging: undefined,
   };

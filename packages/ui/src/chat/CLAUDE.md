@@ -28,6 +28,17 @@
 - 插块和删块走浏览器的编辑命令（`insertHTML`、`delete`），所以 Ctrl+Z 能撤。复制时另带 `text/x-animaquill-chat`，粘回来还是块。
 - 块指的是什么、选中的是哪里（时间轴、关键帧、资源、代码行，以最后选的为准）、悬停高亮和点了去哪，在 `pointing.ts` 和 `Workbench.pointAt`、`goToRef`。回答里的 `aq:` 链接也显示成块（`Markdown` 的 `renderAppLink`）。
 - 三个按钮的快捷键是可改的命令（`chat.insertTime`、`chat.insertSelection`、`chat.sendFrame`），作用在聊天栏。
+- `/` 和 `@` 的选单在输入事件里就算出来，按键时再按当时的内容算一次（`flushSync`）。不能只等 `selectionchange`：忙的电脑上它比下一个键晚到，回车会把 `/` 发出去。
+
+## 就地叫 AI（`inline/`）
+
+- 对着编辑器里的东西弹一个小输入框（Ctrl+I，或右键第一组），发出去是对话里的普通消息，结果显示在它旁边。各处的菜单只加一行 `aiGroup`、`withAi`（`../workbench/ai-menu.ts`），菜单文字、引用、锚点都不在面板里写。时间轴画布上的菜单都经过 `useStageMenu`，指着什么在那里定。
+- 新加一种能指给 AI 的东西，改 `targets.ts`（叫什么、引用）和 `anchors.ts`（在窗口哪里）。自己有引用和位置的用 `askAboutRefs`、`aiGroupOf`，例如预览里场景注册的物体（`overlay/PreviewMenu.tsx`，引用写成片段加 `property=object.<id>`）。属性的行写 `asksProperties`，两个数一行、多选时一起指。
+- 框、排队、草稿、收成小点的逻辑在 `asks.ts`，不碰 DOM。草稿按对象存，等配模型的那句也留着，真发出去才清，否则刷新就丢了。
+- 没结束的几句各有一条，同一个对象的也不合并、不丢，否则停不了也收不回。人删掉了对象，做完的那条马上收掉；AI 自己删的留着给撤销。
+- 这一句到哪一步问 `ChatSession.askState(ticket)`，不另记一份。
+- 片段拖到输入框靠 `clip-drag.ts` 在时间轴之前看指针（时间轴拿着指针捕获）。能接的框写 `data-ref-drop`。只认移动片段（`isMovingClips`），指针还在时间轴上时浮在上面的框不接，否则修剪、移动会被框抢走。
+- Ctrl+I 说的是什么先看焦点（`subjectNow`）；命令面板、菜单开着时看它们打开前的焦点。
 
 ## 图片附件（`attachments.ts`）
 

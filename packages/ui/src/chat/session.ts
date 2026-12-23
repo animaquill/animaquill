@@ -273,7 +273,21 @@ export interface Queued {
   readonly selection?: SelectionFacts;
   /** It asks for a plan first, as the switch was when people sent it. */
   readonly plan?: true;
+  /** What people asked beside an object, by the ticket of it, see `ChatSession.ask`. */
+  readonly ask?: string;
 }
+
+/**
+ * Where a message people sent beside an object (`ChatSession.ask`) stands: about to go, waiting for
+ * what runs (`place` counts what goes before it, and itself; `held` where nothing runs, as the task
+ * before it stopped, and it waits for people), or gone out as a task. `lost` where it did not go
+ * and never will: people took it out of the queue, or it went back to the box of the chat.
+ */
+export type AskState =
+  | { readonly kind: "starting" }
+  | { readonly kind: "queued"; readonly place: number; readonly held: boolean }
+  | { readonly kind: "task"; readonly task: string }
+  | { readonly kind: "lost" };
 
 /** What `ChatSession.packOptions` gives for a model. */
 export interface PackOptions {
@@ -303,6 +317,8 @@ export interface ChatSessionOptions {
   readonly problems: () => ProblemSet;
   /** What a scene says about the properties of a clip, once the editor ran it. */
   readonly describe?: (clip: ClipState) => ClipDescription | undefined;
+  /** Values people try and did not save, which AI leaves to them, see `ToolHost`. */
+  readonly trying?: ToolHost["trying"];
   /** What the problems of the project alone need, to tell what a batch of AI changes. */
   readonly problemInputs?: () => StaticInputs;
   /** Whether the code of a scene or a sound, as it is now, ran in the editor, see `ToolHost`. */
@@ -616,6 +632,11 @@ export class ChatSession {
   #project: { readonly store: ProjectStore; readonly key: string } | undefined;
   /** The conversations of the window, in the order they came, and the one shown. */
   readonly #runs = new Map<string, Run>();
+  /** What people asked beside objects since the page opened, by ticket, see `ask`. */
+  readonly #asks = new Map<
+    string,
+    { readonly chat: string; readonly starting?: true; readonly task?: string }
+  >();
   #shown: Run | undefined;
   /** The project as each of the latest tasks started, for AI to compare with (`taskStart`). */
   readonly #started = new Map<string, ProjectState>();
@@ -1254,7 +1275,8 @@ export class ChatSession {
   #toolsOf(task: string, run: Run, use: PackUse, signal: AbortSignal) {
     const project = this.#project;
     const { conversation, caller } = run;
-    const { selection, problems, describe, problemInputs, ranNow, look, listen } = this.#options;
+    const { selection, problems, describe, trying, problemInputs, ranNow, look, listen } =
+      this.#options;
     const { scenesOff } = this.#options;
     const { checkedNow, found, run: runCode } = this.#options;
     // A task tried again goes on from where it was: it started where it started the first time.
@@ -1300,6 +1322,7 @@ export class ChatSession {
           ),
         problems,
         ...(describe && { describe }),
+        ...(trying && { trying }),
         ...(problemInputs && { problemInputs }),
         ...(ranNow && { ranNow }),
         ...(scenesOff && { scenesOff }),
@@ -1767,6 +1790,77 @@ export class ChatSession {
     });
   }
 
+  /**
+   * A message people send beside an object of the editor, which is one of the conversation as any
+   * other: of the one shown, of the one it goes on (`chat`), or of a new one where another tab has
+   * that. It goes now, or is queued behind what runs. Says which conversation, and a ticket to
+   * follow it by (`askState`).
+   */
+  ask(
+    text: string,
+    images: readonly AttachedImage[] = [],
+    { chat, selection = this.#shownFacts() }: { chat?: string; selection?: SelectionFacts } = {},
+  ): { readonly chat: string; readonly ticket: string } | undefined {
+    if (!this.#project || (!text.trim() && images.length === 0)) return undefined;
+    let run = (chat === undefined ? undefined : this.#runs.get(chat)) ?? this.#shown;
+    if (!run || run.elsewhere) {
+      this.newConversation();
+      run = this.#shown;
+    }
+    if (!run) return undefined;
+    const ticket = newChatId();
+    const plan = run.fields.planFirst;
+    if (run.conversation.running || run.starting > 0) {
+      this.#asks.set(ticket, { chat: run.id });
+      const queued: Queued = {
+        text,
+        ...(images.length > 0 && { images }),
+        selection,
+        ...(plan && { plan: true }),
+        ask: ticket,
+      };
+      this.#update(run, { queued: [...run.fields.queued, queued] });
+    } else {
+      void this.#send(run, text, images, selection, plan ? { plan: true } : {}, ticket);
+    }
+    return { chat: run.id, ticket };
+  }
+
+  /** Where a message sent with `ask` stands. */
+  askState(ticket: string): AskState {
+    const ask = this.#asks.get(ticket);
+    const run = ask && this.#runs.get(ask.chat);
+    if (!ask) return { kind: "lost" };
+    if (ask.task !== undefined) return { kind: "task", task: ask.task };
+    if (ask.starting) return { kind: "starting" };
+    const at = run?.fields.queued.findIndex((each) => each.ask === ticket) ?? -1;
+    if (!run || at < 0) return { kind: "lost" };
+    const busy = run.conversation.running || run.starting > 0;
+    return { kind: "queued", place: at + (busy ? 2 : 1), held: !busy };
+  }
+
+  /** Takes a message sent with `ask` out of the queue, where it still waits. Says what it was. */
+  unask(ticket: string): Queued | undefined {
+    const run = this.#runOf(this.#asks.get(ticket)?.chat);
+    const message = run?.fields.queued.find((each) => each.ask === ticket);
+    if (!run || !message) return undefined;
+    this.#asks.delete(ticket);
+    this.#update(run, { queued: run.fields.queued.filter((each) => each !== message) });
+    return message;
+  }
+
+  /** Sends a message of `ask` that waits though nothing runs any more (`held`). */
+  askNow(ticket: string): void {
+    const run = this.#runOf(this.#asks.get(ticket)?.chat);
+    const message = run?.fields.queued.find((each) => each.ask === ticket);
+    if (!run || !message || run.conversation.running || run.starting > 0) return;
+    this.#sendNext(
+      run,
+      message,
+      run.fields.queued.filter((each) => each !== message),
+    );
+  }
+
   /** Takes a queued message of the conversation shown back, which then does not go. Says what it was. */
   unqueue(index: number): Queued | undefined {
     const run = this.#shown;
@@ -1793,8 +1887,7 @@ export class ChatSession {
     if (run.handing) return;
     const [next, ...rest] = run.fields.queued;
     if (next !== undefined && outcome.end === "done") {
-      this.#update(run, { queued: rest });
-      void this.#sendQueued(run, next);
+      this.#sendNext(run, next, rest);
       return;
     }
     // What others sent meanwhile, then whoever waits for it to be idle.
@@ -2021,6 +2114,30 @@ export class ChatSession {
     images: readonly AttachedImage[] = [],
     selection?: SelectionFacts,
     marks?: Pick<UserEntry, "plan" | "fromPlan" | "rewrites" | "from" | "seal">,
+    ticket?: string,
+  ): Promise<TaskOutcome | undefined> {
+    if (ticket === undefined) return this.#sendNow(run, text, images, selection, marks);
+    // Sent beside an object: whoever follows it hears which task it became, or that it did not go.
+    this.#asks.set(ticket, { chat: run.id, starting: true });
+    const settle = (task: string | undefined) => {
+      if (this.#asks.get(ticket)?.task !== undefined) return;
+      this.#asks.set(ticket, { chat: run.id, ...(task !== undefined && { task }) });
+      this.#emitter.emit();
+    };
+    try {
+      return await this.#sendNow(run, text, images, selection, marks, settle);
+    } finally {
+      settle(undefined);
+    }
+  }
+
+  async #sendNow(
+    run: Run,
+    text: string,
+    images: readonly AttachedImage[] = [],
+    selection?: SelectionFacts,
+    marks?: Pick<UserEntry, "plan" | "fromPlan" | "rewrites" | "from" | "seal">,
+    started?: (task: string) => void,
   ): Promise<TaskOutcome | undefined> {
     // Before anything waits: people may select something else meanwhile, or switch "先出方案".
     const shown = selection ?? this.#shownFacts();
@@ -2093,10 +2210,14 @@ export class ChatSession {
     }
     // Worked out as it goes, a queued one too: what people changed while the task before it ran.
     const since = conversation.running ? undefined : this.#tellSince(run);
-    const outcome = await conversation.send(text, target, images, shown, {
+    const free = !conversation.running;
+    const sending = conversation.send(text, target, images, shown, {
       ...marked,
       ...(since !== undefined && { since }),
     });
+    const task = conversation.getSnapshot().running?.task;
+    if (free && task) started?.(task);
+    const outcome = await sending;
     // It did not start, as another task started first: words of another wait again.
     if (outcome === undefined && marked.from) putBack();
     if (outcome?.end === "failed" && project !== undefined) {
@@ -2117,10 +2238,17 @@ export class ChatSession {
     return run ? this.#sendQueued(run, queued) : Promise.resolve(undefined);
   }
 
+  /** Sends one of the queue, which has `rest` then. */
+  #sendNext(run: Run, queued: Queued, rest: readonly Queued[]): void {
+    // Out of the queue and not lost: whoever follows it hears of the queue first.
+    if (queued.ask !== undefined) this.#asks.set(queued.ask, { chat: run.id, starting: true });
+    this.#update(run, { queued: rest });
+    void this.#sendQueued(run, queued);
+  }
+
   #sendQueued(run: Run, queued: Queued): Promise<TaskOutcome | undefined> {
-    return this.#send(run, queued.text, queued.images, queued.selection, {
-      ...(queued.plan && { plan: true }),
-    });
+    const marks = queued.plan ? { plan: true as const } : {};
+    return this.#send(run, queued.text, queued.images, queued.selection, marks, queued.ask);
   }
 
   /**
@@ -2154,11 +2282,11 @@ export class ChatSession {
   }
 
   /**
-   * Why a message with these pictures could not go now in the conversation shown, as `send` would
-   * find before it goes; or nothing, where it would go. Nothing changes by asking.
+   * Why a message with these pictures could not go now in the conversation shown (or in `chat`), as
+   * `send` would find before it goes; or nothing, where it would go. Nothing changes by asking.
    */
-  async holdFor(images: readonly AttachedImage[]): Promise<ChatHold | undefined> {
-    const run = this.#shown;
+  async holdFor(images: readonly AttachedImage[], chat?: string): Promise<ChatHold | undefined> {
+    const run = this.#runOf(chat) ?? this.#shown;
     if (images.length > 0 && this.#seesPictures(run) === false) return "noPictures";
     if (!this.#project) return "noProject";
     const target = await this.#target(run);
@@ -2288,8 +2416,7 @@ export class ChatSession {
     // What people wrote meanwhile waited for it, as for a task.
     const [next, ...rest] = run.fields.queued;
     if (next !== undefined && this.#runs.get(run.id) === run) {
-      this.#update(run, { queued: rest });
-      void this.#sendQueued(run, next);
+      this.#sendNext(run, next, rest);
     }
     return made;
   }
@@ -2848,8 +2975,7 @@ export class ChatSession {
         // What people said in the tab that had it, while it came here, goes now.
         const [next, ...rest] = queuedOf(saved.queued);
         if (next) {
-          this.#update(made, { queued: rest });
-          void this.#sendQueued(made, next);
+          this.#sendNext(made, next, rest);
         }
       }
     }

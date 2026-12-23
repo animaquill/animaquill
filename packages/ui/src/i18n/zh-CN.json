@@ -821,7 +821,7 @@
       "editing": {
         "trial": {
           "name": "先试改再保存",
-          "help": "手动改属性和关键帧时先进入试改，预览马上生效，保存后才写进项目。关掉后每次改动立即保存。",
+          "help": "打开后，手动改属性和关键帧时先进入试改，预览马上生效，点“保存”才写进项目。",
           "keywords": "trial 试改 保存 自动保存"
         },
         "removeEmptyTracks": {
@@ -1105,15 +1105,28 @@
     "exportSaved": "导出已保存的内容",
     "exportWithTrial": "保存后导出"
   },
+  "color": {
+    "name": "颜色",
+    "pick": "挑选颜色：{{name}}",
+    "area": "饱和度和亮度",
+    "areaValue": "饱和度 {{saturation}}，亮度 {{brightness}}",
+    "hue": "色相",
+    "alpha": "不透明度",
+    "hex": "十六进制颜色",
+    "eyedropper": "吸管",
+    "eyedropperHelp": "从屏幕上取一个颜色。",
+    "recent": "最近用过"
+  },
   "property": {
     "nothing": "选中时间轴上的片段，这里会显示它的属性和动画。",
     "noProperties": "这个片段还没有可以调的属性。",
-    "several": "选中了 {{count}} 个有画面的片段，一次只能调一个。",
+    "several": "{{count}} 个片段",
+    "nothingShared": "选中的片段没有共同的属性。",
     "automatic": "自动",
-    "goToClip": "跳到片段",
+    "mixed": "混合",
+    "rename": "改名：{{name}}",
     "blocked": {
       "locked": "轨道已锁定，解锁后才能修改。",
-      "outside": "播放头不在这个片段上。",
       "comparing": "正在看已保存的内容。"
     },
     "previousKey": "上一个关键帧",
@@ -1121,7 +1134,6 @@
     "addKey": "添加关键帧",
     "removeKey": "删除关键帧",
     "reset": "恢复默认",
-    "pickColor": "吸管",
     "on": "开",
     "off": "关",
     "loop": "循环",
@@ -1132,8 +1144,7 @@
       "nextKey": "把播放头移到这个片段里的下一个关键帧。",
       "firstKey": "在播放头打第一个关键帧，这个属性就开始随时间变化。",
       "key": "在播放头添加或删除关键帧。有关键帧后，改值就在播放头写入。",
-      "reset": "清掉这个属性的值和全部关键帧。",
-      "pickColor": "从画面上取一种颜色。"
+      "reset": "清掉这个属性的值和全部关键帧。"
     },
     "group": {
       "position": "位置",
@@ -1154,7 +1165,8 @@
       "sound": "声音",
       "master": "主输出",
       "other": "其他",
-      "hasKeys": "有关键帧"
+      "hasKeys": "有关键帧",
+      "element": "画面里的 {{name}}"
     },
     "name": {
       "transform": {
@@ -1608,6 +1620,8 @@
       "view": "缩放和跟随"
     },
     "clipName": "片段名字",
+    "rename": "改名",
+    "pickColor": "颜色…",
     "disabled": "已停用",
     "trimTools": "修剪工具",
     "goToTime": "跳到时间",
@@ -2307,7 +2321,7 @@
     "pendingPartial": "未确定",
     "objects": {
       "params": "参数",
-      "elements": "元素",
+      "elements": "画面里的元素",
       "effects": "效果",
       "sound": "声音"
     },
@@ -2330,7 +2344,7 @@
     },
     "tall": "加高 {{name}} 这一行",
     "untall": "恢复 {{name}} 这一行的高度",
-    "tallHelp": "单独加高这一行，方便编辑曲线。加高后拖动行的下边缘调高度，这个高度会记住，下次加高还是它。",
+    "tallHelp": "在这一行里展开。拖动下边缘调高度。",
     "resizeRow": "拖动调整 {{name}} 这一行的高度",
     "pin": "钉住 {{name}}",
     "unpin": "取消钉住 {{name}}",
@@ -2343,6 +2357,9 @@
     "interpNeedsKeys": "先选中关键帧。",
     "interpNeedsNumbers": "开关、枚举和文字只能保持，没有插值和手柄。",
     "interpMore": "插值…",
+    "editCurves": "编辑曲线",
+    "editCurve": "编辑 {{name}} 的曲线",
+    "clearAnimation": "清除动画",
     "tangent": {
       "auto": "自动手柄",
       "aligned": "对齐手柄",
@@ -2464,7 +2481,6 @@
     "durationInvalid": "时长要写成 0:01/00 这样，或者秒数",
     "speed": "速度",
     "curve": "速度曲线",
-    "curveHint": "拖两个手柄改速度曲线，松手才写入。",
     "handles": {
       "first": "开始的手柄",
       "second": "结束的手柄"
@@ -2476,8 +2492,6 @@
       "easeInOut": "缓入缓出"
     },
     "delete": "删除转场",
-    "replaceHint": "要换成别的转场，从素材里的“内置 › 转场”把它拖到这个转场上，或者选中这个转场时点另一个。时长不变，属性换成新转场的默认值。",
-    "replaceHintSound": "要换成别的淡化，从素材里的“内置 › 声音淡化”把它拖到这一个上，或者选中这一个时点另一个。时长不变，属性换成新的默认值。",
     "between": "{{from}} → {{to}}",
     "position": "位置",
     "align": {
@@ -2655,8 +2669,7 @@
       "cell": {
         "name": "格子大小"
       }
-    },
-    "valuesHint": "这些属性不能打关键帧，整个转场用同一个值。"
+    }
   },
   "folder": {
     "openAction": "从文件夹打开…",
@@ -4549,6 +4562,10 @@
       "markerAt": "标记 {{time}}",
       "line": "{{file}} 第 {{line}} 行",
       "lines": "{{file}} {{from}}–{{to}} 行",
+      "track": "轨道「{{name}}」",
+      "section": "段落「{{name}}」",
+      "sectionAt": "第 {{number}} 段",
+      "property": "{{clip}}的{{property}}",
       "more": "还有 {{count}} 个",
       "gone": "它已经不在项目里了",
       "goneMark": "已删除",
@@ -4597,7 +4614,68 @@
       "approveIn": "「{{title}}」要改 {{count}} 处，等你允许",
       "approveGo": "去看看"
     },
+    "inline": {
+      "menu": {
+        "change": "让 AI 改…",
+        "add": "让 AI 在这里加…",
+        "range": "让 AI 改这一段…",
+        "use": "让 AI 用它…",
+        "fix": "让 AI 修…",
+        "toChat": "加入聊天"
+      },
+      "placeholder": {
+        "change": "想怎么改？",
+        "add": "想在这里加什么？",
+        "range": "这一段想怎么改？",
+        "use": "想拿它做什么？",
+        "fix": "想怎么修？",
+        "again": "再说一句…"
+      },
+      "label": "让 AI 改这里",
+      "about": "说的是",
+      "remove": "去掉{{what}}",
+      "addThis": "加上{{what}}",
+      "mention": "再指一个",
+      "toChat": "到聊天栏里接着写",
+      "close": "关闭",
+      "place": "排第 {{place}}",
+      "severity": {
+        "error": "错误",
+        "warning": "警告",
+        "check": "提示"
+      },
+      "problem": "{{what}}：{{text}}",
+      "fixOne": "修好这个问题：{{what}}",
+      "fixMany": "修好这些问题：",
+      "fix": "让 AI 修",
+      "fixAll": "全部让 AI 修",
+      "fixing": "正在修",
+      "gone": "说的东西已经删了，去掉它或者换一个再发。",
+      "starting": "正在发出去",
+      "setup": "配好模型就接着发",
+      "toSetup": "去配置",
+      "cancel": "不发了",
+      "queued": "排第 {{place}}",
+      "held": "前面的停下了，这句还没发",
+      "sendNow": "现在发",
+      "waiting": "等你允许改动",
+      "see": "去看看",
+      "undo": "撤销",
+      "redo": "重做",
+      "stop": "停止",
+      "stopped": "停下了",
+      "failed": "没做成",
+      "done": "做完了",
+      "answer": "回答",
+      "again": "再说一句",
+      "open": "展开 AI 的回答",
+      "line": "AI：{{about}}",
+      "dropHere": "放到这里，指给 AI 看"
+    },
     "action": {
+      "askHere": "让 AI 改选中的东西",
+      "addSelection": "把选中的东西加入聊天",
+      "goToAnswer": "转到旁边 AI 的回答",
       "insertTime": "AI 聊天：插入播放头的时间",
       "insertSelection": "AI 聊天：插入选中的对象",
       "sendFrame": "AI 聊天：截取播放头的画面",

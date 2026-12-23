@@ -34,6 +34,8 @@ import { QueueList } from "./QueueList.tsx";
 import { SendButton, sendStateOf } from "./SendButton.tsx";
 import { commandOf, type SlashId } from "./slash.ts";
 import { useCompletion } from "./useCompletion.ts";
+import { useClipDrop } from "../inline/ref-drop.ts";
+import type { ChatRef } from "../refs.ts";
 
 /** The commands of the box, whose keys people can change (`Workbench`). */
 const COMMANDS = {
@@ -186,6 +188,7 @@ export const InputArea = forwardRef<
       effort: () => tag.current?.cycleEffort(),
       focus: () => box.current?.focus(),
       begin: () => commands.current.begin(),
+      insert: (refs: readonly ChatRef[]) => box.current?.insert(refs) ?? false,
     }),
     [],
   );
@@ -416,6 +419,7 @@ export const InputArea = forwardRef<
     text: () => (project === undefined || id === undefined ? "" : chat.drafts.read(project, id)),
   });
   const menu = completion.view;
+  const clipsOver = useClipDrop(card, (refs) => workbench.addToChat(refs));
 
   // Another tab of this browser has the conversation: here it is to read, until people take it.
   if (shown.elsewhere) {
@@ -459,7 +463,12 @@ export const InputArea = forwardRef<
         onEdit={takeBack}
         onDrop={(index) => chat.unqueue(index)}
       />
-      <div className={styles.card} data-testid="chat-compose" ref={card}>
+      <div className={styles.card} data-testid="chat-compose" ref={card} data-ref-drop="">
+        {clipsOver && (
+          <div className={styles.dropHint} data-testid="chat-drop-hint">
+            {t("chat.inline.dropHere")}
+          </div>
+        )}
         {project !== undefined && (
           <div className={styles.carries}>
             <CarryLine on={carrying} onToggle={toggleCarry} />

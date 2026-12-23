@@ -34,6 +34,8 @@ import { commandsFor, type SlashId } from "./slash.ts";
 
 /** What the commands of `/` do in the box, and why one cannot be used now. */
 export interface SlashCommands {
+  /** The commands the box has; all of them where it does not say. */
+  readonly only?: readonly SlashId[];
   readonly planFirst: boolean;
   /** Why a command cannot be used now: the menu leaves it out, sending it says why. */
   readonly whyNot: (which: SlashId) => string | undefined;
@@ -174,7 +176,7 @@ export function useCompletion(
     const putIn = (refs: readonly ChatRef[]) => () => box.current?.complete(refs);
     if (open && trigger.kind === "slash") {
       const usable = commandsFor(trigger.query).filter(
-        ({ id }) => commands.whyNot(id) === undefined,
+        ({ id }) => (commands.only?.includes(id) ?? true) && commands.whyNot(id) === undefined,
       );
       const options = usable.map((command) =>
         option(

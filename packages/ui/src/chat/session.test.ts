@@ -859,6 +859,89 @@ describe("a conversation of its own", () => {
     expect(back?.role === "user" && back.selection?.clips).toEqual(["clip_first"]);
   });
 
+  describe("asked beside an object", () => {
+    it("is a message of the conversation, followed by its ticket to its task", async () => {
+      const { chat, fake, select } = setup();
+      select(["clip_a"]);
+      fake({ fake: [{ text: "好了" }] });
+      const sent = chat.ask("调亮");
+      expect(sent?.chat).toBe(chat.getSnapshot().id);
+      const ticket = sent?.ticket as string;
+      expect(chat.askState(ticket)).toEqual({ kind: "starting" });
+      await vi.waitFor(() => expect(chat.askState(ticket).kind).toBe("task"));
+      await vi.waitFor(() => expect(chat.running).toBe(false));
+      const entries = chat.getSnapshot().conversation?.getSnapshot().entries ?? [];
+      expect(entries[0]).toMatchObject({ role: "user", text: "调亮" });
+      expect(entries[0]?.role === "user" && entries[0].selection?.clips).toEqual(["clip_a"]);
+      expect(chat.askState(ticket)).toEqual({
+        kind: "task",
+        task: entries[0]?.role === "user" ? entries[0].task : "",
+      });
+    });
+
+    it("waits behind what runs, says its place, and can be taken out", async () => {
+      const { chat, fake } = setup();
+      fake({ fake: [{ text: "一" }, { text: "二" }], charactersPerSecond: 20 });
+      const running = chat.send("第一句");
+      await vi.waitFor(() => expect(chat.running).toBe(true));
+      const two = chat.ask("第二句")?.ticket as string;
+      const three = chat.ask("第三句")?.ticket as string;
+      expect(chat.askState(two)).toEqual({ kind: "queued", place: 2, held: false });
+      expect(chat.askState(three)).toEqual({ kind: "queued", place: 3, held: false });
+      expect(chat.unask(three)).toMatchObject({ text: "第三句" });
+      expect(chat.askState(three)).toEqual({ kind: "lost" });
+      // On its way from the queue to a task too, it is somewhere all the time.
+      const seen = new Set<string>();
+      chat.subscribe(() => seen.add(chat.askState(two).kind));
+      await running;
+      await vi.waitFor(() => expect(chat.askState(two).kind).toBe("task"));
+      expect(seen).not.toContain("lost");
+      await vi.waitFor(() => expect(chat.running).toBe(false));
+      expect(chat.getSnapshot().queued).toEqual([]);
+    });
+
+    it("waits for people after a stop, and goes when they say so", async () => {
+      const { chat, fake } = setup();
+      fake({ fake: [{ text: "一一一一一一一一" }, { text: "二" }], charactersPerSecond: 10 });
+      const running = chat.send("第一句");
+      await vi.waitFor(() => expect(chat.running).toBe(true));
+      const ticket = chat.ask("第二句")?.ticket as string;
+      chat.stop();
+      await running;
+      expect(chat.askState(ticket)).toEqual({ kind: "queued", place: 1, held: true });
+      chat.askNow(ticket);
+      await vi.waitFor(() => expect(chat.askState(ticket).kind).toBe("task"));
+    });
+
+    it("goes on the conversation it is about, also where another one shows", async () => {
+      const { chat, fake } = setup();
+      fake({ fake: [{ text: "一" }] });
+      const first = chat.ask("第一句");
+      await vi.waitFor(() => expect(chat.askState(first?.ticket ?? "").kind).toBe("task"));
+      await vi.waitFor(() => expect(chat.running).toBe(false));
+      chat.newConversation();
+      fake({ fake: [{ text: "二" }] });
+      const more = chat.ask("再说一句", [], { chat: first?.chat as string });
+      expect(more?.chat).toBe(first?.chat);
+      await vi.waitFor(() =>
+        expect(
+          chat
+            .conversationOf(first?.chat ?? "")
+            ?.getSnapshot()
+            .entries.map(({ role }) => role),
+        ).toEqual(["user", "assistant", "user", "assistant"]),
+      );
+      expect(chat.getSnapshot().conversation?.getSnapshot().entries).toEqual([]);
+    });
+
+    it("is lost where it could not go: its words are in the box of the chat", async () => {
+      const { chat } = setup();
+      const ticket = chat.ask("你好")?.ticket as string;
+      await vi.waitFor(() => expect(chat.askState(ticket)).toEqual({ kind: "lost" }));
+      expect(chat.drafts.read("p1", chat.getSnapshot().id as string)).toBe("你好");
+    });
+  });
+
   it("a queued message keeps what the editor showed as people sent it, not as it goes", async () => {
     const { chat, fake, select } = setup();
     select(["clip_a"]);
