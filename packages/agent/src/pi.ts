@@ -1111,6 +1111,8 @@ export async function runTask(options: RunOptions): Promise<RunResult> {
       return no ? { block: true, reason: no.reason, terminate: no.stop } : undefined;
     },
     finishTurn: ({ message }) => {
+      // Stopped while a tool ran, after whose result nothing would keep the next request from going.
+      if (signal.aborted) return { action: "end" };
       if (asked || options.enough?.()) return { action: "end" };
       const wasCutOff = message.role === "assistant" && message.stopReason === "length";
       cutOffs = wasCutOff ? cutOffs + 1 : 0;

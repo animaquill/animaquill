@@ -128,6 +128,21 @@ describe("the wrapper of pi", () => {
     expect(events.some((event) => event.type === "text")).toBe(true);
   });
 
+  it("asks for nothing more when it was stopped while a tool ran", async () => {
+    const controller = new AbortController();
+    const waits: ToolSpec = {
+      ...echo,
+      run: async () => (controller.abort(), { text: "error stopped", isError: true }),
+    };
+    const endpoint: FakeEndpoint = {
+      fake: [{ calls: [{ name: "marker_add", args: { at: "1" } }] }, { text: "不该到这里" }],
+    };
+    const { done, entries } = run(endpoint, { signal: controller.signal, tools: [waits] });
+    expect(await done).toEqual({ end: "stopped" });
+    expect(endpoint.requests).toBe(1);
+    expect(entries().map((entry) => entry.role)).toEqual(["assistant", "tool"]);
+  });
+
   it("says what went wrong without the key", async () => {
     const endpoint: FakeEndpoint = {
       fake: [{ error: "401 Incorrect API key provided: sk-test-0123456789abcdef" }],
