@@ -47,13 +47,24 @@
 
 ## 试改（改属性和关键帧）
 
-- 控件改属性和关键帧都走 `PropertyWriter`，不要自己执行 `property.edit`。默认先进试改（`core/src/trial.ts` 的 `Trial`，界面这层是 `properties/trial.ts` 的 `TrialSession`）。
-- 试改是窗口自己的，不进 Yjs，别的窗口和 AI 看不到，保存时合成一条命令。
+- 控件改属性和关键帧都走 `PropertyWriter`，不要自己执行 `property.edit`。默认直接写进项目；设置里打开“先试改再保存”才先进试改（`core/src/trial.ts` 的 `Trial`，界面这层是 `properties/trial.ts` 的 `TrialSession`），没开时界面上不提试改。
+- 试改是窗口自己的，不进 Yjs，别的窗口看不到，保存时合成一条命令。AI 从 `ToolHost.trying` 知道用户在试哪些值，写到这些属性时得到 `busy`（`tools/src/trying.ts`），否则保存会盖掉它的改动。
 - 预览拿 `PropertyWriter.getPreviewed`，新的渲染计划带着它发。不要发完计划再补，否则合成器会先画一帧旧值。
 - 撤销步骤只记自己改过的属性，撤销重做回到当时的样子；结构变化只改当前的试改，不改步骤。项目的撤销带走的试改，在同一步重做时回来，保存后也一样。
 - 别的窗口和文件导入来的改动只有结果，`Trial` 只做有把握的判断，判断不了就不动值并提示。片段的开头、时长和 offset 都没变时，关键帧的移动不算时钟移动。
 - 用不上的试改（片段不在了，或者关键帧落到时钟开始之前）搁置，不丢，也不算进“试改 N 处”，片段回来就接着用。上限 200 个属性，超过时清掉最早的并提示；放了 30 天的在打开项目时清掉；放弃全部时一起清掉。
 - 本地存放是 `Host.trials`，一个窗口一个位置，位置记在 `WindowMemory`。保存时先等项目日志写完，再清本地记录。
+
+## 属性面板
+
+- 一行是什么、写什么在不碰 DOM 的 `properties/lines.ts`：位置、大小、锚点两个数一行、一个菱形，写一个轴的关键帧时另一个有动画的轴同时补上。
+- 多选显示共有的属性，每个控件对全部片段写，拖动按各自的值加同样的差。菱形按每个片段离播放头最近的那一帧算，播放头在其中一个上就不动，否则它会在片段之间跳。
+- 播放头不在片段上照样能改：按片段里最近的一帧取值，写关键帧时由 `PropertyWriter` 先把播放头带过去。
+- 片段叫什么用 `properties/names.ts` 的 `clipName`（名字规则在 core 的 `clipNameOf`），不要自己拼，否则时间轴、历史和 AI 说的不是同一个名字。改名的框只有 `timeline/ClipNameField.tsx` 一份。
+- 选颜色只用 `color/ColorPicker.tsx` 的 `ColorField`、`ColorBubble`，不用浏览器自带的颜色框：它没有透明度，各系统也不一样。
+- 从界面加的效果带看得见的初值（`timeline/effect-place.ts` 的 `STARTING_VALUES`）。`effect.add` 不带值时仍是格式的默认、不改变画面，AI 用的是这个。
+- 抓画面中间拖是移动：锚点平时让开指针，按住 Alt 或键盘焦点在锚点那一行时才抓得到（`overlay/pick.ts` 的 `anchors`）。
+- AI 改过的小点按行给（`app/AiDot.tsx` 的 `AiChangeDot` 收一行的 `cells`）：两个数一行时一个点，气泡里两个都写、一起撤。别给每个数各放一个，会叠在一起。
 
 ## 手里拿着的（`workbench/hands.ts`）
 

@@ -74,7 +74,7 @@ test("a code object takes keys in the keyframe editor, and the scene moves with 
   await openForScenes(page);
   await openArm(page);
   await animate(page);
-  await open(page, "场景");
+  await open(page, "场景 a");
   await expect(row(page, "手臂")).toBeVisible();
   await open(page, "手臂");
   await addKey(row(page, "x"));
@@ -97,8 +97,7 @@ test("an element with an id is there to change in the properties tab", async ({ 
   await importFolder(page, projectFolder({ a: { "index.html": logo } }, [{}]));
   await clickFirstClip(page);
   await showTab(page, "properties");
-  // Inside of what holds all elements, which a flat list says by name.
-  const element = content(page, "properties").getByRole("region", { name: "元素 › logo" });
+  const element = content(page, "properties").getByRole("region", { name: "画面里的 logo" });
   await expect(element).toBeVisible();
   await expect(
     content(page, "properties").getByRole("region", { name: /名字|longlong/ }),
@@ -123,7 +122,7 @@ test("a parameter of the scene takes keys, and code reads them at its moment", a
     projectFolder({ a: { "index.html": reads } }, [{}], undefined, { a: { params } }),
   );
   await animate(page);
-  await open(page, "场景");
+  await open(page, "场景 a");
   await open(page, "参数");
   await expect.poll(() => said(page, "size")).toBe("64");
   await addKey(row(page, "字号"));
@@ -158,7 +157,7 @@ test("keys of a renamed object stay, and go back to work where people connect th
   await showTab(page, "problems");
   await expect(content(page, "problems")).toContainText("object.arm.x 没有对象认领");
   await animate(page);
-  await open(page, "场景");
+  await open(page, "场景 a");
   await expect(row(page, "未连接")).toBeVisible();
   await open(page, "未连接");
   await row(page, "object.arm.x").click({ button: "right" });
@@ -182,7 +181,7 @@ const inScene = <T>(page: Page, run: () => T) =>
     .catch(() => undefined);
 
 const elementRegion = (page: Page, id: string) =>
-  content(page, "properties").getByRole("region", { name: `元素 › ${id}`, exact: true });
+  content(page, "properties").getByRole("region", { name: `画面里的 ${id}`, exact: true });
 
 async function resetAll(region: Locator): Promise<void> {
   const resets = region.locator('button[aria-label="恢复默认"]:not([aria-disabled])');
@@ -443,7 +442,7 @@ test("a vector opens up into its parts, each with its curve, which share their k
   };
   await openArm(page, { properties: { "object.ball.pos": keys } }, ball);
   await animate(page);
-  await open(page, "场景");
+  await open(page, "场景 a");
   await open(page, "球");
   // Closed, the row of the vector has a field for each part.
   const fields = row(page, "中心").getByRole("spinbutton");
@@ -462,7 +461,7 @@ test("a vector opens up into its parts, each with its curve, which share their k
   await expect(keyOf("中心 Y")).toHaveCount(2);
   for (const name of ["中心 X", "中心 Y"]) {
     await panel(page)
-      .getByRole("button", { name: `加高 ${name} 这一行`, exact: true })
+      .getByRole("button", { name: `编辑 ${name} 的曲线`, exact: true })
       .click();
   }
   const middleOf = async (key: Locator) => {

@@ -98,8 +98,57 @@ export function keyEdit(
   return row.value === undefined ? undefined : { ...target, op: "setKey", time, value: row.value };
 }
 
+/** Whether a property shows a key where the playhead is, which its diamond takes away. */
+export const isOnKey = ({ row, away }: InspectedProperty): boolean =>
+  row.keyTime !== undefined && away === undefined;
+
+/** Some properties of some clips, as they are now. */
+type Together = readonly { readonly clip: string; readonly inspected: InspectedProperty }[];
+
+/**
+ * Whether what a row is about is on a key: each of its clips is, where the playhead is on it or at
+ * its nearest frame. One clip after another never has the playhead on both, so it only has to be on
+ * one of them. A clip with keys on X alone is on them at one of those, as nothing of its Y is
+ * missing there.
+ */
+export function areOnKeys(properties: Together): boolean {
+  const moving = properties.filter(({ inspected }) => inspected.row.animated);
+  const clips = new Set(moving.map(({ clip }) => clip));
+  return (
+    properties.some(({ inspected }) => inspected.away === undefined) &&
+    moving.every(({ inspected }) => inspected.row.keyTime !== undefined) &&
+    properties.every(({ clip }) => clips.has(clip))
+  );
+}
+
+/**
+ * What the diamond of some properties does together: takes their keys at the playhead away when they
+ * are on them, and gives one to those that have none otherwise. Away from all of the clips, the
+ * playhead goes to the nearest one, and keys that are there stay: see `PropertyWriter.commitAt`.
+ */
+export function keyEdits(
+  properties: Together,
+  /** Where the playhead is. */
+  frame: number,
+): {
+  readonly edits: readonly ClipPropertyEdit[];
+  readonly away: number | undefined;
+} {
+  const all = areOnKeys(properties);
+  const aways = properties.flatMap(({ inspected }) => inspected.away ?? []);
+  const isAway = aways.length === properties.length;
+  return {
+    away: isAway
+      ? aways.toSorted((one, other) => Math.abs(one - frame) - Math.abs(other - frame))[0]
+      : undefined,
+    edits: properties.flatMap(({ clip, inspected: { row, time } }) =>
+      all || row.keyTime === undefined ? (keyEdit(clip, row, time) ?? []) : [],
+    ),
+  };
+}
+
 /** Why nothing can be changed right now. */
-export type Blocked = "locked" | "outside" | "comparing";
+export type Blocked = "locked" | "comparing";
 
 export type Inspection =
   /** Nothing is selected. */
@@ -112,10 +161,8 @@ export type Inspection =
       readonly kind: "clip";
       readonly box: ClipBox;
       readonly blocked: Blocked | undefined;
-      /** The clock of the clip at the playhead, exactly, as keys write it. */
+      /** The clock of the clip at the playhead, exactly, as keys write it: see `clampedFrame`. */
       readonly time: string;
-      /** The first frame that shows the clip, for getting there. */
-      readonly firstFrame: number;
       readonly objects: readonly InspectedObject[];
     };
 
@@ -148,10 +195,16 @@ interface Place {
   readonly state: ProjectState;
   readonly model: TimelineModel;
   readonly clip: ClipState;
-  /** The moment of the playhead on the timeline, and on the clock of the clip. */
+  /**
+   * The moment of the playhead on the timeline, and on the clock of the clip: where it is, or the
+   * nearest frame of the clip when it is not on the clip.
+   */
   readonly moment: Rational;
   readonly clock: Rational;
+  /** Where the playhead really is. */
   readonly frame: number;
+  /** The frame of `moment`, when that is not where the playhead is. */
+  readonly away: number | undefined;
   readonly firstFrame: number;
   /** The last frame that shows the clip. */
   readonly lastFrame: number;
@@ -164,12 +217,23 @@ interface Place {
   readonly to: Rational;
 }
 
+/**
+ * The frame of a clip nearest to the playhead: the playhead itself on the clip. What a clip has can
+ * be seen and changed from anywhere, as it is there.
+ */
+export function clampedFrame(clip: ClipState, model: TimelineModel, frame: number): number {
+  const first = firstFrameOf(clip, model);
+  return Math.min(Math.max(frame, first), lastFrameOf(clip, model, first));
+}
+
 function placeOf(state: ProjectState, model: TimelineModel, clip: ClipState, frame: number): Place {
-  // As for cutting at the playhead: a float would not land on a key that is exactly there.
-  const moment = frameTime(frame, model.rate);
   const firstFrame = firstFrameOf(clip, model);
-  const start = frame === firstFrame ? clipStart(clip) : moment;
-  const next = frameTime(frame + 1, model.rate);
+  const lastFrame = lastFrameOf(clip, model, firstFrame);
+  const here = Math.min(Math.max(frame, firstFrame), lastFrame);
+  // As for cutting at the playhead: a float would not land on a key that is exactly there.
+  const moment = frameTime(here, model.rate);
+  const start = here === firstFrame ? clipStart(clip) : moment;
+  const next = frameTime(here + 1, model.rate);
   const end = compare(next, clipEnd(clip)) < 0 ? next : clipEnd(clip);
   return {
     state,
@@ -178,8 +242,9 @@ function placeOf(state: ProjectState, model: TimelineModel, clip: ClipState, fra
     moment,
     clock: clockAt(clip, moment),
     frame,
+    away: here === frame ? undefined : here,
     firstFrame,
-    lastFrame: lastFrameOf(clip, model, firstFrame),
+    lastFrame,
     from: clockAt(clip, start),
     to: clockAt(clip, compare(end, start) > 0 ? end : next),
   };
@@ -243,10 +308,9 @@ function rowOf(spec: PropertySpec, place: Place, look: TrialLook | undefined): P
   };
 }
 
-function blockedAt({ model, clip, moment }: Place, comparing: boolean | undefined) {
+function blockedAt(model: TimelineModel, clip: ClipState, comparing: boolean | undefined) {
   if (comparing) return "comparing";
-  if (model.rowOfClip.get(clip.id)?.track.locked) return "locked";
-  return shows(clip, moment) ? undefined : "outside";
+  return model.rowOfClip.get(clip.id)?.track.locked ? "locked" : undefined;
 }
 
 /** What a clip offers, with what its scene declares and registered when there is a way to know. */
@@ -265,9 +329,8 @@ function inspectClip(
   return {
     kind: "clip",
     box,
-    blocked: blockedAt(place, comparing),
+    blocked: blockedAt(model, clip, comparing),
     time: formatTime(place.clock),
-    firstFrame: place.firstFrame,
     objects: objectsOfClip(clip, describe).map((object) => ({
       object,
       rows: object.properties.map((spec) => rowOf(spec, place, look)),
@@ -279,8 +342,10 @@ function inspectClip(
 export interface InspectedProperty {
   readonly row: PropertyRow;
   readonly blocked: Blocked | undefined;
-  /** The clock of the clip at the playhead, exactly, as keys write it. */
+  /** The clock of the clip at the playhead, exactly, as keys write it: see `clampedFrame`. */
   readonly time: string;
+  /** Where the playhead has to go for a key, when it is not on the clip. */
+  readonly away: number | undefined;
 }
 
 export function inspectProperty(
@@ -295,8 +360,9 @@ export function inspectProperty(
   const place = placeOf(state, model, clip, frame);
   return {
     row: rowOf(spec, place, look),
-    blocked: blockedAt(place, comparing),
+    blocked: blockedAt(model, clip, comparing),
     time: formatTime(place.clock),
+    away: place.away,
   };
 }
 
@@ -362,6 +428,47 @@ export function inspectSelection(
   };
 }
 
+/** One of several clips that are selected. */
+export interface SeveralClip {
+  readonly clip: string;
+  readonly kind: string;
+  readonly objects: readonly ObjectDescriptor[];
+}
+
+export interface Several {
+  /** Those with a picture, or all of them where there is none. */
+  readonly clips: readonly SeveralClip[];
+  /** Those with sound only, next to others with a picture. */
+  readonly sounds: readonly SeveralClip[];
+  /** How many people see: the sound that a picture among them came with is one with it. */
+  readonly count: number;
+}
+
+/**
+ * Several clips of a selection. Pictures and sounds are two groups, as only what is alike has
+ * something in common: a few videos with their sound show where they all are, and how loud.
+ */
+export function inspectSeveral(
+  model: TimelineModel,
+  selection: ReadonlySet<string>,
+  { look, describe }: TrialView = {},
+): Several {
+  const all = [...selection].flatMap((id) => {
+    const box = model.boxes.get(id);
+    if (!box) return [];
+    const objects = objectsOfClip(look?.apply(box.clip) ?? box.clip, describe);
+    if (objects.length === 0) return [];
+    const { kind } = box.clip.source;
+    return [{ clip: id, kind, objects, link: box.clip.link }];
+  });
+  const sounds = all.filter(({ kind }) => SOUNDING.has(kind));
+  if (sounds.length === all.length) return { clips: all, sounds: [], count: all.length };
+  const clips = all.filter(({ kind }) => !SOUNDING.has(kind));
+  const links = new Set(clips.flatMap(({ link }) => link ?? []));
+  const own = sounds.filter(({ link }) => link === undefined || !links.has(link));
+  return { clips, sounds, count: clips.length + own.length };
+}
+
 const SOUNDING = new Set(["audio", "sound"]);
 
 /** Whether clips are one linked group and this is its only one with a picture. */
@@ -379,18 +486,12 @@ function pictureOfLinked(boxes: readonly ClipBox[]): readonly ClipBox[] {
   return picture && isLinkedPicture(boxes, picture) ? [picture] : boxes;
 }
 
-/** Where the playhead is for a clip: whether it can change there, and how to get to it. */
-export function inspectPlace(
-  state: ProjectState,
+/** Why a clip cannot change right now, if it cannot. */
+export const inspectBlocked = (
   model: TimelineModel,
   box: ClipBox,
-  frame: number,
-  { look, comparing }: TrialView = {},
-): { readonly blocked: Blocked | undefined; readonly firstFrame: number } {
-  const clip = look?.apply(box.clip) ?? box.clip;
-  const place = placeOf(state, model, clip, frame);
-  return { blocked: blockedAt(place, comparing), firstFrame: place.firstFrame };
-}
+  { comparing }: TrialView = {},
+): Blocked | undefined => blockedAt(model, box.clip, comparing);
 
 /** All of what the properties tab shows at a moment, see `inspectSelection` and `inspectProperty`. */
 export function inspect(

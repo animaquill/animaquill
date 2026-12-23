@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Emitter } from "../workbench/emitter.ts";
 import { buildModel, type TimelineModel } from "../timeline/model.ts";
 import { inspectSelection } from "./inspect.ts";
-import { placeOf, PropertyRows } from "./rows.ts";
+import { PropertyRows } from "./rows.ts";
 
 function setup() {
   const format = { id: "f", name: "画幅", width: 1920, height: 1080, fps: "30" };
@@ -98,15 +98,22 @@ describe("rows of the properties tab", () => {
     expect(heard).toBe(2);
   });
 
-  it("know where their clip can change, which stays the same inside it", () => {
-    const { rows, go } = setup();
+  it("can change with the playhead away from their clip, and say where it has to go for keys", () => {
+    const { rows, go, spec } = setup();
+    const x = spec("transform.x") as PropertySpec;
     go(0);
-    expect(placeOf(rows.placeOf("c"))).toEqual({ blocked: "outside", firstFrame: 30 });
+    expect(rows.blockedOf("c")).toBeUndefined();
+    expect(rows.inspect("c", x)).toMatchObject({ away: 30, blocked: undefined });
     go(31);
-    const inside = rows.placeOf("c");
-    go(50);
-    expect(rows.placeOf("c")).toBe(inside);
-    expect(placeOf(inside).blocked).toBeUndefined();
+    expect(rows.inspect("c", x)?.away).toBeUndefined();
+  });
+
+  it("cannot change on a locked track", () => {
+    const { rows, store } = setup();
+    const track = store.getState().timelines["main"]?.clips["c"]?.track;
+    const params = { timeline: "main", track, changes: { locked: true } };
+    store.execute({ type: "track.update", params });
+    expect(rows.blockedOf("c")).toBe("locked");
   });
 
   it("look once for each moment, however often they are asked", () => {
@@ -115,6 +122,9 @@ describe("rows of the properties tab", () => {
     go(40);
     const first = rows.inspect("c", x);
     expect(rows.inspect("c", x)).toBe(first);
+    // Handed on by itself, as rows do for what they write.
+    const { inspect } = rows;
+    expect(inspect("c", x)).toBe(first);
     go(41);
     expect(rows.inspect("c", x)).not.toBe(first);
     const moved = rows.inspect("c", x);
@@ -131,6 +141,6 @@ describe("rows of the properties tab", () => {
     store.execute({ type: "clip.remove", params: { timeline: "main", clips: ["c"] } });
     expect(rows.inspect("c", x)).toBeUndefined();
     expect(rows.signatureOf("c", x)).toBe("");
-    expect(rows.placeOf("c")).toBe("");
+    expect(rows.blockedOf("c")).toBeUndefined();
   });
 });

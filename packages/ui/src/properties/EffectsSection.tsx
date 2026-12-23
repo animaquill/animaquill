@@ -328,8 +328,10 @@ export function EffectsSection({
                 >
                   {folded && known && (
                     <AiGroupDot
-                      clip={clip.id}
-                      paths={(object as ObjectDescriptor).properties.map(({ path }) => path)}
+                      cells={(object as ObjectDescriptor).properties.map((spec) => ({
+                        clip: clip.id,
+                        spec,
+                      }))}
                     />
                   )}
                   {!on && <span className={styles.effectOff}>{t("effect.off")}</span>}

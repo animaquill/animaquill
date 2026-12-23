@@ -6,6 +6,15 @@
   color: var(--aq-text-muted);
   font-size: var(--aq-font-11);
   background: var(--aq-bg-chrome);
+  white-space: nowrap;
+  container: status / inline-size;
+}
+
+/* Where there is little room, what is written down elsewhere goes first. */
+@container status (max-width: 900px) {
+  .size {
+    display: none;
+  }
 }
 
 .spacer {

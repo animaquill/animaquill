@@ -61,7 +61,18 @@ async function setup({ trying = false } = {}) {
   store.execute({ type: "clip.add", params: { timeline: "main", track, ...clip } });
   const value = (path: string) => state()?.clips["c"]?.properties?.[path];
   const shown = (path: string) => writer.getPreviewed().get("c")?.get(path);
-  return { session, store, writer, trials, commandFailed, comparingMessage, value, shown, track };
+  return {
+    session,
+    store,
+    timeline,
+    writer,
+    trials,
+    commandFailed,
+    comparingMessage,
+    value,
+    shown,
+    track,
+  };
 }
 
 const owner = { clip: "c" };
@@ -630,5 +641,55 @@ describe("what is being turned, which AI waits for", () => {
     writer.commit([write(20)]);
     expect(writer.heldObjects).toEqual([]);
     expect(value("transform.x")).toBe(20);
+  });
+});
+
+describe("with the playhead away from the clip", () => {
+  const add = async () => {
+    const made = await setup();
+    const { store, track, timeline } = made;
+    const source = { kind: "color", color: "#00ff00" };
+    const clip = { id: "later", start: "6", duration: "2", source };
+    // The timeline is as long as what is on it, and the playhead goes no further.
+    const last = { ...clip, id: "last", start: "20" };
+    for (const one of [clip, last]) {
+      store.execute({ type: "clip.add", params: { timeline: "main", track, ...one } });
+    }
+    timeline.seek(300);
+    return made;
+  };
+
+  it("a value without keys changes, and the playhead stays", async () => {
+    const { writer, value, timeline } = await add();
+    writer.commit([write(10)]);
+    expect(value("transform.x")).toBe(10);
+    expect(timeline.frame).toBe(300);
+  });
+
+  it("a value with keys takes it to the nearest frame of the clip first", async () => {
+    const { writer, value, timeline } = await add();
+    writer.commit([{ owner, path: "transform.x", op: "setKey", time: "0", value: 0 }]);
+    writer.preview([write(10, "4.95")]);
+    // The clip is there from 0 to 5 seconds.
+    const last = Math.round(5 * (timeline.model?.rate.fps ?? 0)) - 1;
+    expect(timeline.frame).toBe(last);
+    writer.commit([write(10, "4.95")]);
+    expect(value("transform.x")).toMatchObject({ keys: [{ time: "0" }, { time: "4.95" }] });
+  });
+
+  it("stays where any of several clips has it", async () => {
+    const { writer, store, timeline } = await add();
+    const [here, there] = [{ clip: "later" }, owner];
+    for (const one of [here, there]) {
+      writer.commit([{ owner: one, path: "opacity", op: "setKey", time: "0", value: 1 }]);
+    }
+    const on = Math.round(6.5 * (timeline.model?.rate.fps ?? 0));
+    timeline.seek(on);
+    writer.commit([
+      { owner: there, path: "opacity", op: "write", time: "4.95", value: 0.5 },
+      { owner: here, path: "opacity", op: "write", time: "0.5", value: 0.5 },
+    ]);
+    expect(timeline.frame).toBe(on);
+    expect(store.canUndo).toBe(true);
   });
 });

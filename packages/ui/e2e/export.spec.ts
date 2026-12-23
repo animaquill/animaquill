@@ -289,25 +289,29 @@ test.describe("a frame with pictures", () => {
     expect(downloads).toHaveLength(0);
   });
 
-  test("leaves out what is only being tried, unless people save it", async ({ page }) => {
-    await placeImage(page);
-    await typeInto(field(page, "不透明度"), "50");
-    await expect.poll(async () => close(await colorInPreview(page), [128, 0, 0])).toBe(true);
+  test.describe("while trying things out", () => {
+    test.use({ trying: true });
 
-    let download = page.waitForEvent("download");
-    await chooseExport(page);
-    await expect(dialog(page)).toContainText("导出的是已保存的内容，不包括试改");
-    await dialog(page).getByRole("button", { name: "导出已保存的内容" }).click();
-    const saved = await bytesOf(await download);
-    expect(close(await pixelOf(page, saved, 960, 540), RED)).toBe(true);
-    expect(await differenceFromPreview(page, saved)).toBeGreaterThan(100);
+    test("leaves out what is only being tried, unless people save it", async ({ page }) => {
+      await placeImage(page);
+      await typeInto(field(page, "不透明度"), "50");
+      await expect.poll(async () => close(await colorInPreview(page), [128, 0, 0])).toBe(true);
 
-    download = page.waitForEvent("download");
-    await chooseExport(page);
-    await dialog(page).getByRole("button", { name: "保存后导出" }).click();
-    const tried = await bytesOf(await download);
-    expect(close(await pixelOf(page, tried, 960, 540), [128, 0, 0])).toBe(true);
-    await expect.poll(() => differenceFromPreview(page, tried)).toBeLessThanOrEqual(2);
+      let download = page.waitForEvent("download");
+      await chooseExport(page);
+      await expect(dialog(page)).toContainText("导出的是已保存的内容，不包括试改");
+      await dialog(page).getByRole("button", { name: "导出已保存的内容" }).click();
+      const saved = await bytesOf(await download);
+      expect(close(await pixelOf(page, saved, 960, 540), RED)).toBe(true);
+      expect(await differenceFromPreview(page, saved)).toBeGreaterThan(100);
+
+      download = page.waitForEvent("download");
+      await chooseExport(page);
+      await dialog(page).getByRole("button", { name: "保存后导出" }).click();
+      const tried = await bytesOf(await download);
+      expect(close(await pixelOf(page, tried, 960, 540), [128, 0, 0])).toBe(true);
+      await expect.poll(() => differenceFromPreview(page, tried)).toBeLessThanOrEqual(2);
+    });
   });
 
   test("can be cancelled, and then there is no file", async ({ page }) => {

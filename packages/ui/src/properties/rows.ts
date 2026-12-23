@@ -2,7 +2,7 @@ import type { ProjectState } from "@animaquill/core";
 import type { PropertySpec } from "@animaquill/schema";
 import type { TimelineModel } from "../timeline/model.ts";
 import {
-  inspectPlace,
+  inspectBlocked,
   inspectProperty,
   type Blocked,
   type InspectedProperty,
@@ -27,9 +27,6 @@ export interface RowSources {
   readonly state: () => ProjectState | undefined;
 }
 
-/** Where the playhead is for a clip, as text that stays the same while that does. */
-export type PlaceSignature = string;
-
 /**
  * What each row of the properties tab looks at for itself: the playhead moves with every frame
  * while playing, and a row draws again only when what it shows changes. That keeps a clip with
@@ -41,7 +38,6 @@ export class PropertyRows {
   /** What everything was looked up for, and what was looked up: see `#now`. */
   #moment: Moment | undefined;
   readonly #looked = new Map<string, WeakMap<PropertySpec, Looked>>();
-  readonly #places = new Map<string, PlaceSignature>();
   /** Whether properties have keys, which does not change with the playhead: see `keyed`. */
   #keyedMoment: Omit<Moment, "frame"> | undefined;
   readonly #keyed = new Map<string, WeakMap<readonly PropertySpec[], boolean>>();
@@ -84,15 +80,14 @@ export class PropertyRows {
     if (!same) {
       this.#moment = { state, model, frame, tried, look };
       this.#looked.clear();
-      this.#places.clear();
     }
     return this.#moment;
   }
 
   /** One property of a clip at the playhead, if the clip is still there. */
-  inspect(clip: string, spec: PropertySpec): InspectedProperty | undefined {
+  inspect = (clip: string, spec: PropertySpec): InspectedProperty | undefined => {
     return this.#look(clip, spec)?.inspected;
-  }
+  };
 
   /** Whether an effect of a clip hides the very color that it goes by, as a green screen does. */
   keysOut(clip: string, effect: string): boolean {
@@ -149,18 +144,12 @@ export class PropertyRows {
     return this.#look(clip, spec)?.signature ?? "";
   }
 
-  /** Whether a clip can change at the playhead, and where it starts: see `placeOf`. */
-  placeOf(clip: string): PlaceSignature {
+  /** Why a clip cannot change right now, if it cannot. */
+  blockedOf(clip: string): Blocked | undefined {
     const now = this.#now();
-    const known = this.#places.get(clip);
-    if (known !== undefined) return known;
     const box = now?.model?.boxes.get(clip);
-    if (!now?.state || !now.model || !box) return "";
-    const { state, model, frame, look, tried } = now;
-    const place = inspectPlace(state, model, box, frame, { look, comparing: tried.comparing });
-    const signature = `${place.blocked ?? ""} ${place.firstFrame}`;
-    this.#places.set(clip, signature);
-    return signature;
+    if (!now?.model || !box) return undefined;
+    return inspectBlocked(now.model, box, { comparing: now.tried.comparing });
   }
 }
 
@@ -178,7 +167,7 @@ interface Looked {
   readonly signature: string;
 }
 
-function signatureOf({ row, blocked }: InspectedProperty): string {
+function signatureOf({ row, blocked, away }: InspectedProperty): string {
   return JSON.stringify([
     row.value,
     row.stored === undefined,
@@ -190,14 +179,6 @@ function signatureOf({ row, blocked }: InspectedProperty): string {
     row.tried,
     row.changedElsewhere,
     blocked,
+    away,
   ]);
-}
-
-/** What `PropertyRows.placeOf` said, read back. */
-export function placeOf(signature: PlaceSignature): {
-  readonly blocked: Blocked | undefined;
-  readonly firstFrame: number;
-} {
-  const [blocked = "", first = "0"] = signature.split(" ");
-  return { blocked: blocked === "" ? undefined : (blocked as Blocked), firstFrame: Number(first) };
 }

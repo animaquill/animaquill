@@ -24,7 +24,7 @@ import {
   type PointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useWorkbench } from "../app/context.ts";
+import { useWorkbench, useSession } from "../app/context.ts";
 import { isJoinChoice, type TransitionChoice } from "../timeline/editor.ts";
 import {
   formatTimecode,
@@ -44,9 +44,9 @@ import {
 } from "../timeline/model.ts";
 import { cannotDrawTransition } from "../resources/graphics.ts";
 import { joinTroubleKey, transitionName } from "../timeline/transition-names.ts";
-import { CONTROLS } from "./controls.tsx";
+import { CONTROLS, RowButton } from "./controls.tsx";
 import type { PropertyRow } from "./inspect.ts";
-import { textOf } from "./names.ts";
+import { textOf, clipName } from "./names.ts";
 import { holds } from "../workbench/hands.ts";
 import styles from "./PropertiesPanel.module.css";
 import {
@@ -57,6 +57,7 @@ import {
   withHandle,
   writtenCurve,
 } from "./speed-curve.ts";
+import { Trash2 } from "lucide-react";
 
 /** Moves the keyboard back to the tab, where undo means the project again. */
 const leave = (element: HTMLElement) =>
@@ -82,9 +83,11 @@ const overshoots = (transition: TransitionRef, media: TransitionMedia): boolean 
 function DeleteButton({ disabled, onDelete }: { disabled: boolean; onDelete: () => void }) {
   const { t } = useTranslation();
   return (
-    <button type="button" className={styles.hintButton} disabled={disabled} onClick={onDelete}>
-      {t("transition.delete")}
-    </button>
+    <span className={styles.headerEnd}>
+      <RowButton name={t("transition.delete")} usage="" unavailable={disabled} onClick={onDelete}>
+        <Trash2 size={13} />
+      </RowButton>
+    </span>
   );
 }
 
@@ -135,6 +138,7 @@ function DurationField(props: {
         <input
           className={styles.text}
           aria-label={label}
+          title={t("transition.durationHint", { longest: formatTimecode(longest, rate) })}
           aria-invalid={invalid || undefined}
           spellCheck={false}
           readOnly={readOnly}
@@ -144,11 +148,7 @@ function DurationField(props: {
           onBlur={onBlur}
         />
       </div>
-      <p className={invalid ? styles.transitionInvalid : styles.transitionHint}>
-        {invalid
-          ? t("transition.durationInvalid")
-          : t("transition.durationHint", { longest: formatTimecode(longest, rate) })}
-      </p>
+      {invalid && <p className={styles.transitionInvalid}>{t("transition.durationInvalid")}</p>}
     </>
   );
 }
@@ -310,7 +310,6 @@ function SpeedRows(props: {
       </div>
       <div className={styles.curveRow}>
         <CurveEditor curve={curve} overshoot={overshoot} readOnly={readOnly} onCommit={onCommit} />
-        <p className={styles.transitionHint}>{t("transition.curveHint")}</p>
       </div>
     </>
   );
@@ -428,7 +427,6 @@ function ValueRows(props: {
           </div>
         );
       })}
-      <p className={styles.transitionHint}>{t("transition.valuesHint")}</p>
     </>
   );
 }
@@ -452,6 +450,7 @@ export function TransitionProperties({ choice }: { choice: TransitionChoice }) {
 
 function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: Edge }) {
   const { timeline } = useWorkbench();
+  const { store } = useSession();
   const { t } = useTranslation();
   const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const box = model?.boxes.get(clip);
@@ -461,8 +460,6 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
   const { rate } = model;
   const media = mediaOfTrack(row.track.kind);
   const name = transitionName(t, transition, edge, media);
-  const clipName =
-    box.clip.name ?? textOf(t, `timeline.kind.${box.clip.source.kind}`, box.clip.source.kind);
   const readOnly = row.track.locked === true;
   const why = whyNot(model, box, edge);
   const frames = Math.round(edgesOf(box.clip)[edge] * rate.fps);
@@ -476,10 +473,19 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
   return (
     <section className={styles.transition} aria-label={name} {...holds("clip", box.id)}>
       <header className={styles.header}>
-        <span className={styles.title}>{name}</span>
-        <span className={styles.kind}>
-          {t("transition.of", { clip: clipName, use: t(`transition.uses.${edge}`) })}
+        <span className={styles.title} title={name}>
+          {name}
         </span>
+        <span className={styles.kind}>
+          {t("transition.of", {
+            clip: clipName(t, store?.getState(), box.clip),
+            use: t(`transition.uses.${edge}`),
+          })}
+        </span>
+        <DeleteButton
+          disabled={readOnly}
+          onDelete={() => timeline.setTransition(box.id, edge, null)}
+        />
       </header>
       {readOnly && (
         <div className={styles.hint} role="status">
@@ -496,15 +502,6 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
           <span>{t("transition.why.noGraphics")}</span>
         </div>
       )}
-      <div className={styles.hint}>
-        <span>
-          {t(media === "sound" ? "transition.replaceHintSound" : "transition.replaceHint")}
-        </span>
-        <DeleteButton
-          disabled={readOnly}
-          onDelete={() => timeline.setTransition(box.id, edge, null)}
-        />
-      </div>
       <div className={styles.rows}>
         <DurationField
           label={t("transition.duration")}
@@ -534,16 +531,13 @@ function EdgeProperties({ clip, edge }: { readonly clip: string; readonly edge: 
   );
 }
 
-/** The clip on a side of a join, as people call it. */
-const clipNameOf = (t: ReturnType<typeof useTranslation>["t"], { clip }: ClipBox) =>
-  clip.name ?? textOf(t, `timeline.kind.${clip.source.kind}`, clip.source.kind);
-
 /**
  * A selected join: what it is, how long it takes, how it gets along, and where it is around its
  * cut. It goes as long as the clips on both sides leave room for.
  */
 function JoinProperties({ join: id }: { readonly join: string }) {
   const { timeline } = useWorkbench();
+  const { store } = useSession();
   const { t } = useTranslation();
   const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const join: JoinBox | undefined = model?.joins.get(id);
@@ -558,12 +552,19 @@ function JoinProperties({ join: id }: { readonly join: string }) {
   const frames = frameContaining(parseTime(transition.duration), rate);
   const longest = frameContaining(timeline.longestJoin(join), rate);
   const update = (changes: Readonly<Record<string, unknown>>) => timeline.updateJoin(id, changes);
-  const sides = { from: clipNameOf(t, join.from), to: clipNameOf(t, join.to) };
+  const state = store?.getState();
+  const sides = {
+    from: clipName(t, state, join.from.clip),
+    to: clipName(t, state, join.to.clip),
+  };
   return (
     <section className={styles.transition} aria-label={name} {...holds("join", id)}>
       <header className={styles.header}>
-        <span className={styles.title}>{name}</span>
+        <span className={styles.title} title={name}>
+          {name}
+        </span>
         <span className={styles.kind}>{t("transition.between", sides)}</span>
+        <DeleteButton disabled={readOnly} onDelete={() => timeline.removeJoin(id)} />
       </header>
       {readOnly && (
         <div className={styles.hint} role="status">
@@ -585,12 +586,6 @@ function JoinProperties({ join: id }: { readonly join: string }) {
           <span>{t(media === "sound" ? "transition.silent" : "transition.still")}</span>
         </div>
       )}
-      <div className={styles.hint}>
-        <span>
-          {t(media === "sound" ? "transition.replaceHintSound" : "transition.replaceHint")}
-        </span>
-        <DeleteButton disabled={readOnly} onDelete={() => timeline.removeJoin(id)} />
-      </div>
       <div className={styles.rows}>
         <DurationField
           label={t("transition.duration")}

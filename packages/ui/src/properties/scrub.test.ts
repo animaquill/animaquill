@@ -1,6 +1,6 @@
 import { BUILT_IN_PROPERTIES, type PropertySpec } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
-import { formatNumber, parseNumber, scrubbed } from "./scrub.ts";
+import { formatNumber, parseNumber, scrubbed, stepped, sumOf } from "./scrub.ts";
 
 const spec = (path: string) => BUILT_IN_PROPERTIES[path] as PropertySpec;
 const x = spec("transform.x");
@@ -128,5 +128,39 @@ describe("dragging a number", () => {
 
   it("keeps float noise out of the project", () => {
     expect(scrubbed(opacity, 0.1, 20, plain)).toBe(0.3);
+  });
+});
+
+describe("sums", () => {
+  it.each([
+    ["100/3", 100 / 3],
+    ["(1920 - 80) / 2", 920],
+    ["-5 * -(2 + 1)", 15],
+    ["1e3+1", 1001],
+  ])("%s", (text, value) => {
+    expect(sumOf(text)).toBeCloseTo(value);
+  });
+
+  it.each(["100/", "(1", "1 2", "2 ** 3", "1/0", "x"])("%j is none", (text) => {
+    expect(sumOf(text)).toBeUndefined();
+  });
+
+  it("can be typed for a number, and count as what the field shows", () => {
+    expect(parseNumber("100/3", x)).toBeCloseTo(33.333, 3);
+    expect(parseNumber("100/3", opacity)).toBeCloseTo(0.333, 3);
+    expect(parseNumber("360 ÷ 8", rotation)).toBe(45);
+  });
+});
+
+describe("an arrow key", () => {
+  it("goes one step, ten with Shift and a tenth with Alt", () => {
+    expect(stepped(x, 100, 1, plain)).toBe(101);
+    expect(stepped(x, 100, -1, { shift: true, alt: false })).toBe(90);
+    expect(stepped(x, 100, 1, { shift: false, alt: true })).toBe(100.1);
+    expect(stepped(opacity, 0.5, 1, plain)).toBe(0.51);
+  });
+
+  it("stops at the limits", () => {
+    expect(stepped(opacity, 1, 1, plain)).toBe(1);
   });
 });

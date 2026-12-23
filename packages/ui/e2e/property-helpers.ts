@@ -47,12 +47,22 @@ export const red = {
 export const panel = (page: Page) => content(page, "properties");
 export const field = (page: Page, name: string) =>
   panel(page).getByRole("spinbutton", { name, exact: true });
+/** The row of a property. The two numbers of a place or a size are in one row, by its name. */
 export const row = (page: Page, name: string) =>
-  panel(page).getByRole("group", { name, exact: true });
+  panel(page).getByRole("group", {
+    name: name.replace(/^(位置|大小|锚点) [XY宽高]$/, "$1"),
+    exact: true,
+  });
+/** The diamond of a property: of both numbers of a place or a size. */
 export const keyButton = (page: Page, name: string) =>
-  row(page, name)
-    .getByRole("button", { name: /关键帧$/ })
-    .nth(1);
+  row(page, name).getByRole("button", { name: /^(添加|删除)关键帧$/ });
+/** Picks a color in the picker a color field opens, as people type one there. */
+export async function pickColor(page: Page, button: Locator, color: string) {
+  await button.click();
+  const picker = page.getByRole("dialog").filter({ has: page.getByRole("textbox") });
+  await typeInto(picker.getByRole("textbox"), color);
+  await page.keyboard.press("Escape");
+}
 /** The clips of the timeline, and not the keys that show under them. */
 export const clips = (page: Page) =>
   content(page, "timeline")

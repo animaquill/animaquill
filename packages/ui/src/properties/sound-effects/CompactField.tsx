@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../../app/context.ts";
 import { CONTROLS, PlainValue, RowButton } from "../controls.tsx";
-import { keyEdit, writeEdit } from "../inspect.ts";
+import { isOnKey, keyEdits, writeEdit } from "../inspect.ts";
 import type { PropertyRows } from "../rows.ts";
 import styles from "../PropertiesPanel.module.css";
 
@@ -26,7 +26,7 @@ export function CompactField({
   label: string;
   readOnly: boolean;
 }) {
-  const { properties } = useWorkbench();
+  const { properties, timeline } = useWorkbench();
   const { t } = useTranslation();
   useSyncExternalStore(rows.subscribe, () => rows.signatureOf(clip, spec));
   const inspected = rows.inspect(clip, spec);
@@ -35,8 +35,7 @@ export function CompactField({
   const still = readOnly || blocked !== undefined;
   const Control = CONTROLS[spec.type] ?? PlainValue;
   const now = () => rows.inspect(clip, spec) ?? inspected;
-  const key = !still ? keyEdit(clip, row, inspected.time) : undefined;
-  const onKey = row.keyTime !== undefined;
+  const onKey = isOnKey(inspected);
   return (
     <div
       className={styles.compactField}
@@ -64,10 +63,11 @@ export function CompactField({
         <RowButton
           name={onKey ? t("property.removeKey") : t("property.addKey")}
           usage={row.animated ? t("property.help.key") : t("property.help.firstKey")}
-          unavailable={key === undefined}
+          unavailable={still || row.value === undefined}
           pressed={onKey}
           onClick={() => {
-            if (key) properties.commit([key]);
+            const { away, edits } = keyEdits([{ clip, inspected: now() }], timeline.frame);
+            properties.commitAt(away, edits);
           }}
         >
           <Diamond

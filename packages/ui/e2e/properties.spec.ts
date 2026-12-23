@@ -27,9 +27,21 @@ import {
   typeInto,
   type Color,
 } from "./property-helpers.ts";
-import { content, expect, findCompositor, test, newAsset, setLength, showTab } from "./support.ts";
+import {
+  content,
+  expect,
+  findCompositor,
+  test,
+  newAsset,
+  setLength,
+  showTab,
+  devPageOnly,
+} from "./support.ts";
+import { execute } from "./undo-support.ts";
 
-test.use({ trying: false });
+interface ClipName {
+  readonly name?: string;
+}
 
 test("says what to do while nothing is selected", async ({ page }) => {
   await showTab(page, "properties");
@@ -278,16 +290,10 @@ test("the arrows go from key to key inside the clip, and to its ends past the ke
   const previous = opacity.getByRole("button", { name: "上一个关键帧" });
   const next = opacity.getByRole("button", { name: "下一个关键帧" });
   const time = content(page, "preview").locator("output");
-  // Without keys they go to the ends of the clip, and only stop where the playhead is there.
-  await expect(previous).not.toHaveAttribute("aria-disabled", "true");
-  await previous.click();
-  await expect(time).toHaveText("0:00/00");
-  await expect(previous).toHaveAttribute("aria-disabled", "true");
-  await next.click();
-  await expect(time).not.toHaveText("0:00/00");
-  const end = (await time.textContent()) ?? "";
-  await expect(next).toHaveAttribute("aria-disabled", "true");
-
+  // Without keys there is nowhere to go, and no arrows.
+  await expect(keyButton(page, "不透明度")).toBeVisible();
+  await expect(previous).toHaveCount(0);
+  await expect(next).toHaveCount(0);
   await goTo(page, "0:01/00");
   await keyButton(page, "不透明度").click();
   await goTo(page, "0:03/00");
@@ -303,7 +309,8 @@ test("the arrows go from key to key inside the clip, and to its ends past the ke
   await next.click();
   await expect(time).toHaveText("0:03/00");
   await next.click();
-  await expect(time).toHaveText(end);
+  // The last frame of a clip of five seconds.
+  await expect(time).toHaveText("0:04/29");
   await expect(next).toHaveAttribute("aria-disabled", "true");
 });
 
@@ -316,7 +323,7 @@ test("the size follows the clip until somebody sets it, and resets back to that"
   await page.mouse.up();
   await expect.poll(async () => Number(await width.inputValue())).toBeLessThan(1900);
   await expect.poll(async () => Number(await width.inputValue())).toBeGreaterThan(1800);
-  await row(page, "大小 宽").getByRole("button", { name: "恢复默认" }).click();
+  await row(page, "大小").getByRole("button", { name: "恢复默认" }).click();
   await expect(width).toHaveValue("自动");
 });
 
@@ -332,24 +339,33 @@ test("the fit is a choice, without keys", async ({ page }) => {
   await expectColor(page, 10, 10, BLACK);
 });
 
-test("does not let anything change while the playhead is outside of the clip", async ({ page }) => {
+// A value without keys is the same everywhere, so nothing keeps it from changing anywhere.
+test("changes a clip that the playhead is not on, and goes there where there are keys", async ({
+  page,
+}) => {
   await setLength(page);
   await placeImage(page);
   const x = field(page, "位置 X");
+  const time = content(page, "preview").locator("output");
   await goTo(page, "0:07/00");
-  await expect(panel(page).getByRole("status")).toContainText("播放头不在这个片段上");
-  await expect(x).toHaveAttribute("readonly", "");
-  await dragField(page, x, 50);
-  await page.mouse.up();
-  await x.click();
-  await expect(x).toHaveAttribute("readonly", "");
-  await expect(x).toHaveValue("0");
-  await expect(keyButton(page, "位置 X")).toHaveAttribute("aria-disabled", "true");
-  await expect(panel(page).getByRole("combobox", { name: "适应方式" })).toBeDisabled();
-
-  await panel(page).getByRole("button", { name: "跳到片段" }).click();
   await expect(panel(page).getByRole("status")).toHaveCount(0);
   await typeInto(x, "50");
+  await expect(x).toHaveValue("50");
+  await panel(page).getByRole("combobox", { name: "适应方式" }).selectOption("cover");
+  await expect(time).toHaveText("0:07/00");
+
+  // With keys, the next value is a key at the nearest frame of the clip.
+  await goTo(page, "0:01/00");
+  await keyButton(page, "位置").click();
+  await goTo(page, "0:07/00");
+  await typeInto(x, "300");
+  await expect(time).toHaveText("0:04/29");
+  await expect(x).toHaveValue("300");
+  await expect(keyButton(page, "位置")).toHaveAttribute("aria-pressed", "true");
+  await goTo(page, "0:01/00");
+  await expect(x).toHaveValue("50");
+  await page.keyboard.press("Control+z");
+  await goTo(page, "0:04/29");
   await expect(x).toHaveValue("50");
 });
 
@@ -365,8 +381,8 @@ test("changes the clip at the end of the timeline, where its last frame shows", 
   await typeInto(x, "50");
   await expect(x).toHaveValue("50");
   // The key goes to the frame that shows, and the playhead stays at the end.
-  await keyButton(page, "位置 X").click();
-  await expect(keyButton(page, "位置 X")).toHaveAttribute("aria-pressed", "true");
+  await keyButton(page, "位置").click();
+  await expect(keyButton(page, "位置")).toHaveAttribute("aria-pressed", "true");
   await expect(time).toHaveText("0:05/00");
 });
 
@@ -406,8 +422,10 @@ test("shows the clip of a locked track, and changes nothing", async ({ page }) =
   await expect(field(page, "位置 X")).toHaveValue("60");
 });
 
-test("shows one clip at a time", async ({ page }) => {
+/** Two clips of a color that follow each other, both selected. */
+async function twoColors(page: Page) {
   await addColor(page);
+  await goTo(page, "0:06/00");
   await showTab(page, "timeline");
   await newAsset(page, "纯色片段");
   await expect(clips(page)).toHaveCount(2);
@@ -415,8 +433,461 @@ test("shows one clip at a time", async ({ page }) => {
   await showTab(page, "timeline");
   await page.keyboard.press("Control+a");
   await showTab(page, "properties");
-  await expect(panel(page)).toContainText("选中了 2 个有画面的片段");
-  await expect(panel(page).getByRole("spinbutton")).toHaveCount(0);
+  await expect(panel(page).getByText("2 个片段", { exact: true })).toBeVisible();
+}
+
+/** Selects one clip of the timeline with the mouse. */
+async function chooseClip(page: Page, index: number) {
+  await showTab(page, "timeline");
+  const box = await clips(page).nth(index).boundingBox();
+  if (!box) throw new Error("no clip on screen");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 8);
+  await showTab(page, "properties");
+}
+
+test.describe("with several clips selected", () => {
+  test("typing sets all of them, and a drag moves each from its own, a step each", async ({
+    page,
+  }) => {
+    await addColor(page);
+    await typeInto(field(page, "位置 X"), "100");
+    await goTo(page, "0:06/00");
+    await showTab(page, "timeline");
+    await newAsset(page, "纯色片段");
+    await showTab(page, "timeline");
+    await page.keyboard.press("Control+a");
+    await showTab(page, "properties");
+    const x = field(page, "位置 X");
+    await expect(x).toHaveValue("混合");
+    await expect(field(page, "缩放")).toHaveValue("100%");
+
+    await dragField(page, x, 60);
+    await page.mouse.up();
+    await expect(x).toHaveValue("混合");
+    const read = async (index: number) => {
+      await chooseClip(page, index);
+      return Number(await field(page, "位置 X").inputValue());
+    };
+    const [first, second] = [await read(0), await read(1)];
+    expect(first - second).toBe(100);
+    expect(second).toBeGreaterThan(40);
+
+    await showTab(page, "timeline");
+    await page.keyboard.press("Control+a");
+    await showTab(page, "properties");
+    await typeInto(x, "7");
+    await expect(x).toHaveValue("7");
+    // The typing and the drag, a step each, whatever number of clips.
+    await page.keyboard.press("Control+z");
+    await expect(x).toHaveValue("混合");
+    await page.keyboard.press("Control+z");
+    expect(await read(0)).toBe(100);
+    expect(await read(1)).toBe(0);
+  });
+
+  test("the diamond gives clips one after another keys, and takes them away again", async ({
+    page,
+  }) => {
+    await twoColors(page);
+    const diamond = keyButton(page, "不透明度");
+    const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+    const keysOf = async (index: number) => {
+      await chooseClip(page, index);
+      return row(page, "不透明度")
+        .getByRole("button", { name: /一个关键帧$/ })
+        .count();
+    };
+    const all = async () => {
+      await showTab(page, "timeline");
+      await page.keyboard.press("Control+a");
+      await showTab(page, "properties");
+    };
+    await goTo(page, "0:01/00");
+    await expect(diamond).toHaveAttribute("aria-pressed", "false");
+    await diamond.click();
+    await expect(diamond).toHaveAttribute("aria-pressed", "true");
+    await expect(time).toContainText("0:01/00");
+    expect(await keysOf(0)).toBe(2);
+    expect(await keysOf(1)).toBe(2);
+    await all();
+    await diamond.click();
+    await expect(diamond).toHaveAttribute("aria-pressed", "false");
+    await expect(time).toContainText("0:01/00");
+    expect(await keysOf(0)).toBe(0);
+    expect(await keysOf(1)).toBe(0);
+    // The keyboard does the same.
+    await all();
+    await diamond.focus();
+    await page.keyboard.press("Alt+k");
+    await expect(diamond).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Alt+k");
+    await expect(diamond).toHaveAttribute("aria-pressed", "false");
+    await expect(time).toContainText("0:01/00");
+  });
+
+  test("keys and effects go to all of them", async ({ page }) => {
+    await twoColors(page);
+    await keyButton(page, "不透明度").click();
+    await showTab(page, "effects");
+    await content(page, "effects").getByRole("option", { name: /^模糊/ }).first().click();
+    await showTab(page, "properties");
+    await expect(panel(page).getByRole("button", { name: /^模糊/ }).first()).toBeVisible();
+    for (const index of [0, 1]) {
+      await expect(clips(page).nth(index)).toHaveAttribute("data-effects", "1");
+      await chooseClip(page, index);
+      await expect(row(page, "不透明度").getByRole("button", { name: /一个关键帧$/ })).toHaveCount(
+        2,
+      );
+    }
+  });
+});
+
+test("a slider shows no knob where values differ, and moves each from its own", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await twoColors(page);
+  await chooseClip(page, 0);
+  await typeInto(field(page, "不透明度"), "40");
+  await showTab(page, "timeline");
+  await page.keyboard.press("Control+a");
+  await showTab(page, "properties");
+  const opacity = field(page, "不透明度");
+  const slider = row(page, "不透明度").getByRole("slider");
+  const knobs = slider.locator('[class*="sliderKnob"]');
+  await expect(opacity).toHaveValue("混合");
+  await expect(slider).toHaveAttribute("aria-valuetext", "混合");
+  await expect(knobs).toHaveCount(0);
+  await expect(row(page, "缩放").getByRole("slider").locator('[class*="sliderKnob"]')).toHaveCount(
+    1,
+  );
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("no slider");
+  const y = box.y + box.height / 2;
+  // A click says nothing of how far, so it changes nothing.
+  await page.mouse.click(box.x + box.width * 0.2, y);
+  await expect(opacity).toHaveValue("混合");
+  // On the way the number says how far; Escape takes it back.
+  await page.mouse.move(box.x + box.width * 0.9, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 4 });
+  await expect(opacity).toHaveValue(/^-(29|30|31)%$/);
+  await page.keyboard.press("Escape");
+  await expect(opacity).toHaveValue("混合");
+  await page.mouse.up();
+  await expect(opacity).toHaveValue("混合");
+  await page.mouse.move(box.x + box.width * 0.9, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 4 });
+  await page.mouse.up();
+  const read = async (index: number) => {
+    await chooseClip(page, index);
+    return Number((await field(page, "不透明度").inputValue()).replace("%", ""));
+  };
+  const [first, second] = [await read(0), await read(1)];
+  expect(second - first).toBe(60);
+  expect(first).toBeGreaterThanOrEqual(9);
+  expect(first).toBeLessThanOrEqual(11);
+  // One step for both, and nothing before it but the 40 typed at the start.
+  await page.keyboard.press("Control+z");
+  expect([await read(0), await read(1)]).toEqual([40, 100]);
+});
+
+test.describe("the name of a clip", () => {
+  devPageOnly("window.aqExecute");
+
+  const nameField = (page: Page) => page.getByRole("textbox", { name: "片段名字", exact: true });
+  const nameOf = (page: Page) =>
+    page.evaluate(() => {
+      const { timelines } = (
+        window as unknown as {
+          aqState: () => { timelines: Record<string, { clips: Record<string, ClipName> }> };
+        }
+      ).aqState();
+      return Object.entries(timelines["main"]?.clips ?? {}).map(([id, { name }]) => ({ id, name }));
+    });
+  /** Somebody else names it while people have the field open. */
+  const named = async (page: Page, name: string) => {
+    const [clip] = await nameOf(page);
+    const params = { timeline: "main", clip: clip?.id, changes: { name } };
+    expect(await execute(page, { type: "clip.update", params })).toBe(true);
+  };
+
+  for (const place of ["panel", "timeline"] as const) {
+    test(`left as it was in the ${place}, does not take back what AI called it`, async ({
+      page,
+    }) => {
+      await addColor(page);
+      const open = async () => {
+        if (place === "panel") {
+          await showTab(page, "properties");
+          await panel(page).getByRole("button", { name: /^改名/ }).click();
+        } else {
+          await chooseClip(page, 0);
+          await showTab(page, "timeline");
+          await page.keyboard.press("F2");
+        }
+        await expect(nameField(page)).toBeFocused();
+      };
+      // Without a name of its own, and then with one.
+      for (const name of ["AI 起的", "AI 又改的"]) {
+        await open();
+        await named(page, name);
+        await field(page, "位置 X").click();
+        await expect(nameField(page)).toHaveCount(0);
+        expect((await nameOf(page))[0]?.name).toBe(name);
+      }
+      await open();
+      await nameField(page).fill("我起的");
+      await field(page, "位置 X").click();
+      await expect.poll(async () => (await nameOf(page))[0]?.name).toBe("我起的");
+      // Emptied, it goes back to what it is called without one.
+      await open();
+      await nameField(page).fill("");
+      await page.keyboard.press("Enter");
+      await expect.poll(async () => (await nameOf(page))[0]?.name).toBeUndefined();
+    });
+  }
+});
+
+test("the two numbers of a place are next to each other in a window as it opens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await addColor(page);
+  await typeInto(field(page, "位置 X"), "-540.25");
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [one, other] of [
+      ["位置 X", "位置 Y"],
+      ["大小 宽", "大小 高"],
+      ["锚点 X", "锚点 Y"],
+    ] as const) {
+      const [left, right] = [
+        await field(page, one).boundingBox(),
+        await field(page, other).boundingBox(),
+      ];
+      expect(left?.y, `${one} at ${width}`).toBe(right?.y);
+      expect(left?.x ?? 0).toBeLessThan(right?.x ?? 0);
+    }
+  }
+});
+
+test("an effect from its tab shows right away, with a slider next to its number", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await addColor(page);
+  const plain = await colorAt(page, 960, 540);
+  await showTab(page, "effects");
+  await content(page, "effects").getByRole("option", { name: /^亮度/ }).first().click();
+  await expect
+    .poll(async () => (await colorAt(page, 960, 540)).some((c, i) => c > (plain[i] ?? 0) + 15))
+    .toBe(true);
+  await showTab(page, "properties");
+  await expect(field(page, "亮度")).toHaveValue("20%");
+  await expect(row(page, "亮度").locator('[role="slider"]')).toBeVisible();
+  // It came with its value: one step takes both away.
+  await page.keyboard.press("Control+z");
+  await expect(row(page, "亮度")).toHaveCount(0);
+  await expectColor(page, 960, 540, plain as Color);
+});
+
+test("a color changes in the panel, with the picker, and by the menu of its clip", async ({
+  page,
+}) => {
+  await addColor(page);
+  // The clip shows right away: the playhead is on it.
+  await showTab(page, "timeline");
+  await newAsset(page, "纯色片段");
+  await showTab(page, "properties");
+  const color = row(page, "颜色");
+  const text = color.getByRole("textbox", { name: "颜色" });
+  await typeInto(text, "#00ff00");
+  await expectColor(page, 960, 540, [0, 255, 0]);
+  await expect(text).toHaveValue("#00ff00");
+
+  await color.getByRole("button", { name: /^挑选颜色/ }).click();
+  const picker = page.getByRole("dialog", { name: "颜色" });
+  await expect(picker).toBeVisible();
+  // The arrow keys go over the field of colors, which shows on the way and is one step each.
+  await picker.getByRole("slider", { name: "色相" }).press("Home");
+  await expectColor(page, 960, 540, [255, 0, 0]);
+  await picker.getByRole("slider", { name: "不透明度" }).press("Home");
+  await expect(text).toHaveValue("#ff000000");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(text).toHaveValue("#ff0000");
+
+  // What was used shows up for the next one.
+  await showTab(page, "timeline");
+  const box = await clips(page).first().boundingBox();
+  if (!box) throw new Error("no clip on screen");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 8, { button: "right" });
+  await page.getByRole("menuitem", { name: "颜色…" }).click();
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "#00ff00" }).click();
+  await expectColor(page, 960, 540, [0, 255, 0]);
+});
+
+test("the keyboard goes through every row, and its arrows change a number", async ({ page }) => {
+  await addColor(page);
+  await field(page, "位置 X").focus();
+  const seen: string[] = [];
+  for (let press = 0; press < 60; press += 1) {
+    const name = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    seen.push(name ?? "");
+    if (name === "不透明度") break;
+    await page.keyboard.press("Tab");
+  }
+  for (const name of ["位置 Y", "大小 宽", "大小 高", "锚点 X", "缩放", "旋转", "不透明度"]) {
+    expect(seen).toContain(name);
+  }
+  const x = field(page, "位置 X");
+  await x.focus();
+  await x.press("ArrowUp");
+  await expect(x).toHaveValue("1");
+  await x.press("Shift+ArrowUp");
+  await expect(x).toHaveValue("11");
+  await x.press("Alt+ArrowDown");
+  await expect(x).toHaveValue("10.9");
+  await typeInto(x, "100/3");
+  await expect(x).toHaveValue("33.33");
+  await page.keyboard.press("Control+z");
+  await expect(x).toHaveValue("10.9");
+  await page.keyboard.press("Control+z");
+  await expect(x).toHaveValue("11");
+});
+
+test("a place and a size have one diamond for both numbers", async ({ page }) => {
+  await addColor(page);
+  for (const name of ["位置", "大小", "锚点"]) await expect(keyButton(page, name)).toHaveCount(1);
+  await keyButton(page, "位置").click();
+  await goTo(page, "0:02/00");
+  await typeInto(field(page, "位置 X"), "300");
+  await typeInto(field(page, "位置 Y"), "50");
+  await expect(keyButton(page, "位置")).toHaveAttribute("aria-pressed", "true");
+  // Both are on their way between the same two moments.
+  await goTo(page, "0:01/15");
+  await expect(field(page, "位置 X")).toHaveValue("150");
+  await expect(field(page, "位置 Y")).toHaveValue("25");
+  await goTo(page, "0:02/00");
+  await keyButton(page, "位置").click();
+  await expect(field(page, "位置 X")).toHaveValue("0");
+  await expect(field(page, "位置 Y")).toHaveValue("0");
+});
+
+test("a right click on a row offers its curve, loop, shaking and no more animation", async ({
+  page,
+}) => {
+  await addColor(page);
+  const menu = page.getByRole("menu");
+  await row(page, "旋转").click({ button: "right", position: { x: 5, y: 8 } });
+  await expect(menu.getByRole("menuitem", { name: "抖动…" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "清除动画" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await keyButton(page, "旋转").click();
+  await goTo(page, "0:02/00");
+  await typeInto(field(page, "旋转"), "90");
+  await row(page, "旋转").click({ button: "right", position: { x: 5, y: 8 } });
+  await expect(menu.getByRole("menuitem", { name: "编辑曲线" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "清除动画" }).click();
+  await expect(row(page, "旋转").getByRole("button", { name: /一个关键帧$/ })).toHaveCount(0);
+  await expect(field(page, "旋转")).toHaveValue("90°");
+  await page.keyboard.press("Control+z");
+  await expect(row(page, "旋转").getByRole("button", { name: /一个关键帧$/ })).toHaveCount(2);
+});
+
+test("a clip goes by a name people give it, and can change where it stands", async ({ page }) => {
+  await placeImage(page);
+  // Without one it goes by its file.
+  const title = panel(page).getByRole("button", { name: /^改名/ });
+  await expect(title).toHaveText("红色.png");
+  await title.click();
+  await panel(page).getByRole("textbox", { name: "片段名字" }).fill("封面");
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveText("封面");
+  await showTab(page, "timeline");
+  await expect(clips(page).first()).toHaveAccessibleName(/封面/);
+
+  // F2 on the timeline, and a double click on the name.
+  await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
+  await page.keyboard.press("F2");
+  const box = content(page, "timeline").getByRole("textbox", { name: "片段名字" });
+  await box.fill("片头");
+  await page.keyboard.press("Enter");
+  await expect(clips(page).first()).toHaveAccessibleName(/片头/);
+  const place = await clips(page).first().boundingBox();
+  if (!place) throw new Error("no clip on screen");
+  await page.mouse.dblclick(place.x + 40, place.y + 10);
+  await box.fill("");
+  await expect(box).toHaveAttribute("placeholder", "红色.png");
+  await page.keyboard.press("Enter");
+  await expect(clips(page).first()).toHaveAccessibleName(/红色/);
+  await page.keyboard.press("Control+z");
+  await expect(clips(page).first()).toHaveAccessibleName(/片头/);
+});
+
+test("nobody hears of trying changes out before it is turned on", async ({ page }) => {
+  await addColor(page);
+  await typeInto(field(page, "位置 X"), "50");
+  await expect(page.getByText(/试改|试一试/)).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: /保存|放弃/ })).toHaveCount(0);
+  // It is written: the timeline has it after a reload.
+  await page.reload();
+  await expect(clips(page)).toHaveCount(1);
+  const box = await clips(page).first().boundingBox();
+  await page.mouse.click((box?.x ?? 0) + 20, (box?.y ?? 0) + 30);
+  await expect(field(page, "位置 X")).toHaveValue("50");
+});
+
+test("a longer number is all there to read, however wide the tab is", async ({ page }) => {
+  await addColor(page);
+  await typeInto(field(page, "位置 X"), "-540.25");
+  for (const width of [260, 300, 330, 400, 520]) {
+    await panel(page).evaluate((root, wide) => {
+      (root as HTMLElement).style.width = `${wide}px`;
+    }, width);
+    await expect
+      .poll(() => field(page, "位置 X").evaluate((input) => input.scrollWidth - input.clientWidth))
+      .toBeLessThanOrEqual(0);
+  }
+});
+
+test.describe("in a narrow window", () => {
+  test.use({ viewport: { width: 760, height: 900 } });
+  test("nothing of a row is cut off", async ({ page }) => {
+    await addColor(page);
+    const outside = await panel(page).evaluate((root) => {
+      const { left, right } = root.getBoundingClientRect();
+      return [...root.querySelectorAll("[role=group] *")]
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5))
+        .length;
+    });
+    expect(outside).toBe(0);
+    const { left } = await panel(page).evaluate((root) => root.getBoundingClientRect());
+    expect(left).toBeGreaterThanOrEqual(0);
+    await expect(row(page, "位置").getByText("位置", { exact: true })).toBeInViewport({ ratio: 1 });
+    // The numbers have room to be read, also with a long one in them.
+    for (const name of ["位置 X", "位置 Y", "不透明度"]) {
+      // What an input says is the room for its text, without its padding: five digits here.
+      const { cut, width } = await field(page, name).evaluate((input) => ({
+        cut: input.scrollWidth - input.clientWidth,
+        width: input.clientWidth,
+      }));
+      expect(cut, name).toBeLessThanOrEqual(0);
+      expect(width, name).toBeGreaterThanOrEqual(38);
+    }
+    // And the window shows all of itself, with nothing pushed out of it on either side.
+    const [scrolled, status] = await page.evaluate(() => [
+      document.scrollingElement?.scrollLeft,
+      document.querySelector("footer")?.getBoundingClientRect().right,
+    ]);
+    expect(scrolled).toBe(0);
+    expect(status).toBeLessThanOrEqual(760);
+  });
 });
 
 const gradient = (x: number, y: number, width: number, height: number): Color => [

@@ -59,6 +59,11 @@
   overflow: hidden;
 }
 
+.part {
+  margin-right: 8px;
+  color: var(--aq-text-muted);
+}
+
 .footer {
   display: flex;
   gap: 8px;

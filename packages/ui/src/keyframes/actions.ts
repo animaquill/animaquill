@@ -80,7 +80,7 @@ export function registerKeyframeActions(
       if (!now || now.blocked !== undefined || spec.animatable === false) return [];
       return [{ clip, inspected: now }];
     });
-    return inspected.length > 0 ? keyEdits(inspected, timeline.frame) : undefined;
+    return inspected.length > 0 ? keyEdits(inspected, timeline.shownFrame) : undefined;
   };
   actions.register({
     id: "keyframes.toggleKey",

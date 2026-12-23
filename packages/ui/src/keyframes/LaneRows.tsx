@@ -1,13 +1,38 @@
-import { componentOf, componentSpecOf, withComponent, type PropertyNode, type TreeNode, canMix } from "@animaquill/core";
+import {
+  componentOf,
+  componentSpecOf,
+  withComponent,
+  type PropertyNode,
+  type TreeNode,
+  canMix,
+} from "@animaquill/core";
 import type { Value } from "@animaquill/schema";
-import { ChevronDown, ChevronLeft, ChevronRight, Diamond, FoldVertical, Pin, PinOff, TriangleAlert, UnfoldVertical, Waves, Spline } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Diamond,
+  FoldVertical,
+  Pin,
+  PinOff,
+  TriangleAlert,
+  UnfoldVertical,
+  Waves,
+  Spline,
+} from "lucide-react";
 import { memo, useRef, useSyncExternalStore, type MouseEvent, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Tip } from "../app/Tip.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { CONTROLS, PlainValue, RowButton } from "../properties/controls.tsx";
 import { formatNumber } from "../properties/scrub.ts";
-import { writeEdit, type InspectedProperty, type PropertyRow, isOnKey, keyEdits } from "../properties/inspect.ts";
+import {
+  writeEdit,
+  type InspectedProperty,
+  type PropertyRow,
+  isOnKey,
+  keyEdits,
+} from "../properties/inspect.ts";
 import type { ClipBox } from "../timeline/model.ts";
 import type { KeyArea } from "./area.ts";
 import type { KeyedObject } from "./editor.ts";
@@ -16,6 +41,7 @@ import { holdsProperties } from "../workbench/hands.ts";
 import styles from "./LaneRows.module.css";
 import { AiChangeDot, AiGroupDot } from "../app/AiDot.tsx";
 import { useRowOf } from "../properties/in-hand.ts";
+import type { Cell } from "../properties/lines.ts";
 import { usePropertyMenu } from "./PropertyMenu.tsx";
 
 /** Where a value comes from, which is not the same as what it is. */
@@ -27,9 +53,11 @@ export function sourceOf({ tried, animated, stored }: PropertyRow): ValueSource 
   return stored === undefined ? "default" : "value";
 }
 
-/** The paths of all properties under a row. */
-const pathsIn = (node: TreeNode): readonly string[] =>
-  node.kind === "property" ? [node.spec.path] : node.children.flatMap(pathsIn);
+/** All properties under a row. */
+const cellsIn = (clip: string, node: TreeNode): readonly Cell[] =>
+  node.kind === "property"
+    ? [{ clip, spec: node.spec }]
+    : node.children.flatMap((child) => cellsIn(clip, child));
 
 /** How far each level of the list goes in. */
 const INDENT = 12;
@@ -514,9 +542,9 @@ const LaneRow = memo(function LaneRow({ area, lane, canPin }: LaneRowProps) {
           {box &&
             (node.kind === "property"
               ? component === undefined && (
-                  <AiChangeDot clip={box.id} spec={node.spec} name={label} />
+                  <AiChangeDot cells={cellsIn(box.id, node)} name={label} />
                 )
-              : !open && <AiGroupDot clip={box.id} paths={pathsIn(node)} />)}
+              : !open && <AiGroupDot cells={cellsIn(box.id, node)} />)}
           <button type="button" className={styles.name} title={label} onClick={selectKeys}>
             {name}
           </button>

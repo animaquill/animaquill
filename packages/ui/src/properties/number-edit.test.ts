@@ -252,3 +252,51 @@ describe("going away", () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 });
+
+describe("arrow keys", () => {
+  it("show each step, and write once when the key comes up", () => {
+    const { field, onPreview, onCommit } = setup();
+    field.startTyping();
+    field.nudge(1, plain);
+    field.nudge(1, { shift: true, alt: false });
+    expect(onPreview.mock.calls.map(([value]) => value)).toEqual([101, 111]);
+    expect(onCommit).not.toHaveBeenCalled();
+    field.finishNudge();
+    expect(onCommit.mock.calls).toEqual([[111]]);
+    // Leaving has nothing more to write.
+    field.finishTyping();
+    expect(onCommit).toHaveBeenCalledOnce();
+  });
+
+  it("go on from what is typed", () => {
+    const { field, onCommit } = setup();
+    field.startTyping();
+    field.type("40");
+    field.nudge(-1, plain);
+    field.finishNudge();
+    expect(onCommit.mock.calls).toEqual([[39]]);
+  });
+
+  it("are taken back with Escape", () => {
+    const { field, onCommit, onCancel } = setup();
+    field.startTyping();
+    field.nudge(1, plain);
+    field.discardTyping();
+    expect(onCancel).toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+});
+
+describe("for several clips", () => {
+  it("a drag says how far it went, and typing says what all of them get", () => {
+    const { field, drag, onCommit } = setup({ several: true, mixed: true });
+    drag(10, 25);
+    field.release(POINTER);
+    expect(onCommit).toHaveBeenLastCalledWith(125, 25);
+    field.startTyping();
+    expect(field.getSnapshot().typed).toBe("");
+    field.type("7");
+    field.finishTyping();
+    expect(onCommit).toHaveBeenLastCalledWith(7);
+  });
+});

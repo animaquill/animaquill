@@ -9,6 +9,7 @@ import { createProject, type PropertyValue } from "@animaquill/schema";
 import { describe, expect, it } from "vitest";
 import { buildModel, type TimelineModel } from "../timeline/model.ts";
 import {
+  clampedFrame,
   inspect,
   inspectSelection,
   keyEdit,
@@ -253,11 +254,21 @@ describe("when nothing can be changed", () => {
     expect(blockedAt(look(["c"], 59))).toBeUndefined();
   });
 
-  it("is before and after it, and the frame after the end is not in the clip", () => {
-    const { add, look } = setup();
-    add("c", { start: "1", duration: "1" });
-    expect(blockedAt(look(["c"], 29))).toBe("outside");
-    expect(blockedAt(look(["c"], 60))).toBe("outside");
+  // What a clip has can change from anywhere, as it is at the frame of it nearest to the playhead.
+  it("is not before and after it either, where it goes by its nearest frame", () => {
+    const { add, look, row } = setup();
+    const moving = {
+      keys: [
+        { time: "0", value: 0 },
+        { time: "1", value: 30 },
+      ],
+    };
+    add("c", { start: "1", duration: "1", properties: { "transform.x": moving } });
+    expect(blockedAt(look(["c"], 29))).toBeUndefined();
+    expect(blockedAt(look(["c"], 60))).toBeUndefined();
+    expect(row("c", 10, "transform.x")).toMatchObject({ value: 0, keyTime: "0" });
+    // The frame after the end is not in the clip.
+    expect(row("c", 90, "transform.x").value).toBe(29);
   });
 
   it("is on a locked track", () => {
@@ -382,7 +393,6 @@ describe("a key that is not on a frame", () => {
       const { previousKey } = row("c", 5, "transform.x");
       expect(previousKey).toBe(1);
       expect(clipView("c", previousKey as number).blocked).toBeUndefined();
-      expect(clipView("c", 5).firstFrame).toBe(1);
     });
 
     it("that frame counts as being on a key from before it", () => {
@@ -391,9 +401,9 @@ describe("a key that is not on a frame", () => {
       expect(row("c", 2, "transform.x").keyTime).toBeUndefined();
     });
 
-    it("the frame before does not show it, and can do nothing", () => {
-      const { clipView } = late();
-      expect(clipView("c", 0).blocked).toBe("outside");
+    it("the frame before does not show it, and goes by the first one that does", () => {
+      const { row } = late();
+      expect(row("c", 0, "transform.x")).toMatchObject({ keyTime: "0", value: 1 });
     });
   });
 
@@ -511,19 +521,28 @@ describe("what the diamond does", () => {
   });
 });
 
-describe("getting to a clip", () => {
-  it("is its first frame", () => {
-    const { add, clipView } = setup();
-    add("c", { start: "2" });
-    expect(clipView("c", 0).firstFrame).toBe(60);
+describe("the frame of a clip nearest to the playhead", () => {
+  const nearest = ({ store }: ReturnType<typeof setup>, id: string, frame: number) => {
+    const timeline = store.getState().timelines["main"];
+    const clip = timeline?.clips[id];
+    if (!timeline || !clip) throw new Error("no clip");
+    return clampedFrame(clip, buildModel("main", timeline, "30"), frame);
+  };
+
+  it("is the playhead on it, and else its first or its last frame", () => {
+    const context = setup();
+    context.add("c", { start: "2", duration: "1" });
+    expect(nearest(context, "c", 0)).toBe(60);
+    expect(nearest(context, "c", 75)).toBe(75);
+    expect(nearest(context, "c", 90)).toBe(89);
   });
 
   it("is the frame after its start, when it starts between two frames", () => {
-    const { add, clipView } = setup();
-    add("c", { start: "0.51" });
-    expect(clipView("c", 0).firstFrame).toBe(16);
-    add("d", { start: "20.49" });
-    expect(clipView("d", 0).firstFrame).toBe(615);
+    const context = setup();
+    context.add("c", { start: "0.51" });
+    expect(nearest(context, "c", 0)).toBe(16);
+    context.add("d", { start: "20.49" });
+    expect(nearest(context, "d", 0)).toBe(615);
   });
 });
 
@@ -677,9 +696,11 @@ describe("what is being tried out", () => {
   });
 
   it("says what matters first when more than one thing is in the way", () => {
-    const { clipView, add } = setup();
+    const { clipView, add, run, track } = setup();
     add("c", { start: "5" });
-    expect(clipView("c", 0).blocked).toBe("outside");
+    const changes = { locked: true };
+    run({ type: "track.update", params: { timeline: "main", track, changes } });
+    expect(clipView("c", 0).blocked).toBe("locked");
     expect(clipView("c", 0, { comparing: true }).blocked).toBe("comparing");
   });
 });

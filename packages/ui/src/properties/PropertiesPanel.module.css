@@ -2,7 +2,9 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: auto;
+  overflow: hidden auto;
+  /* What fits next to each other goes by how wide the tab is, not the window. */
+  container: properties / inline-size;
   /* With room for the scrollbar kept, a value that changes inside does not lay out all of the tab
      again: with the scrollbars of the theme it did, in every frame while playing. */
   scrollbar-gutter: stable;
@@ -55,6 +57,48 @@
   margin-left: auto;
 }
 
+/* The name of a clip, which a click opens to change. */
+.titleButton {
+  min-width: 0;
+  margin: -2px 0 -2px -5px;
+  padding: 1px 4px;
+  overflow: hidden;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  text-align: start;
+  text-overflow: ellipsis;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-clip);
+  cursor: text;
+}
+
+.titleButton:hover:not(:disabled),
+.titleButton:focus-visible {
+  border-color: var(--aq-timeline-tick);
+  outline: none;
+}
+
+.titleButton:disabled {
+  cursor: default;
+}
+
+.titleField {
+  flex: 1;
+  min-width: 0;
+  margin: -2px 0 -2px -5px;
+  padding: 1px 4px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-weight: 600;
+  background: var(--aq-bg-input);
+  border: 1px solid var(--aq-you);
+  border-radius: var(--aq-radius-clip);
+  outline: none;
+}
+
 .kind {
   flex: none;
   color: var(--aq-text-muted);
@@ -86,6 +130,7 @@
 
 .rows {
   flex: none;
+  min-width: 0;
   padding: 6px 4px 10px 10px;
 }
 
@@ -98,7 +143,7 @@
 .transitionHint,
 .transitionInvalid {
   margin: 0 0 4px;
-  padding-left: 84px;
+  padding-left: var(--after-name);
   color: var(--aq-text-muted);
   font-size: var(--aq-font-11);
 }
@@ -109,7 +154,7 @@
 
 .presets {
   display: flex;
-  grid-column: 3 / 5;
+  grid-column: 2 / -1;
   flex-wrap: wrap;
   gap: 2px;
 }
@@ -144,20 +189,15 @@
 }
 
 .curveRow {
-  padding: 4px 0 0 84px;
+  padding: 4px 0 0 var(--after-name);
 }
 
 /* What a transition says people can set: a control as wide as the presets above it. */
 .valueCell {
   display: flex;
-  grid-column: 3 / 5;
+  grid-column: 2 / -1;
   align-items: center;
   min-width: 0;
-}
-
-.curveRow .transitionHint {
-  margin-top: 4px;
-  padding-left: 0;
 }
 
 .curve {
@@ -209,17 +249,25 @@
 
 .object {
   display: grid;
+  min-width: 0;
   align-content: start;
   gap: 1px;
 }
 
+/* The name, what it is set with, and the buttons. */
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: 60px 20px minmax(56px, 1fr) 84px;
-  gap: 0 4px;
+  grid-template-columns: var(--name) minmax(0, 1fr) auto;
+  gap: 0 6px;
   align-items: center;
+  min-width: 0;
   min-height: calc(24px * var(--aq-size-scale));
+}
+
+.panel > * {
+  --name: clamp(52px, 35cqi - 41px, 120px);
+  --after-name: calc(var(--name) + 6px);
 }
 
 /* Like the mark for a changed line next to the code in VS Code. */
@@ -234,21 +282,149 @@
 }
 
 .name {
-  grid-column: 1 / 3;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.group {
+/* What rows after it belong to, where their own names do not say it. */
+.groupName {
+  margin: 4px 0 0;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.part {
   color: var(--aq-text-muted);
-  text-align: right;
+  font-size: var(--aq-font-11);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cell {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+/* A slider takes what a number leaves, and goes first where there is little room. */
+.withSlider {
+  display: grid;
+  grid-template-columns: minmax(28px, 1fr) minmax(58px, 72px);
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+/* What a number is within its row, in the field of it. */
+.marked {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.mark {
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-11);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.marked .number {
+  padding-right: 4px;
+  padding-left: 17px;
+}
+
+/* As wide as the tab is in a small window: the numbers get what everything else can do without. */
+@container properties (max-width: 325px) {
+  .panel > * {
+    --name: clamp(52px, 70cqi - 153px, 71px);
+    --after-name: calc(var(--name) + 4px);
+  }
+
+  .row {
+    column-gap: 4px;
+  }
+
+  .cell {
+    gap: 3px;
+  }
+
+  .rowButton,
+  .buttonSlot {
+    width: 16px;
+  }
+
+  .mark {
+    left: 3px;
+  }
+
+  .marked .number {
+    padding-right: 3px;
+    padding-left: 14px;
+  }
+}
+
+@container properties (max-width: 285px) {
+  .withSlider {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .withSlider .slider {
+    display: none;
+  }
+}
+
+/* Two numbers go below each other where a longer one, such as -540.25, would not fit next to one. */
+@container properties (max-width: 265px) {
+  .cell[data-parts="2"] {
+    grid-auto-flow: row;
+    gap: 2px;
+    padding: 1px 0;
+  }
+}
+
+/* Too narrow for a name next to its numbers: the numbers go below it. */
+@container properties (max-width: 229px) {
+  .rows,
+  .transition {
+    --after-name: 0px;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-bottom: 3px;
+  }
+
+  .row > :not(.name, .rowButtons) {
+    grid-column: 1 / -1;
+  }
+
+  .row > .name {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .row > .rowButtons {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .cell[data-parts="2"] {
+    grid-auto-flow: column;
+    gap: 4px;
+    padding: 0;
+  }
+}
+
+/* As narrow as a tab gets. */
+@container properties (max-width: 139px) {
+  .cell[data-parts="2"] {
+    grid-auto-flow: row;
+    gap: 2px;
+  }
 }
 
 .number,
@@ -266,7 +442,9 @@
 }
 
 .number {
+  overflow: hidden;
   text-align: right;
+  text-overflow: ellipsis;
   cursor: ew-resize;
   touch-action: pan-y;
 }
@@ -341,7 +519,7 @@
   align-items: center;
   gap: 5px;
   width: 100%;
-  height: 22px;
+  height: calc(22px * var(--aq-size-scale));
   padding: 0 5px;
   color: var(--aq-text);
   font: inherit;
@@ -382,47 +560,6 @@
 
 .switch:disabled:hover {
   border-color: transparent;
-}
-
-/* Where the number does not fit it is not there at all, on the line that is cut off: half of it
-   says nothing. The margin is for the focus of the swatch. */
-.color {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 6px;
-  min-width: 0;
-  height: calc(20px * var(--aq-size-scale));
-  overflow: clip;
-  overflow-clip-margin: 3px;
-}
-
-.swatch {
-  flex: none;
-  width: 30px;
-  height: 20px;
-  padding: 1px;
-  background: var(--aq-bg-input);
-  border: 1px solid var(--aq-border);
-  border-radius: var(--aq-radius-clip);
-  cursor: pointer;
-}
-
-.swatch:disabled {
-  cursor: default;
-}
-
-.colorText {
-  overflow: hidden;
-  color: var(--aq-text-muted);
-  font-family: var(--aq-font-num);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.color[data-tried] .colorText {
-  color: var(--aq-trial);
 }
 
 .file {
@@ -471,9 +608,15 @@
   justify-content: flex-end;
 }
 
+/* Where a button would be: what is next to it stays where it is. */
+.buttonSlot {
+  flex: none;
+  width: 18px;
+}
+
 .elsewhere {
   margin: 0 0 3px;
-  padding-left: 84px;
+  padding-left: var(--after-name);
   color: var(--aq-warning);
   font-size: var(--aq-font-11);
   line-height: 1.3;
@@ -483,7 +626,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 21px;
+  width: 18px;
   height: calc(22px * var(--aq-size-scale));
   padding: 0;
   color: var(--aq-text-muted);
@@ -569,7 +712,7 @@
 
 .rangeFields {
   display: flex;
-  grid-column: 3 / 5;
+  grid-column: 2 / -1;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -655,7 +798,7 @@
 
 .soundNumber {
   flex: none;
-  width: 64px;
+  width: clamp(48px, 20cqi, 72px);
 }
 
 .slider {
@@ -672,42 +815,42 @@
   cursor: default;
 }
 
+/* As the slider of the parts: a needle on a line. */
 .sliderTrack {
   position: absolute;
-  top: 50%;
+  top: calc(50% - 1px);
   right: 0;
   left: 0;
-  height: 4px;
+  height: 2px;
   background: var(--aq-bg-input);
-  border-radius: var(--aq-radius-clip);
-  transform: translateY(-50%);
+  box-shadow: 0 0 0 0.5px var(--aq-scale);
 }
 
-.slider:hover .sliderTrack,
-.slider:focus-visible .sliderTrack {
-  outline: 1px solid var(--aq-timeline-tick);
+.slider:focus-visible {
+  outline: 2px solid var(--aq-you);
+  outline-offset: -1px;
+  border-radius: var(--aq-radius-clip);
 }
 
 .sliderMark {
   position: absolute;
-  top: 25%;
-  bottom: 25%;
+  top: calc(50% - 7px);
   width: 1px;
+  height: 4px;
   background: var(--aq-text-muted);
 }
 
 .sliderKnob {
   position: absolute;
   top: 50%;
-  width: 8px;
-  height: 12px;
-  background: var(--aq-text);
-  border-radius: var(--aq-radius-clip);
+  width: 3px;
+  height: 16px;
+  background: var(--aq-you);
   transform: translate(-50%, -50%);
 }
 
-.slider[data-animated] .sliderKnob {
-  background: var(--aq-text-strong);
+.slider:not([aria-readonly]):hover .sliderKnob {
+  width: 5px;
 }
 
 .slider[data-tried] .sliderKnob {

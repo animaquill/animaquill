@@ -412,7 +412,10 @@ function SizeStatus({ width, height }: { width: number; height: number }) {
   const { t } = useTranslation();
   return (
     <Tip name={t("project.size")} usage={t("project.sizeUsage")}>
-      <span className={styles.info} aria-label={t("project.sizeLabel", { width, height })}>
+      <span
+        className={`${styles.info} ${styles.size}`}
+        aria-label={t("project.sizeLabel", { width, height })}
+      >
         {t("project.sizeValue", { width, height })}
       </span>
     </Tip>

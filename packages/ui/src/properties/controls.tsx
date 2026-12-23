@@ -1,74 +1,138 @@
-import {
-  componentSpecOf,
-  componentsOf,
-  nameKeyOf,
-  withComponent,
-  isCubeName,
-} from "@animaquill/core";
+import { componentSpecOf, componentsOf, withComponent, isCubeName } from "@animaquill/core";
 import type { Value, ValueType } from "@animaquill/schema";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Tip } from "../app/Tip.tsx";
 import type { PropertyRow } from "./inspect.ts";
-import { partNameOf, textOf } from "./names.ts";
-import { NumberField } from "./NumberField.tsx";
-import { Button, IconButton } from "../parts/Button.tsx";
+import { partNameOf, optionNameOf } from "./names.ts";
+import { NumberField, type MovingNumber } from "./NumberField.tsx";
+import { Button } from "../parts/Button.tsx";
 import { Select } from "../parts/Select.tsx";
 import styles from "./PropertiesPanel.module.css";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
-import { Pipette } from "lucide-react";
+import { ColorField } from "../color/ColorPicker.tsx";
+import { Slider } from "./Slider.tsx";
+import type { ValueChange } from "./lines.ts";
+import { formatNumber } from "./scrub.ts";
+import { sliderScaleOf } from "./slider-scale.ts";
 
 /** What a kind of value shows up as. All of them can read and write, none knows about a path. */
 export interface ControlProps {
   readonly row: PropertyRow;
   readonly label: string;
   readonly readOnly: boolean;
-  readonly onPreview: (value: Value) => void;
-  readonly onCommit: (value: Value) => void;
+  readonly onPreview: (value: Value, change?: ValueChange) => void;
+  readonly onCommit: (value: Value, change?: ValueChange) => void;
   readonly onCancel: () => void;
   /**
    * Called when people start to pick a color from the screen, for what hides the colors that they
    * look for. What it gives is called once they are done.
    */
-  readonly onPick?: () => () => void;
+  readonly onPick?: (() => () => void) | undefined;
+  /** It is about several clips: dragging says how far it went, which each goes from its own. */
+  readonly several?: boolean | undefined;
+  /** Those clips have different values. */
+  readonly mixed?: boolean | undefined;
+  /** There is little room: a color shows without its digits. */
+  readonly compact?: boolean | undefined;
+  /** What it is within its row, such as X, for a row with two of them. */
+  readonly mark?: string | undefined;
   /** How a value without a control of its own reads, where that is said somewhere else as well. */
   readonly format?: (value: unknown) => string;
 }
 
-export function NumberControl({
-  row,
-  label,
-  readOnly,
-  onPreview,
-  onCommit,
-  onCancel,
-}: ControlProps) {
+export function NumberControl(props: ControlProps & { moving?: MovingNumber | undefined }) {
+  const { row, label, readOnly, onPreview, onCommit, onCancel, several, mixed, mark } = props;
   const { t } = useTranslation();
   return (
     <NumberField
       label={label}
+      mark={mark}
       spec={row.spec}
       value={typeof row.value === "number" ? row.value : 0}
       automatic={row.automatic}
-      placeholder={t("property.automatic")}
+      several={several}
+      mixed={mixed}
+      placeholder={t(mixed ? "property.mixed" : "property.automatic")}
       animated={row.animated}
       tried={row.tried}
+      moving={props.moving}
       readOnly={readOnly}
-      onPreview={onPreview}
-      onCommit={onCommit}
+      onPreview={(value, by) => onPreview(value, { by })}
+      onCommit={(value, by) => onCommit(value, { by })}
       onCancel={onCancel}
     />
   );
 }
 
-function ChoiceControl({ row, label, readOnly, onCommit }: ControlProps) {
+/** What a slider does with a number next to it, which goes along while the slider moves. */
+export function useSliderMoves(
+  { onPreview, onCommit, onCancel }: ControlProps,
+  to: (at: number, from: number) => [number, ValueChange],
+) {
+  const [moving, setMoving] = useState<MovingNumber>();
+  return {
+    moving,
+    moves: {
+      onMove: (at: number, from: number) => {
+        const [value, change] = to(at, from);
+        setMoving({ value, by: change.by });
+        onPreview(value, change);
+      },
+      onLetGo: (at: number, from: number) => {
+        setMoving(undefined);
+        onCommit(...to(at, from));
+      },
+      onCancel: () => {
+        setMoving(undefined);
+        onCancel();
+      },
+      onReset: (value: Value | undefined) => {
+        setMoving(undefined);
+        if (value === undefined) onCancel();
+        else onCommit(value);
+      },
+    },
+  };
+}
+
+/**
+ * A number with a slider in front of it, for a row of the tab that is about it alone. A place in the
+ * world has no slider: it can be anywhere. The keyboard goes to the number, which does it all.
+ */
+export function SliderControl(props: ControlProps) {
+  const { row, label, readOnly, several, mixed } = props;
+  const { t } = useTranslation();
+  const { spec, value } = row;
+  const scale = typeof value === "number" && !row.automatic ? sliderScaleOf(spec) : undefined;
+  const { moving, moves } = useSliderMoves(props, (at, from) => {
+    if (!scale || typeof value !== "number") return [0, {}];
+    const next = scale.valueAt(at);
+    // Clips that differ all go as far as the drag does, and others from the value they share.
+    return [next, several ? { by: next - (mixed ? scale.valueAt(from) : value) } : {}];
+  });
+  if (!scale || typeof value !== "number") return <NumberControl {...props} />;
+  return (
+    <div className={styles.withSlider}>
+      <Slider
+        label={label}
+        at={scale.shareOf(value)}
+        text={mixed ? t("property.mixed") : formatNumber(value, spec)}
+        mixed={mixed}
+        readOnly={readOnly}
+        animated={row.animated}
+        tried={row.tried}
+        mark={scale.mark}
+        pointerOnly
+        {...moves}
+        onReset={() => moves.onReset(spec.default)}
+      />
+      <NumberControl {...props} moving={moving} />
+    </div>
+  );
+}
+
+function ChoiceControl({ row, label, readOnly, onCommit, mixed }: ControlProps) {
   const { t } = useTranslation();
   const { spec, value } = row;
   return (
@@ -77,12 +141,17 @@ function ChoiceControl({ row, label, readOnly, onCommit }: ControlProps) {
       aria-label={label}
       disabled={readOnly}
       data-tried={row.tried || undefined}
-      value={String(value)}
+      value={mixed ? "" : String(value)}
       onChange={(event) => onCommit(event.target.value)}
     >
+      {mixed && (
+        <option value="" disabled hidden>
+          {t("property.mixed")}
+        </option>
+      )}
       {spec.options?.map((option) => (
         <option key={option} value={option}>
-          {textOf(t, `property.choice.${nameKeyOf(spec.path)}.${option}`, option)}
+          {optionNameOf(t, spec, option)}
         </option>
       ))}
     </select>
@@ -90,120 +159,42 @@ function ChoiceControl({ row, label, readOnly, onCommit }: ControlProps) {
 }
 
 /** A switch goes the other way with a click. With keys that is a key at the playhead. */
-function BooleanControl({ row, label, readOnly, onCommit }: ControlProps) {
+function BooleanControl({ row, label, readOnly, onCommit, mixed = false }: ControlProps) {
   const { t } = useTranslation();
-  const on = row.value === true;
+  const on = row.value === true && !mixed;
   return (
     <button
       type="button"
       role="switch"
       className={styles.switch}
       aria-label={label}
-      aria-checked={on}
+      aria-checked={mixed ? "mixed" : on}
       disabled={readOnly}
       data-tried={row.tried || undefined}
       onClick={() => onCommit(!on)}
     >
-      {t(on ? "property.on" : "property.off")}
+      {t(mixed ? "property.mixed" : on ? "property.on" : "property.off")}
     </button>
   );
 }
 
-/** Takes a color from anywhere on the screen. Not every browser has one. */
-const { EyeDropper } = globalThis as {
-  readonly EyeDropper?: new () => { open(): Promise<{ readonly sRGBHex: string }> };
-};
-
-/** What the picker of the browser gives, with how much the color showed through before. */
-const withAlphaOf = (rgb: string, alpha: string) => `${rgb}${alpha}`;
-
-/**
- * A color, picked with what the browser has for that. The picker only knows colors that show
- * through not at all, so how much a color shows through stays as it was. Picking shows right away,
- * and becomes one step when the picker says it is done.
- */
-function ColorControl({
-  row,
-  label,
-  readOnly,
-  onPreview,
-  onCommit,
-  onCancel,
-  onPick,
-}: ControlProps) {
+/** A color. One of its own is not there until people pick it: the scene has what it starts with. */
+function ColorControl(props: ControlProps) {
+  const { row, label, readOnly, onPreview, onCommit, onCancel, mixed } = props;
   const { t } = useTranslation();
-  /** People are looking for a color on the screen. */
-  const [dropping, setDropping] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const value = typeof row.value === "string" ? row.value.toLowerCase() : undefined;
-  const alpha = value?.length === 9 ? value.slice(7) : "";
-  const commit = useRef(onCommit);
-  const cancel = useRef(onCancel);
-  /** The picker shows a color that is not written yet. */
-  const picking = useRef(false);
-  useLayoutEffect(() => {
-    commit.current = onCommit;
-    cancel.current = onCancel;
-  });
-  useEffect(() => {
-    const element = input.current;
-    if (!element) return;
-    const done = () => {
-      picking.current = false;
-      commit.current(withAlphaOf(element.value, element.dataset.alpha ?? ""));
-    };
-    element.addEventListener("change", done);
-    return () => {
-      element.removeEventListener("change", done);
-      // Gone while it was open, as when another clip was selected: what it showed goes too.
-      if (picking.current) cancel.current();
-      picking.current = false;
-    };
-  }, []);
   return (
-    <span className={styles.color} title={value} data-tried={row.tried || undefined}>
-      <input
-        ref={input}
-        type="color"
-        className={styles.swatch}
-        aria-label={label}
-        disabled={readOnly}
-        data-alpha={alpha}
-        value={value?.slice(0, 7) ?? "#000000"}
-        // React calls every move of the picker a change. The real one comes from `useEffect`.
-        onChange={(event) => {
-          picking.current = true;
-          onPreview(withAlphaOf(event.target.value, alpha));
-        }}
-      />
-      {EyeDropper && (
-        <IconButton
-          size="small"
-          label={t("property.pickColor")}
-          usage={t("property.help.pickColor")}
-          aria-label={`${label} ${t("property.pickColor")}`}
-          pressed={dropping}
-          disabled={readOnly || dropping}
-          onClick={() => {
-            const done = onPick?.();
-            setDropping(true);
-            // Escape ends it without a color, which is no failure.
-            new EyeDropper()
-              .open()
-              .then(({ sRGBHex }) => sRGBHex.slice(0, 7).toLowerCase())
-              .catch(() => undefined)
-              .then((picked) => {
-                done?.();
-                setDropping(false);
-                if (picked) commit.current(withAlphaOf(picked, alpha));
-              });
-          }}
-        >
-          <Pipette size={12} />
-        </IconButton>
-      )}
-      <span className={styles.colorText}>{value ?? t("property.automatic")}</span>
-    </span>
+    <ColorField
+      label={label}
+      value={!mixed && typeof row.value === "string" ? row.value : undefined}
+      placeholder={t(mixed ? "property.mixed" : "property.automatic")}
+      readOnly={readOnly}
+      tried={row.tried}
+      compact={props.compact}
+      onPick={props.onPick}
+      onPreview={onPreview}
+      onCommit={onCommit}
+      onCancel={onCancel}
+    />
   );
 }
 
@@ -212,7 +203,8 @@ function ColorControl({
  * them, with the others as they are. The parts are called as in the keyframe editor, and they are
  * numbers in the units of the vector there too.
  */
-function VectorControl({ row, label, readOnly, onPreview, onCommit, onCancel }: ControlProps) {
+function VectorControl(props: ControlProps) {
+  const { row, label, readOnly, onPreview, onCommit, onCancel, several, mixed } = props;
   const { t } = useTranslation();
   const { spec } = row;
   const values = Array.isArray(row.value) ? row.value : [];
@@ -224,15 +216,18 @@ function VectorControl({ row, label, readOnly, onPreview, onCommit, onCancel }: 
         <NumberField
           key={name}
           label={`${label} ${partNameOf(name)}`}
+          mark={partNameOf(name)}
+          several={several}
+          mixed={mixed}
           spec={partSpec}
           value={values[index] ?? 0}
           automatic={row.automatic}
-          placeholder={t("property.automatic")}
+          placeholder={t(mixed ? "property.mixed" : "property.automatic")}
           animated={row.animated}
           tried={row.tried}
           readOnly={readOnly || values.length <= index}
-          onPreview={(part) => onPreview(withPart(index, part))}
-          onCommit={(part) => onCommit(withPart(index, part))}
+          onPreview={(part, by) => onPreview(withPart(index, part), { by, component: index })}
+          onCommit={(part, by) => onCommit(withPart(index, part), { by, component: index })}
           onCancel={onCancel}
         />
       ))}
@@ -315,11 +310,12 @@ export function ColorTableControl({ row, label, readOnly, onCommit }: ControlPro
  * goes back to what was there. Words from the string tables only show here.
  */
 function TextControl(props: ControlProps) {
-  const { row, label, readOnly, onCommit } = props;
+  const { row, label, readOnly, onCommit, mixed } = props;
+  const { t } = useTranslation();
   const [typed, setTyped] = useState<string | undefined>(undefined);
   // What is typed right now, for the moment the field is left: state only has it after a render.
   const typing = useRef<string | undefined>(undefined);
-  const { value } = row;
+  const value = mixed ? undefined : row.value;
   if (value !== undefined && typeof value !== "string") return <PlainValue {...props} />;
   const type = (text: string | undefined) => {
     typing.current = text;
@@ -332,6 +328,7 @@ function TextControl(props: ControlProps) {
       aria-label={label}
       readOnly={readOnly}
       data-tried={row.tried || undefined}
+      {...(mixed && { placeholder: t("property.mixed") })}
       value={typed ?? value ?? ""}
       onChange={(event) => type(event.target.value)}
       onBlur={() => {

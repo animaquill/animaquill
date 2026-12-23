@@ -312,8 +312,8 @@ export const test = base.extend<{
    * skips itself, see `needsDevPage`.
    */
   devPage: [true, { option: true }],
-  /** Off for what is about controls and the project, where every change is written right away. */
-  trying: [true, { option: true }],
+  /** Whether changes wait for people to save them ("试改"), which they turn on in the settings. */
+  trying: [false, { option: true }],
   /**
    * Full by default: the automatic quality follows how fast the machine is, and a test that reads
    * pixels must not depend on that. Only a first value: what a test chooses stays through a reload.
@@ -391,12 +391,12 @@ export const test = base.extend<{
           } catch {}
         });
       }
-      if (!trying) {
+      if (trying) {
         // This runs in every frame, and the sandbox of the compositor has no storage.
         await page.addInitScript(() => {
           if (window !== window.top) return;
           try {
-            localStorage.setItem("aq-offline-animaquill.trial", '{"version":1,"enabled":false}');
+            localStorage.setItem("aq-offline-animaquill.trial", '{"version":1,"enabled":true}');
           } catch {}
         });
       }

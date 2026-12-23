@@ -1,14 +1,19 @@
-import { SCENE_OBJECT_TYPES, effectsOf, isMovingImage, objectsOf } from "@animaquill/core";
+import {
+  SCENE_OBJECT_TYPES,
+  effectsOf,
+  isMovingImage,
+  objectsOf,
+  EFFECT_OBJECT_TYPES,
+  type ClipState,
+} from "@animaquill/core";
 import {
   CLIP_SOUND,
   MASTER_SOUND,
-  effectOfPath,
-  effectPath,
   type ObjectDescriptor,
   type PropertySpec,
 } from "@animaquill/schema";
 import type { TFunction } from "i18next";
-import { ChevronLeft, ChevronRight, Diamond, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -18,18 +23,22 @@ import {
   useState,
   useSyncExternalStore,
   type RefObject,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { PopupMenu } from "../parts/Menu.tsx";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import type { ClipBox } from "../timeline/model.ts";
-import { ColorTableControl, CONTROLS, PlainValue, RowButton } from "./controls.tsx";
-import { PanControl, VolumeControl } from "./SoundControls.tsx";
 import { RecordButton } from "../keyframes/RecordButton.tsx";
-import { inspectSelection, keyEdit, writeEdit, type Blocked, type Selected } from "./inspect.ts";
-import { groupOf, nameOf, textOf } from "./names.ts";
+import {
+  inspectSelection,
+  type Blocked,
+  type Selected,
+  inspectSeveral,
+  type Several,
+} from "./inspect.ts";
+import { clipName, kindNameOf } from "./names.ts";
 import styles from "./PropertiesPanel.module.css";
-import { placeOf, PropertyRows } from "./rows.ts";
+import { PropertyRows } from "./rows.ts";
 import { LoopRow } from "./LoopRow.tsx";
 import { EffectsSection } from "./EffectsSection.tsx";
 import { SectionHeading, SectionsScope, useFolded } from "./SectionHeading.tsx";
@@ -39,7 +48,12 @@ import { ResourceInspector } from "../resources/ResourceInspector.tsx";
 import { MASTER_CLIP, trackClipId, withTrackClip } from "../mixer/track-clip.ts";
 import { useTrackName } from "../mixer/names.ts";
 import { holdsProperties } from "../workbench/hands.ts";
-import { AiChangeDot, AiGroupDot } from "../app/AiDot.tsx";
+import { AiGroupDot } from "../app/AiDot.tsx";
+import { ClipColorField } from "../color/ClipColor.tsx";
+import { effectName } from "../resources/effects.ts";
+import { ClipNameField } from "../timeline/ClipNameField.tsx";
+import { LineRow } from "./LineRow.tsx";
+import { commonSections, linesOf, partsOf, type CommonSection, type LinePart } from "./lines.ts";
 
 type ClipSelected = Extract<Selected, { kind: "clip" }>;
 
@@ -71,207 +85,10 @@ function useNearScreen(ref: RefObject<HTMLElement | null>, eager: boolean): bool
   return near;
 }
 
-/**
- * What a row shows of its property at the playhead, which it follows by itself, as far as what it
- * shows changes: playing goes through here with every frame, and most rows stay the same.
- */
-function useInspected(rows: PropertyRows, clip: string, spec: PropertySpec) {
-  useSyncExternalStore(rows.subscribe, () => rows.signatureOf(clip, spec));
-  return rows.inspect(clip, spec);
-}
-
-interface RowProps {
-  readonly rows: PropertyRows;
-  readonly clip: string;
-  readonly spec: PropertySpec;
-  /** The first of a group says what the group is. */
-  readonly startsGroup: boolean;
-}
-
-const Row = memo(function Row({ rows, clip, spec, startsGroup }: RowProps) {
-  const { properties, trials } = useWorkbench();
-  const { t } = useTranslation();
-  const [menu, setMenu] = useState<{ readonly x: number; readonly y: number }>();
-  const inspected = useInspected(rows, clip, spec);
-  if (!inspected) return null;
-  const { row, blocked } = inspected;
-  const { path, tried } = row;
-  const name = nameOf(t, spec);
-  const { group } = spec;
-  const label = group === undefined ? name : `${groupOf(t, group)} ${name}`;
-  const readOnly = blocked !== undefined;
-  const of = effectOfPath(path);
-  // The volume and the pan of sound have controls of their own; the rest go by the type of value.
-  const Control =
-    spec.path === "audio.volume"
-      ? VolumeControl
-      : spec.path === "audio.pan"
-        ? PanControl
-        : of && spec.type === "asset"
-          ? ColorTableControl
-          : (CONTROLS[spec.type] ?? PlainValue);
-  /** What the playhead says when something happens, which is where the edit goes. */
-  const now = () => rows.inspect(clip, spec) ?? inspected;
-
-  return (
-    <>
-      <div
-        className={styles.row}
-        role="group"
-        aria-label={label}
-        data-tried={tried || undefined}
-        data-readonly={readOnly || undefined}
-        onFocusCapture={() => properties.noteProperty(clip, spec)}
-        onPointerDownCapture={() => properties.noteProperty(clip, spec)}
-        onContextMenu={(event) => {
-          if (!tried) return;
-          event.preventDefault();
-          setMenu({ x: event.clientX, y: event.clientY });
-        }}
-      >
-        <AiChangeDot clip={clip} spec={spec} name={label} beside />
-        {group === undefined ? (
-          <span className={styles.name}>{name}</span>
-        ) : (
-          <>
-            <span className={styles.group}>{startsGroup ? groupOf(t, group) : ""}</span>
-            <span className={styles.part}>{name}</span>
-          </>
-        )}
-        <Control
-          row={row}
-          label={label}
-          readOnly={readOnly}
-          onPreview={(value) => {
-            const { row: current, time } = now();
-            properties.preview([writeEdit(clip, current, time, value)]);
-          }}
-          // The playhead can leave the clip while a value is still in somebody's hands.
-          onCommit={(value) => {
-            const { row: current, time, blocked: stopped } = now();
-            if (stopped) properties.cancel();
-            else properties.commit([writeEdit(clip, current, time, value)]);
-          }}
-          onCancel={() => properties.cancel()}
-          // The screen behind somebody is what they look for, so it shows while they pick its color.
-          {...(of?.parameter === "color" &&
-            rows.keysOut(clip, of.effect) && {
-              onPick: () => {
-                const tolerance = effectPath(of.effect, "tolerance");
-                properties.preview([{ owner: { clip }, path: tolerance, op: "set", value: 0 }]);
-                return () => properties.cancel();
-              },
-            })}
-        />
-        <RowButtons
-          rows={rows}
-          clip={clip}
-          spec={spec}
-          animated={row.animated}
-          onKey={row.keyTime !== undefined}
-          previousKey={row.previousKey}
-          nextKey={row.nextKey}
-          canKey={!readOnly && keyEdit(clip, row, inspected.time) !== undefined}
-          canReset={!readOnly && row.stored !== undefined}
-        />
-      </div>
-      {row.changedElsewhere && <p className={styles.elsewhere}>{t("trial.changedElsewhere")}</p>}
-      {menu && (
-        <PopupMenu
-          label={label}
-          x={menu.x}
-          y={menu.y}
-          groups={[
-            [
-              {
-                id: "discard",
-                label: t("trial.discardProperty"),
-                run: () => trials.discardProperty(clip, path),
-              },
-            ],
-          ]}
-          onClose={() => setMenu(undefined)}
-        />
-      )}
-    </>
-  );
-});
-
-interface RowButtonsProps {
-  readonly rows: PropertyRows;
-  readonly clip: string;
-  readonly spec: PropertySpec;
-  readonly animated: boolean;
-  readonly onKey: boolean;
-  readonly previousKey: number | undefined;
-  readonly nextKey: number | undefined;
-  readonly canKey: boolean;
-  readonly canReset: boolean;
-}
-
-/**
- * The buttons of a row, which stay the same while its value changes: playing changes values with
- * every frame, and keys only now and then.
- */
-const RowButtons = memo(function RowButtons(props: RowButtonsProps) {
-  const { rows, clip, spec, animated, onKey, previousKey, nextKey, canKey, canReset } = props;
-  const { properties, timeline } = useWorkbench();
-  const { t } = useTranslation();
-  return (
-    <div className={styles.rowButtons}>
-      {spec.animatable !== false && (
-        <>
-          <RowButton
-            name={t("property.previousKey")}
-            usage={t("property.help.previousKey")}
-            unavailable={previousKey === undefined}
-            onClick={() => timeline.seek(previousKey as number)}
-          >
-            <ChevronLeft size={13} />
-          </RowButton>
-          <RowButton
-            name={onKey ? t("property.removeKey") : t("property.addKey")}
-            usage={animated ? t("property.help.key") : t("property.help.firstKey")}
-            unavailable={!canKey}
-            pressed={onKey}
-            onClick={() => {
-              const now = rows.inspect(clip, spec);
-              const key = now && keyEdit(clip, now.row, now.time);
-              if (key) properties.commit([key]);
-            }}
-          >
-            <Diamond
-              size={12}
-              className={animated ? styles.keyed : undefined}
-              {...(onKey ? { fill: "currentColor" } : {})}
-            />
-          </RowButton>
-          <RowButton
-            name={t("property.nextKey")}
-            usage={t("property.help.nextKey")}
-            unavailable={nextKey === undefined}
-            onClick={() => timeline.seek(nextKey as number)}
-          >
-            <ChevronRight size={13} />
-          </RowButton>
-        </>
-      )}
-      <RowButton
-        name={t("property.reset")}
-        usage={t("property.help.reset")}
-        unavailable={!canReset}
-        onClick={() => properties.commit([{ owner: { clip }, path: spec.path, op: "clear" }])}
-      >
-        <RotateCcw size={12} />
-      </RowButton>
-    </div>
-  );
-});
-
 interface SectionProps {
   readonly rows: PropertyRows;
-  readonly clip: string;
-  readonly object: ObjectDescriptor;
+  /** What it shows, the same list for as long as nothing in it changed. */
+  readonly parts: readonly LinePart[];
   readonly name: string | undefined;
   readonly eager: boolean;
   /** A group that folds up, by its id, see sections.ts. Without one it always shows. */
@@ -283,7 +100,7 @@ interface SectionProps {
  * skeleton has hundreds of bones, and each row follows the playhead. A group that is folded up has
  * only its title, which says whether there are keys in it.
  */
-const Section = memo(function Section({ rows, clip, object, name, eager, fold }: SectionProps) {
+const Section = memo(function Section({ rows, parts, name, eager, fold }: SectionProps) {
   const element = useRef<HTMLElement>(null);
   const heading = useRef<HTMLButtonElement>(null);
   const contentId = useId();
@@ -291,7 +108,17 @@ const Section = memo(function Section({ rows, clip, object, name, eager, fold }:
   const [focused, setFocused] = useState(false);
   const folded = useFolded(fold);
   const near = (useNearScreen(element, eager) || focused) && !folded;
-  const { properties } = object;
+  const lines = useMemo(() => linesOf(parts), [parts]);
+  const cells = useMemo(() => parts.flatMap((part) => part.cells), [parts]);
+  const byClip = useMemo(() => {
+    const specs = new Map<string, PropertySpec[]>();
+    for (const { clip, spec } of cells) {
+      const own = specs.get(clip);
+      if (own) own.push(spec);
+      else specs.set(clip, [spec]);
+    }
+    return [...specs];
+  }, [cells]);
   // What it took when it showed, which is what it takes when it does not, so that nothing jumps.
   const [height, setHeight] = useState<number>();
   useEffect(() => {
@@ -307,7 +134,7 @@ const Section = memo(function Section({ rows, clip, object, name, eager, fold }:
       heading.current?.focus({ preventScroll: true });
     }
   }, [folded, focused]);
-  const estimate = (name === undefined ? 0 : HEADING_HEIGHT) + properties.length * ROW_HEIGHT;
+  const estimate = (name === undefined ? 0 : HEADING_HEIGHT) + lines.length * ROW_HEIGHT;
   return (
     <section
       ref={element}
@@ -331,54 +158,100 @@ const Section = memo(function Section({ rows, clip, object, name, eager, fold }:
             title={name}
             folded={folded}
             controls={contentId}
-            keyed={folded ? () => rows.keyed(clip, properties) : undefined}
+            keyed={
+              folded ? () => byClip.some(([clip, specs]) => rows.keyed(clip, specs)) : undefined
+            }
             subscribe={rows.subscribe}
           >
-            {folded && <AiGroupDot clip={clip} paths={properties.map(({ path }) => path)} />}
+            {folded && <AiGroupDot cells={cells} />}
           </SectionHeading>
         ))}
       <div id={contentId} hidden={folded}>
         {near &&
-          properties.map((spec, index) => (
-            <Row
-              key={spec.path}
-              rows={rows}
-              clip={clip}
-              spec={spec}
-              startsGroup={properties[index - 1]?.group !== spec.group}
-            />
-          ))}
+          lines.map((line) => <LineRow key={line.parts[0].spec.path} rows={rows} line={line} />)}
       </div>
     </section>
   );
 });
 
-/** Whether the clip can change at the playhead, which only changes at the edges of the clip. */
-function usePlace(rows: PropertyRows, clip: string) {
-  return placeOf(useSyncExternalStore(rows.subscribe, () => rows.placeOf(clip)));
+/** Why none of these clips can change now, if they cannot. */
+function useBlocked(rows: PropertyRows, clips: readonly string[]): Blocked | undefined {
+  return useSyncExternalStore(rows.subscribe, () => {
+    const [first, ...others] = clips.map((clip) => rows.blockedOf(clip));
+    return others.includes(undefined) ? undefined : first;
+  });
 }
 
 /** Says why the controls do not react, and how to change that when something can be done. */
-function BlockedHint({ blocked, firstFrame }: { blocked: Blocked; firstFrame: number }) {
-  const { timeline, trials } = useWorkbench();
+function BlockedHint({ blocked }: { blocked: Blocked }) {
+  const { trials } = useWorkbench();
   const { t } = useTranslation();
   return (
     <div className={styles.hint} role="status">
       <span>{t(`property.blocked.${blocked}`)}</span>
-      {blocked === "outside" && (
-        <button
-          type="button"
-          className={styles.hintButton}
-          onClick={() => timeline.seek(firstFrame)}
-        >
-          {t("property.goToClip")}
-        </button>
-      )}
       {blocked === "comparing" && (
         <button type="button" className={styles.hintButton} onClick={() => trials.toggleCompare()}>
           {t("trial.backToTrial")}
         </button>
       )}
+    </div>
+  );
+}
+
+function PanelHeader({ title, kind }: { title: ReactNode; kind?: string | undefined }) {
+  return (
+    <header className={styles.header}>
+      {title}
+      {kind !== undefined && <span className={styles.kind}>{kind}</span>}
+      <span className={styles.headerEnd}>
+        <RecordButton />
+      </span>
+    </header>
+  );
+}
+
+/** What a clip is called, which a click opens to change. */
+function ClipTitle({ clip, locked }: { clip: ClipState; locked: boolean }) {
+  const { store } = useSession();
+  const { t } = useTranslation();
+  const [typing, setTyping] = useState(false);
+  const name = clipName(t, store?.getState(), clip);
+  if (!typing || locked) {
+    return (
+      <button
+        type="button"
+        className={styles.titleButton}
+        aria-label={t("property.rename", { name })}
+        title={name}
+        disabled={locked}
+        onClick={() => setTyping(true)}
+      >
+        {name}
+      </button>
+    );
+  }
+  return (
+    <ClipNameField
+      clip={clip}
+      className={styles.titleField}
+      onDone={(field, byKey) => {
+        // Undo means the project again.
+        if (byKey) field.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
+        setTyping(false);
+      }}
+    />
+  );
+}
+
+/** The color of clips that are only a color, as the first of their rows. */
+function ColorRow({ clips, readOnly }: { clips: readonly string[]; readOnly: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.row} role="group" aria-label={t("color.name")}>
+      <span className={styles.name}>{t("color.name")}</span>
+      <div className={styles.cell}>
+        <ClipColorField clips={clips} readOnly={readOnly} />
+      </div>
     </div>
   );
 }
@@ -408,6 +281,8 @@ function ownName(t: TFunction, { type, name, id }: ObjectDescriptor): string | u
   if (type === "clip.sound") return t("keyframes.objects.sound");
   if (type === SCENE_OBJECT_TYPES.params) return t("keyframes.objects.params");
   if (type === SCENE_OBJECT_TYPES.elements) return t("keyframes.objects.elements");
+  if (type === SCENE_OBJECT_TYPES.element)
+    return t("property.section.element", { name: name ?? id });
   return name ?? id;
 }
 
@@ -434,7 +309,13 @@ function objectName(
   const names = [own];
   const seen = new Set([object.id]);
   let parent = object.parent === undefined ? undefined : byId.get(object.parent);
-  while (parent && !seen.has(parent.id) && names.length <= MAX_NAMED_PARENTS) {
+  // An element says that it is one by itself.
+  while (
+    parent &&
+    parent.type !== SCENE_OBJECT_TYPES.elements &&
+    !seen.has(parent.id) &&
+    names.length <= MAX_NAMED_PARENTS
+  ) {
     seen.add(parent.id);
     names.unshift(ownName(t, parent) ?? parent.id);
     parent = parent.parent === undefined ? undefined : byId.get(parent.parent);
@@ -444,13 +325,13 @@ function objectName(
 
 function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: PropertyRows }) {
   const { t } = useTranslation();
+  const { store } = useSession();
   const { box, objects } = selected;
-  const { blocked, firstFrame } = usePlace(rows, box.id);
-  const state = useProject(useSession().store);
-  const readOnly = blocked === "locked" || blocked === "comparing";
+  const blocked = useBlocked(rows, [box.id]);
+  const state = useProject(store);
   const byId = new Map(objects.map((object) => [object.id, object]));
   const { kind } = box.clip.source;
-  const kindName = textOf(t, `timeline.kind.${kind}`, kind);
+  const kindName = kindNameOf(t, box.clip);
   const sections = useMemo(() => sectionsOf(objects), [objects]);
   const sound = selected.sound;
   const soundSections = useMemo(
@@ -468,28 +349,27 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
   );
   return (
     <SectionsScope kind={kind} ids={ids}>
-      <header className={styles.header}>
-        <span className={styles.title}>{box.clip.name ?? kindName}</span>
-        {box.clip.name !== undefined && <span className={styles.kind}>{kindName}</span>}
-        <span className={styles.headerEnd}>
-          <RecordButton />
-        </span>
-      </header>
+      <PanelHeader
+        title={<ClipTitle key={box.id} clip={box.clip} locked={blocked === "locked"} />}
+        kind={clipName(t, store?.getState(), box.clip) === kindName ? undefined : kindName}
+      />
       {kind === "sound" && <SoundStatus clip={box.clip} />}
-      {blocked && <BlockedHint blocked={blocked} firstFrame={firstFrame} />}
+      {blocked && <BlockedHint blocked={blocked} />}
       <div
         className={styles.rows}
         data-readonly={blocked !== undefined || undefined}
         {...holdsProperties(box.id)}
       >
-        {state && isMovingImage(state, box.clip) && <LoopRow clip={box.clip} readOnly={readOnly} />}
+        {kind === "color" && <ColorRow clips={[box.id]} readOnly={blocked !== undefined} />}
+        {state && isMovingImage(state, box.clip) && (
+          <LoopRow clip={box.clip} readOnly={blocked !== undefined} />
+        )}
         {sections.map((section, index) => (
           // Another clip gets fields of its own, so nothing typed can end up on the wrong one.
           <Section
             key={`${box.id} ${section.id}`}
             rows={rows}
-            clip={box.id}
-            object={section.object}
+            parts={partsOf(box.id, section.object)}
             name={sectionName(t, section, byId)}
             fold={section.id}
             eager={index < EAGER_SECTIONS}
@@ -498,7 +378,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
         <EffectsSection
           clip={box.clip}
           objects={objects}
-          readOnly={readOnly}
+          readOnly={blocked !== undefined}
           rows={effectRows}
           propertyRows={rows}
         />
@@ -508,8 +388,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
             <Section
               key={`${sound.box.id} ${section.id}`}
               rows={rows}
-              clip={sound.box.id}
-              object={section.object}
+              parts={partsOf(sound.box.id, section.object)}
               name={t("keyframes.objects.sound")}
               fold={section.id}
               eager
@@ -530,12 +409,75 @@ function effectRowsOf(rows: PropertyRows, clip: string, objects: readonly Object
         <Section
           key={`${clip} ${object.id}`}
           rows={rows}
-          clip={clip}
-          object={object}
+          parts={partsOf(clip, object)}
           name={undefined}
           eager
         />,
       ]),
+  );
+}
+
+/** What a group that several clips have in common is called. */
+function commonName(
+  t: TFunction,
+  { section }: CommonSection,
+  objects: readonly ObjectDescriptor[],
+) {
+  const { object } = section;
+  if (isEffectObject(object)) {
+    return effectName(t, object.type?.slice(EFFECT_OBJECT_TYPES.prefix.length) ?? "");
+  }
+  return sectionName(t, section, new Map(objects.map((one) => [one.id, one])));
+}
+
+/** Several clips: what they have in common, which changes on all of them at once. */
+function SeveralProperties({ several, rows }: { several: Several; rows: PropertyRows }) {
+  const { t } = useTranslation();
+  const { clips, sounds, count } = several;
+  const all = [...clips, ...sounds].map(({ clip }) => clip);
+  const blocked = useBlocked(rows, all);
+  const sections = useMemo(() => commonSections(clips), [clips]);
+  const ofSound = useMemo(() => commonSections(sounds), [sounds]);
+  const colored = clips.length > 0 && clips.every(({ kind }) => kind === "color");
+  const ids = useMemo(
+    () => [...sections, ...ofSound].map(({ section }) => section.id),
+    [sections, ofSound],
+  );
+  const key = all.join(" ");
+  const groups = [
+    ...sections.map((one) => ({ one, objects: clips[0]?.objects ?? [] })),
+    ...ofSound.map((one) => ({ one, objects: sounds[0]?.objects ?? [] })),
+  ];
+  return (
+    <SectionsScope kind="several" ids={ids}>
+      <PanelHeader
+        title={<span className={styles.title}>{t("property.several", { count })}</span>}
+      />
+      {blocked && <BlockedHint blocked={blocked} />}
+      {!colored && groups.length === 0 ? (
+        <Message text={t("property.nothingShared")} />
+      ) : (
+        <div
+          className={styles.rows}
+          data-readonly={blocked !== undefined || undefined}
+          {...holdsProperties(all)}
+        >
+          {colored && (
+            <ColorRow clips={clips.map(({ clip }) => clip)} readOnly={blocked !== undefined} />
+          )}
+          {groups.map(({ one, objects }, index) => (
+            <Section
+              key={`${key} ${one.section.id}`}
+              rows={rows}
+              parts={one.parts}
+              name={commonName(t, one, objects)}
+              fold={one.section.id}
+              eager={index < EAGER_SECTIONS}
+            />
+          ))}
+        </div>
+      )}
+    </SectionsScope>
   );
 }
 
@@ -551,7 +493,7 @@ function StandInProperties({ track, rows }: { track: string; rows: PropertyRows 
   const { model } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const master = track === MASTER_CLIP;
   const clip = master ? MASTER_CLIP : trackClipId(track);
-  const { blocked, firstFrame } = usePlace(rows, clip);
+  const blocked = useBlocked(rows, [clip]);
   const shown = model && withTrackClip(model, track);
   const box = shown?.boxes.get(clip);
   const row = master ? undefined : model?.rows.find((one) => one.id === track);
@@ -564,13 +506,10 @@ function StandInProperties({ track, rows }: { track: string; rows: PropertyRows 
   ];
   return (
     <SectionsScope kind={master ? "master" : "track"} ids={ids}>
-      <header className={styles.header}>
-        <span className={styles.title}>{row ? trackName(row) : t("mixer.master")}</span>
-        <span className={styles.headerEnd}>
-          <RecordButton />
-        </span>
-      </header>
-      {blocked && <BlockedHint blocked={blocked} firstFrame={firstFrame} />}
+      <PanelHeader
+        title={<span className={styles.title}>{row ? trackName(row) : t("mixer.master")}</span>}
+      />
+      {blocked && <BlockedHint blocked={blocked} />}
       <div
         className={styles.rows}
         data-readonly={blocked !== undefined || undefined}
@@ -579,8 +518,7 @@ function StandInProperties({ track, rows }: { track: string; rows: PropertyRows 
         <Section
           key={clip}
           rows={rows}
-          clip={clip}
-          object={own}
+          parts={partsOf(clip, own)}
           name={t(master ? "property.section.master" : "property.section.sound")}
           fold={master ? "master" : "sound"}
           eager
@@ -588,7 +526,7 @@ function StandInProperties({ track, rows }: { track: string; rows: PropertyRows 
         <EffectsSection
           clip={box.clip}
           objects={objects}
-          readOnly={blocked === "locked" || blocked === "comparing"}
+          readOnly={blocked !== undefined}
           rows={effectRowsOf(rows, clip, objects)}
           propertyRows={rows}
         />
@@ -635,9 +573,8 @@ export function PropertiesPanel() {
     return new PropertyRows({ timeline: shown, trials, state: () => store?.getState() });
   }, [timeline, trials, store]);
   const { describe } = keyframes;
-  const selected: Selected = model
-    ? inspectSelection(model, selection, { look: trials.look, comparing, describe })
-    : { kind: "nothing" };
+  const view = { look: trials.look, comparing, describe };
+  const selected: Selected = model ? inspectSelection(model, selection, view) : { kind: "nothing" };
   // What people chose last was something in the assets tab, to look at it.
   if (inspected !== undefined && store) {
     return (
@@ -665,8 +602,8 @@ export function PropertiesPanel() {
         <Message text={t("property.nothing")} />
       )}
       {selected.kind === "no-properties" && <Message text={t("property.noProperties")} />}
-      {selected.kind === "several" && (
-        <Message text={t("property.several", { count: selected.count })} />
+      {selected.kind === "several" && model && (
+        <SeveralProperties several={inspectSeveral(model, selection, view)} rows={rows} />
       )}
       {selected.kind === "clip" && <ClipProperties selected={selected} rows={rows} />}
     </div>

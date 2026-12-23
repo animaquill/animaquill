@@ -15,9 +15,19 @@ interface NumberFieldProps extends NumberEditProps {
   readonly label: string;
   /** Shown instead of a number that is not its own. */
   readonly placeholder: string;
+  /** What it is within its row, such as X, in front of the number. */
+  readonly mark?: string | undefined;
   readonly animated: boolean;
   /** What it shows is not in the project yet. */
   readonly tried: boolean;
+  /** Where a slider next to it is being dragged to, which it shows on the way. */
+  readonly moving?: MovingNumber | undefined;
+}
+
+/** A number on its way, and how far it went where it stands for several. */
+export interface MovingNumber {
+  readonly value: number;
+  readonly by: number | undefined;
 }
 
 /** Moves the keyboard back to the tab, where undo means the project again. */
@@ -25,17 +35,22 @@ const leave = (input: HTMLInputElement) =>
   input.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
 
 export function NumberField(props: NumberFieldProps) {
-  const { label, spec, value, automatic, placeholder, animated, tried, readOnly } = props;
+  const { label, spec, value, automatic, mixed, placeholder, animated, tried, readOnly } = props;
   const [field] = useState(() => new NumberEdit(props));
-  const { typed, dragged } = useSyncExternalStore(field.subscribe, field.getSnapshot);
+  const own = useSyncExternalStore(field.subscribe, field.getSnapshot);
+  const { typed } = own;
+  const dragged = own.dragged ?? props.moving?.value;
+  const by = own.dragged === undefined ? props.moving?.by : own.by;
   const input = useRef<HTMLInputElement>(null);
   const isDragged = dragged !== undefined;
+  // An arrow key moves the number too, in a field that is being typed in.
+  const isScrubbed = own.dragged !== undefined && typed === undefined;
 
   useLayoutEffect(() => field.update(props));
   useEffect(() => () => field.dispose(), [field]);
 
   useEffect(() => {
-    if (!isDragged) return;
+    if (!isScrubbed) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
@@ -43,10 +58,18 @@ export function NumberField(props: NumberFieldProps) {
     };
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
-  }, [field, isDragged]);
+  }, [field, isScrubbed]);
 
   const shown = dragged ?? value;
-  const text = automatic && !isDragged ? placeholder : formatNumber(shown, spec);
+  // Of several values that differ, how far they all go says more than where the first one is.
+  const moved = `${by !== undefined && by > 0 ? "+" : ""}${formatNumber(by ?? 0, spec)}`;
+  const text = isDragged
+    ? mixed
+      ? moved
+      : formatNumber(dragged, spec)
+    : automatic || mixed
+      ? placeholder
+      : formatNumber(value, spec);
 
   const onPointerDown = (event: PointerEvent<HTMLInputElement>) => {
     if (event.button !== 0) return;
@@ -61,6 +84,13 @@ export function NumberField(props: NumberFieldProps) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || typed === undefined) return;
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      event.stopPropagation();
+      const keys = { shift: event.shiftKey, alt: event.altKey };
+      field.nudge(event.key === "ArrowUp" ? 1 : -1, keys);
+      return;
+    }
     if (event.key === "Escape") field.discardTyping();
     else if (event.key !== "Enter") return;
     event.preventDefault();
@@ -68,7 +98,7 @@ export function NumberField(props: NumberFieldProps) {
     leave(event.currentTarget);
   };
 
-  return (
+  const box = (
     <input
       ref={input}
       className={styles.number}
@@ -82,7 +112,8 @@ export function NumberField(props: NumberFieldProps) {
       data-animated={animated || undefined}
       data-tried={tried || undefined}
       data-typing={typed !== undefined || undefined}
-      value={typed ?? text}
+      {...(mixed && typed !== undefined && !isDragged ? { placeholder } : {})}
+      value={mixed && isDragged ? moved : (typed ?? text)}
       readOnly={readOnly || typed === undefined}
       spellCheck={false}
       autoComplete="off"
@@ -111,6 +142,19 @@ export function NumberField(props: NumberFieldProps) {
       }}
       onBlur={() => field.finishTyping()}
       onKeyDown={onKeyDown}
+      onKeyUp={(event) => {
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") field.finishNudge();
+      }}
     />
+  );
+  const { mark } = props;
+  if (mark === undefined) return box;
+  return (
+    <span className={styles.marked}>
+      <span className={styles.mark} aria-hidden="true">
+        {mark}
+      </span>
+      {box}
+    </span>
   );
 }

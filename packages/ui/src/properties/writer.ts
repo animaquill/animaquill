@@ -30,6 +30,7 @@ import {
 import { Emitter } from "../workbench/emitter.ts";
 import type { ProjectSession } from "../workbench/session.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
+import { clampedFrame } from "./inspect.ts";
 import type { PreviewedValues, TrialSession } from "./trial.ts";
 import { objectOfClip, ownerOf, standsFor, withTrackClips } from "../mixer/track-clip.ts";
 
@@ -86,6 +87,12 @@ function withDragged(tried: PreviewedValues, dragged: PreviewedValues): Previewe
   return values;
 }
 
+/** A property of a clip, or of the clip of a track, see `withTrackClip`. */
+export interface PropertyOf {
+  readonly clip: string;
+  readonly spec: PropertySpec;
+}
+
 /**
  * The one way from a control to a property, for whatever people turn or drag. A value that is still
  * moving only reaches the picture, and it becomes one step when it stops, so one drag is one step to
@@ -103,7 +110,8 @@ export class PropertyWriter {
   #recording = false;
   #dragged = NOTHING;
   #previewed = NOTHING;
-  #lastProperty: { readonly clip: string; readonly spec: PropertySpec } | undefined;
+  #lastProperties: readonly PropertyOf[] = [];
+  #entered: readonly PropertyOf[] = [];
 
   constructor(
     session: ProjectSession,
@@ -128,12 +136,13 @@ export class PropertyWriter {
     trials.subscribe(this.#refresh);
     // A key for keyframes is about what is selected: another selection forgets the property.
     timeline.subscribe(() => {
-      const last = this.#lastProperty;
-      if (!last) return;
+      if (this.#lastProperties.length === 0) return;
       const { selection, track } = timeline.getSnapshot();
-      const ofTrack = standsFor(last.clip);
-      const selected = ofTrack === undefined ? selection.has(last.clip) : ofTrack === track;
-      if (!selected) this.#lastProperty = undefined;
+      const selected = this.#lastProperties.filter(({ clip }) => {
+        const ofTrack = standsFor(clip);
+        return ofTrack === undefined ? selection.has(clip) : ofTrack === track;
+      });
+      if (selected.length < this.#lastProperties.length) this.#lastProperties = selected;
     });
   }
 
@@ -162,12 +171,40 @@ export class PropertyWriter {
 
   /** Takes note of the property people work with, in the properties or the keyframes. */
   noteProperty(clip: string, spec: PropertySpec): void {
-    this.#lastProperty = { clip, spec };
+    this.#lastProperties = [{ clip, spec }];
+  }
+
+  /** The same for a row that is about several: two numbers of one thing, or several clips. */
+  noteProperties(properties: readonly PropertyOf[]): void {
+    this.#lastProperties = properties;
   }
 
   /** The property people worked with last, which a key for keyframes is about. */
-  get lastProperty(): { readonly clip: string; readonly spec: PropertySpec } | undefined {
-    return this.#lastProperty;
+  get lastProperty(): PropertyOf | undefined {
+    return this.#lastProperties[0];
+  }
+
+  get lastProperties(): readonly PropertyOf[] {
+    return this.#lastProperties;
+  }
+
+  /**
+   * The keyboard is in the row of some properties, in the properties or the keyframes. Other than
+   * for `lastProperties`, that ends once it leaves the row.
+   */
+  enter(properties: readonly PropertyOf[]): void {
+    this.#lastProperties = properties;
+    this.#entered = properties;
+  }
+
+  /** The keyboard left the row of these: another row can have it already. */
+  leave(properties: readonly PropertyOf[]): void {
+    if (this.#entered === properties) this.#entered = [];
+  }
+
+  /** The properties of the row that people are in right now. */
+  get enteredProperties(): readonly PropertyOf[] {
+    return this.#entered;
   }
 
   #refresh = (): void => {
@@ -195,8 +232,38 @@ export class PropertyWriter {
     return editContextOf(this.#session.store?.getState(), clip, path);
   }
 
+  /**
+   * Takes the playhead to the nearest frame of the clip, where a value that goes to a key is written:
+   * away from it, nobody would see what they change. A value without keys is the same everywhere, so
+   * the playhead stays, as it does on any of several clips that get keys.
+   */
+  #goToKeys(edits: readonly ClipPropertyEdit[]): void {
+    const model = this.#timeline.model;
+    if (!model) return;
+    // At its end the timeline shows its last frame, which is where the key goes.
+    const frame = this.#timeline.shownFrame;
+    const seen = new Set<string>();
+    let nearest: number | undefined;
+    for (const { op, path, owner } of edits) {
+      if (op !== "write" || seen.has(owner.clip)) continue;
+      const clip = this.#clipOf(owner.clip);
+      const shown = clip && this.#shown(clip, path);
+      const keys =
+        (this.#recording && keysTakeEffect(path)) || (shown !== undefined && isAnimation(shown));
+      if (!clip || !keys) continue;
+      seen.add(owner.clip);
+      const there = clampedFrame(clip, model, frame);
+      if (there === frame) return;
+      if (nearest === undefined || Math.abs(there - frame) < Math.abs(nearest - frame)) {
+        nearest = there;
+      }
+    }
+    if (nearest !== undefined) this.#timeline.seek(nearest);
+  }
+
   /** Shows what these edits would do, instead of what they showed so far. */
   preview(asked: readonly ClipPropertyEdit[]): void {
+    this.#goToKeys(asked);
     const edits = this.recorded(asked);
     const previewed = new Map<string, Map<string, PropertyValue | undefined>>();
     for (const edit of edits) {
@@ -351,6 +418,7 @@ export class PropertyWriter {
       this.cancel();
       return false;
     }
+    this.#goToKeys(edits);
     const recorded = this.recorded(edits);
     const all = [...recorded, ...this.#autoEdits(recorded)];
     // Trying out is for clips: a track is written at once.
@@ -366,6 +434,15 @@ export class PropertyWriter {
     }
     this.cancel();
     return done;
+  }
+
+  /**
+   * What a diamond does, which is about the frame people look at: the playhead goes there first where
+   * it has to. The keys that are there already are what it finds then, so there can be no edits.
+   */
+  commitAt(away: number | undefined, edits: readonly ClipPropertyEdit[]): void {
+    if (away !== undefined) this.#timeline.seek(away);
+    if (edits.length > 0) this.commit(edits);
   }
 
   #writeNow(edits: readonly ClipPropertyEdit[]): boolean {

@@ -19,6 +19,15 @@ const STEPS: Readonly<Record<string, number>> = {
   q: 0.01,
 };
 const DEFAULT_STEP = 0.01;
+/** What one press of an arrow key is worth, by unit, where that is more than a pixel of dragging. */
+const KEY_STEPS: Readonly<Record<string, number>> = {
+  count: 1,
+  hz: 1,
+  db: 1,
+  ms: 1,
+  semitone: 1,
+  q: 0.1,
+};
 
 export interface ScrubKeys {
   readonly shift: boolean;
@@ -40,6 +49,34 @@ const isPan = ({ path }: PropertySpec) => path === "audio.pan";
 /** A share reads better as a percentage, and it is what people expect of opacity. */
 const isShare = ({ unit }: PropertySpec) => unit === "ratio";
 
+/** A round step for a number without a unit that says how far it usually goes: a hundredth of that. */
+function stepOfRange({ min, max, softMin, softMax, unit }: PropertySpec): number | undefined {
+  const reach = (softMax ?? max ?? Number.NaN) - (softMin ?? min ?? Number.NaN);
+  if (unit !== undefined || !(reach > 0)) return undefined;
+  return 10 ** Math.floor(Math.log10(reach / 100) + 1e-9);
+}
+
+const stepOf = (spec: PropertySpec) => STEPS[spec.unit ?? ""] ?? stepOfRange(spec) ?? DEFAULT_STEP;
+
+const speedOf = ({ shift, alt }: ScrubKeys) => (shift ? 10 : 1) * (alt ? 0.1 : 1);
+
+/** A value between the limits of its property, and whole where it counts. */
+export const withinLimits = (spec: PropertySpec, value: number): number =>
+  limited(whole(spec, fixed(value, KEPT_DIGITS)), spec.min, spec.max);
+
+/** The value after one press of an arrow key. Shift goes ten times as far and Alt a tenth. */
+export function stepped(
+  spec: PropertySpec,
+  start: number,
+  direction: 1 | -1,
+  keys: ScrubKeys,
+): number {
+  const step = (KEY_STEPS[spec.unit ?? ""] ?? stepOf(spec)) * speedOf(keys);
+  // A count has no tenths, and a key that does nothing is broken.
+  const by = spec.unit === "count" ? Math.max(step, 1) : step;
+  return withinLimits(spec, start + direction * by);
+}
+
 export function formatNumber(value: number, spec: PropertySpec): string {
   if (spec.unit === "db") return formatVolume(value);
   if (isPan(spec)) return formatPan(value);
@@ -58,10 +95,9 @@ export function scrubbed(
   spec: PropertySpec,
   start: number,
   pixels: number,
-  { shift, alt }: ScrubKeys,
+  keys: ScrubKeys,
 ): number {
-  const speed = (shift ? 10 : 1) * (alt ? 0.1 : 1);
-  const step = (STEPS[spec.unit ?? ""] ?? DEFAULT_STEP) * speed;
+  const step = stepOf(spec) * speedOf(keys);
   // The suggested range is for the hand. A value typed outside of it does not jump back.
   const low = Math.max(spec.min ?? -Infinity, Math.min(spec.softMin ?? -Infinity, start));
   const high = Math.min(spec.max ?? Infinity, Math.max(spec.softMax ?? Infinity, start));
@@ -73,22 +109,65 @@ const UNIT_SUFFIXES: Readonly<Record<string, RegExp>> = {
   s: /(?:s|秒)\s*$/u,
   hz: /hz\s*$/iu,
   ms: /(?:ms|毫秒)\s*$/iu,
+  db: /db\s*$/iu,
   dbtp: /dbtp\s*$/iu,
   x: /(?::\s*1)?\s*$/u,
 };
 
-/** What people typed, or undefined when it is not a number. Too much becomes the limit. */
+/**
+ * What a sum comes to, as `100/3` or `(1920 - 80) / 2`, or undefined when it is none: numbers, the
+ * four signs and brackets, and nothing else.
+ */
+export function sumOf(text: string): number | undefined {
+  const parts = text.match(/\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?|[-+*/()]|\S/giu) ?? [];
+  let at = 0;
+  const one = (): number => {
+    const part = parts[at];
+    at += 1;
+    if (part === "-") return -one();
+    if (part === "+") return one();
+    if (part !== "(") return part === undefined ? Number.NaN : Number(part);
+    const inside = sum();
+    if (parts[at] !== ")") return Number.NaN;
+    at += 1;
+    return inside;
+  };
+  const product = (): number => {
+    let value = one();
+    while (parts[at] === "*" || parts[at] === "/") {
+      at += 1;
+      value = parts[at - 1] === "*" ? value * one() : value / one();
+    }
+    return value;
+  };
+  const sum = (): number => {
+    let value = product();
+    while (parts[at] === "+" || parts[at] === "-") {
+      at += 1;
+      value = parts[at - 1] === "+" ? value + product() : value - product();
+    }
+    return value;
+  };
+  const value = sum();
+  return at === parts.length && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * What people typed, or undefined when it is not a number. Sums work as well. Too much becomes the
+ * limit.
+ */
 export function parseNumber(text: string, spec: PropertySpec): number | undefined {
-  const sound = spec.unit === "db" ? parseVolume(text) : isPan(spec) ? parsePan(text) : Number.NaN;
-  if (sound === undefined) return undefined;
-  if (!Number.isNaN(sound)) return limited(fixed(sound, KEPT_DIGITS), spec.min, spec.max);
   const plain = text
     .normalize("NFKC")
     .replaceAll("−", "-")
+    .replaceAll("×", "*")
+    .replaceAll("÷", "/")
     .replace(UNIT_SUFFIXES[spec.unit ?? ""] ?? /[%°]\s*$/u, "")
     .trim();
-  const number = plain === "" ? Number.NaN : Number(plain);
-  if (!Number.isFinite(number)) return undefined;
-  const value = isShare(spec) ? number / 100 : number;
+  const sound = spec.unit === "db" ? parseVolume(text) : isPan(spec) ? parsePan(text) : undefined;
+  const number = sound ?? sumOf(plain);
+  if (number === undefined) return undefined;
+  if (sound !== undefined) return limited(fixed(sound, KEPT_DIGITS), spec.min, spec.max);
+  const value = isShare(spec) || isPan(spec) ? number / 100 : number;
   return limited(whole(spec, fixed(value, KEPT_DIGITS)), spec.min, spec.max);
 }

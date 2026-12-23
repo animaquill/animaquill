@@ -481,7 +481,7 @@ test.describe("a scene from the start", () => {
 });
 
 test.describe("the size of a box that is being tried", () => {
-  test.use({ withProject: false });
+  test.use({ withProject: false, trying: true });
   needsPlainStage();
 
   const WIDTH = "大小 宽";

@@ -25,7 +25,12 @@ export const holds = (kind: ObjectKind, ids: string | Iterable<string>) => ({
 });
 
 /** The same for what has properties, by the clip that stands for it: see `ownerOf`. */
-export function holdsProperties(clip: string) {
+export function holdsProperties(clip: string | readonly string[]): ReturnType<typeof holds> {
+  if (typeof clip !== "string") {
+    const [first, ...others] = clip;
+    // Several are always clips of the timeline: a track or the master is by itself.
+    return first === undefined || others.length > 0 ? holds("clip", clip) : holdsProperties(first);
+  }
   const owner = ownerOf(clip);
   if ("clip" in owner) return holds("clip", owner.clip);
   return "track" in owner ? holds("track", owner.track) : holds("timeline", SHOWN);
