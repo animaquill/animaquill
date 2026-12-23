@@ -21,7 +21,14 @@ export function registerVoiceActions(
       run,
       keys: [key],
       enabled: () => timeline.model !== undefined && enabled(),
-      menu: { name: "timeline", group: "voice", title: (t) => t(`timeline.action.${id}`) },
+      // With what else goes on the timeline: the menu itself has to fit on a small screen.
+      menu: {
+        name: "timeline",
+        group: "more",
+        last: true,
+        submenu: { id: "add", title: (t) => t("timeline.submenu.add"), part: "voice" },
+        title: (t) => t(`timeline.action.${id}`),
+      },
     });
   const isShown = () => layout.getSnapshot().visible.has("preview");
   // In sight already it stays as it is, and the keys go on being for the timeline.

@@ -209,6 +209,16 @@
   .zoom {
     display: none;
   }
+
+  /* All of the buttons are there, closer together. */
+  .zone {
+    padding: 0 4px;
+  }
+
+  .button,
+  .switch {
+    padding: 0 4px;
+  }
 }
 
 .body {
