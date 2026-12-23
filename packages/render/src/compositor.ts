@@ -25,6 +25,7 @@ import { EffectRunner, type EffectStep } from "./effects/run.ts";
 import { showsAt } from "./cursor.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
 import { FrameLoop, type PendingFrame } from "./frame-loop.ts";
+import { PlaybackHealth } from "./health.ts";
 import type { Corners } from "./transitions/code.ts";
 import { VideoReads } from "./reads.ts";
 import { withChannels } from "./plan.ts";
@@ -348,7 +349,8 @@ async function pictureOf(layer: RenderLayer, frame: PendingFrame): Promise<Pictu
   const read = await videoLayerFrame(videoParts, layer, source.file, file, frame);
   if (!read) return undefined;
   const standIn = read.video.standsFor !== undefined;
-  frame.videos.push({ file: source.file, ms: performance.now() - startedAt, standIn });
+  const ms = performance.now() - startedAt;
+  frame.videos.push({ layer: layer.id, file: source.file, ms, standIn });
   if (read.cold) frame.cold.push(coldClipOf(layer, read.video));
   return read.sample && videoPicture(read.sample, read.video.standsFor);
 }
@@ -617,7 +619,7 @@ async function drawFrame(frame: PendingFrame): Promise<boolean> {
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     if (frame.givenUp) return false;
-    paintAll(shown, showing, pictures, seconds);
+    paintAll(shown, showing, pictures, seconds, frame.paints);
     return true;
   } finally {
     for (const picture of pictures) picture?.close();
@@ -629,6 +631,8 @@ function paintAll(
   showing: readonly RenderLayer[],
   pictures: readonly (Picture | undefined)[],
   seconds: number,
+  /** Gets how long each clip took. */
+  paints?: Map<string, number>,
 ): void {
   if (canvas.width !== shown.width) canvas.width = shown.width;
   if (canvas.height !== shown.height) canvas.height = shown.height;
@@ -640,8 +644,9 @@ function paintAll(
   const view = viewMatrix(shown, seconds);
   const pictureOfLayer = new Map(showing.map((layer, index) => [layer, pictures[index]]));
   try {
-    composer.compose(draw, shown, showing, seconds, (target, layer, opacity, operation) =>
-      paint(
+    composer.compose(draw, shown, showing, seconds, (target, layer, opacity, operation) => {
+      const startedAt = performance.now();
+      const corners = paint(
         target,
         layer,
         pictureOfLayer.get(layer),
@@ -650,8 +655,11 @@ function paintAll(
         shown.stage,
         opacity,
         operation,
-      ),
-    );
+      );
+      const took = performance.now() - startedAt;
+      paints?.set(layer.id, (paints.get(layer.id) ?? 0) + took);
+      return corners;
+    });
   } finally {
     effects.end();
     shaders.end();
@@ -660,6 +668,27 @@ function paintAll(
 
 /** Whether time goes on by itself, from what the editor says, see "play". */
 let playing = false;
+/** How the preview keeps up, which the editor hears of a second of the timeline at a time. */
+const health = new PlaybackHealth((second) => send({ type: "health", second }));
+/** Set while it goes on at normal speed: at any other, how it keeps up says nothing about that. */
+let screenFrame: number | undefined;
+
+function watchHealth(on: boolean): void {
+  if (on === (screenFrame !== undefined)) return;
+  if (screenFrame !== undefined) cancelAnimationFrame(screenFrame);
+  screenFrame = undefined;
+  if (!on) {
+    health.stop();
+    return;
+  }
+  health.startOver();
+  const next = (at: number) => {
+    health.screenFrame(at);
+    screenFrame = requestAnimationFrame(next);
+  };
+  screenFrame = requestAnimationFrame(next);
+}
+
 /** Videos that decode too slowly while playing, which the editor hears of once each. */
 const slowVideos = new SlowVideos();
 /**
@@ -686,7 +715,20 @@ const loop = new FrameLoop({
   drew(timing, newPlace, frame) {
     if (newPlace) paintedAt.push(performance.now());
     if (recording) timings.push(timing);
-    if (!askedWhilePlaying.has(frame)) return;
+    if (!askedWhilePlaying.has(frame)) {
+      if (!playing) health.settle();
+      return;
+    }
+    if (!frame.jumped) {
+      health.drew({
+        ms: timing.ms,
+        decodeMs: timing.decodeMs,
+        frameMs: frameMsOf(plan),
+        newPlace,
+        reads: frame.videos,
+        paints: frame.paints,
+      });
+    }
     // Moving the playhead starts decoding over anyway: only time going on says how it keeps up.
     if (frame.jumped) {
       slowVideos.startOver();
@@ -1435,7 +1477,11 @@ function handle(data: ToCompositor): void {
     // Playing again after a pause: what came before says nothing about now.
     if (!playing) slowVideos.startOver();
     playing = true;
-  } else if (data.type === "pause") playing = false;
+    watchHealth(data.rate === 1);
+  } else if (data.type === "pause") {
+    playing = false;
+    watchHealth(false);
+  }
   if (sounds.handle(data)) return;
   if (scenes.handle(data)) return;
   if (data.type === "strip") {
@@ -1495,11 +1541,17 @@ function handle(data: ToCompositor): void {
     plan = data.plan;
     full = data.full;
     settledPlan = data.settled ?? data.plan;
+    health.spoil();
   } else if (data.type === "channels") {
+    health.spoil();
     if (plan) plan = withChannels(plan, data.layer, data);
   } else if (data.type === "seek") {
     if (data.jump) slowVideos.startOver();
     loop.seek(data.seconds, data.jump);
+    if (screenFrame !== undefined) {
+      if (data.jump) health.startOver();
+      else health.asked(data.seconds, frameMsOf(plan), scenes.paces(data.seconds));
+    }
   } else {
     const before = files.get(data.id);
     const wasStandIn = standIns.get(data.id);

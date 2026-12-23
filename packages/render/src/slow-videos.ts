@@ -8,6 +8,11 @@ export interface VideoRead {
   readonly standIn: boolean;
 }
 
+/** The same, with the clip it was for: several clips can show one file. */
+export interface LayerRead extends VideoRead {
+  readonly layer: string;
+}
+
 /** A frame asked for while playing that reached the screen, as far as videos go. */
 export interface PlayedFrame {
   /** When it reached the screen, in milliseconds on any clock that goes on. */

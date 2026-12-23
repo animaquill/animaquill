@@ -32,6 +32,7 @@ import {
   type ToCompositor,
 } from "./index.ts";
 import { StillFailed } from "./still.ts";
+import type { SceneNow } from "./health.ts";
 
 export { MAX_SCENE_FRAME, frameOf };
 
@@ -177,6 +178,8 @@ interface Entry {
   current: Run | undefined;
   next: Run | undefined;
   picture: HeldPicture | undefined;
+  /** How many pictures of different frames came, for how well it keeps up. */
+  pictures: number;
   status: SceneStatus;
   stopLingering: (() => void) | undefined;
   /** The frame the scene last said it got to, as long as nothing else was asked since. */
@@ -468,6 +471,28 @@ export class SceneLayers {
     return host?.texts ? host.texts(boxes) : Promise.resolve(undefined);
   }
 
+  /**
+   * How far each scene on the picture is at a moment, for how well it keeps up. One that is still on
+   * its way, or about to be replaced by what the project has now, says nothing about that.
+   */
+  paces(seconds: number): readonly SceneNow[] {
+    const plan = this.#plan;
+    if (!plan) return [];
+    const paces: SceneNow[] = [];
+    for (const { layer, current, next, picture, pictures, status } of this.#entries.values()) {
+      if (!current || next || !picture || status.state !== "ready") continue;
+      if (!showsAt(layer, seconds)) continue;
+      paces.push({
+        layer: layer.id,
+        run: current,
+        wanted: frameOf(clockOf(layer, seconds), plan.scenes.fps),
+        shown: picture.frame,
+        pictures,
+      });
+    }
+    return paces;
+  }
+
   /** Whether a layer has no picture and is not going to get one for now. */
   showsPlaceholder(layer: string): boolean {
     const entry = this.#entries.get(layer);
@@ -704,6 +729,7 @@ export class SceneLayers {
       current: undefined,
       next: undefined,
       picture: undefined,
+      pictures: 0,
       status: { state: "opening" },
       stopLingering: undefined,
       reached: undefined,
@@ -1017,6 +1043,7 @@ export class SceneLayers {
       picture.image.close();
       return;
     }
+    if (entry.picture?.frame !== picture.frame) entry.pictures += 1;
     entry.picture?.replace();
     entry.picture = picture;
     if (entry.status.state !== "ready") this.#setStatus(entry, { state: "ready" });

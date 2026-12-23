@@ -9,9 +9,11 @@ import type {
   SoundLoad,
   SceneElementBox,
 } from "@animaquill/scene";
+import type { PlayedSecond } from "./health.ts";
 import type { StillFailure } from "./still.ts";
 
 export { comesUpAfter, showsAt } from "./cursor.ts";
+export type { PlayedSecond, ScenePace, SlowLayer } from "./health.ts";
 export { layerWith, type LayerChanges } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
 export {
@@ -431,6 +433,11 @@ export type FromCompositor =
    * stands in for one.
    */
   | { readonly type: "slow-video"; readonly id: string }
+  /**
+   * How the preview kept up with a second of the timeline that just played at normal speed, see
+   * `PlaybackHealth`.
+   */
+  | { readonly type: "health"; readonly second: PlayedSecond }
   /** Scenes must stay away from there, also in the next compositor. */
   | { readonly type: "origin-retired"; readonly origin: string }
   | { readonly type: "pong"; readonly nonce: number }

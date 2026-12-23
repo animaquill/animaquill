@@ -2,7 +2,7 @@ import type { RenderLayer } from "@animaquill/core";
 import { comesUpAfter, showsAt } from "./cursor.ts";
 import type { ColdClip, FrameTiming } from "./index.ts";
 import { GiveUpTimer, type Wait } from "./patience.ts";
-import type { VideoRead } from "./slow-videos.ts";
+import type { LayerRead } from "./slow-videos.ts";
 
 /** A frame on its way to the screen. */
 export class PendingFrame {
@@ -14,7 +14,9 @@ export class PendingFrame {
   /** Clips that had to start decoding at a keyframe for it. */
   readonly cold: ColdClip[] = [];
   /** How long the picture of each video took, see `SlowVideos`. */
-  readonly videos: VideoRead[] = [];
+  readonly videos: LayerRead[] = [];
+  /** How long drawing each clip took, see `PlaybackHealth`. */
+  readonly paints = new Map<string, number>();
   readonly #jumps: number;
   readonly #loop: FrameLoop;
 
