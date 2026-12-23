@@ -201,7 +201,8 @@ export function DialogFrame(props: {
     event.preventDefault();
     // Something typed that did not go in yet goes in first, as when the box loses the focus.
     const active = document.activeElement;
-    if (dirty() && active instanceof HTMLElement) active.blur();
+    // The focus stays in the dialog, for the next Esc to close it.
+    if (dirty() && active instanceof HTMLElement) dialog.current?.focus();
     else onClose();
   };
   /** Tab from the last thing in the dialog goes to the first, and the other way round. */
