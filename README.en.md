@@ -49,7 +49,7 @@ npx animaquill
   </tr>
 </table>
 
-Three examples on the start page are there to take apart: “天空为什么是蓝的” (why the sky is blue) and “三十秒讲清通货膨胀” (inflation in thirty seconds) were made by AI in AnimaQuill and finished by hand, “一百年的气温” (a hundred years of temperatures) was written by hand.
+The start page has three examples to open, take apart and change. The first version of “天空为什么是蓝的” (why the sky is blue) was made by AI in AnimaQuill, from one message.
 
 ## Connect Claude Code or Codex
 
