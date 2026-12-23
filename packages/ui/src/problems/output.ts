@@ -35,9 +35,10 @@ export type ClipsOf = (
 ) => Promise<readonly { readonly from: number }[]>;
 
 /**
- * Asks before an export that would not be what the project says, because this editor does not do
- * all of it yet, or goes linearly where keys say what it cannot work out. Each line goes to where it is; people can still export, which is what they want
- * when they only want to see what there is. Cancelling is what Enter does.
+ * Asks before an export that would not be what the project says: this editor does not do all of it
+ * yet, a font or a character is missing, or it goes linearly where keys say what it cannot work out.
+ * Each line goes to where it is; people can still export, which is what they want when they only want
+ * to see what there is. Cancelling is what Enter does.
  */
 export class OutputDifferences implements OutputCheck {
   readonly #dialogs: Dialogs;
