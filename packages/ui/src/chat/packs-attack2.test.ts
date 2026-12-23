@@ -3,7 +3,7 @@
  * 2026-11-15 "名字(来源)"), the hidden pack to compare with. What were holes at the second review are fixed, and their cases say
  * how.
  */
-import { builtinPacks, checkPack, COMPARISON_PACK_ID, type ModelPack } from "@animaquill/tools";
+import { builtinPacks, checkPack, type ModelPack } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { isValidElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -59,10 +59,13 @@ describe("标签", () => {
   });
 });
 
+const COMPARISON_PACK_ID = "animaquill/eval-directive";
+
 describe("隐藏的对照包", () => {
-  it("[挡住] 只有代码里的那一个，checkPack 装不进同 id 的包", () => {
-    const hidden = builtinPacks().filter((pack) => pack.hidden);
-    expect(hidden.map(({ id }) => id)).toEqual([COMPARISON_PACK_ID]);
+  it("[挡住] 不随编辑器发布，checkPack 也装不进同 id 的包", () => {
+    expect(builtinPacks().filter((pack) => pack.hidden || pack.id === COMPARISON_PACK_ID)).toEqual(
+      [],
+    );
     const { pack, problems } = checkPack(
       new Map([
         [

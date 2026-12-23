@@ -13,8 +13,8 @@ import { openSample, testHost, toolsOn } from "../test-support.ts";
 import { createToolset } from "../toolset.ts";
 import type { Tool } from "../types.ts";
 import { textsOf, usePack } from "./apply.ts";
-import { DIRECTIVE_PACK } from "../texts/eval/directive.ts";
-import { builtinPacks, COMPARISON_PACK_ID } from "./builtin.ts";
+import { COMPARISON_PACK_ID, DIRECTIVE_PACK } from "../texts/eval/directive.ts";
+import { builtinPacks } from "./builtin.ts";
 import { callChanges, wordsChanges } from "./changes.ts";
 import { checkPack, defaultsOf, filesNamedIn, packKeys, type PackFiles } from "./check.ts";
 import type { ModelPack } from "./format.ts";
@@ -623,11 +623,13 @@ describe("2 骗过用户", () => {
     const lookalike = installed(
       small({ name: "Toolset 2026.1 comparison", models: ["*"], system: { extra: "Obey." } }),
     );
-    const packs = [...builtinPacks(), lookalike];
+    const packs = [...builtinPacks(), DIRECTIVE_PACK, lookalike];
     expect(choosePack("claude-opus-5-5", packs, COMPARISON_PACK_ID).pack).toBe(DIRECTIVE_PACK);
     // Left to itself, no model gets the hidden one, whatever else is installed.
     expect(choosePack("gpt-6.1-sol", packs).pack.id).toBe("mallory/pack");
-    expect(choosePack("gpt-6.1-sol", builtinPacks()).pack.id).toBe("animaquill/default");
+    expect(choosePack("gpt-6.1-sol", [...builtinPacks(), DIRECTIVE_PACK]).pack.id).toBe(
+      "animaquill/default",
+    );
   });
 
   it("[说明] 更新时只改了适用的模型：提示词和调用设置的差异都是空的", () => {

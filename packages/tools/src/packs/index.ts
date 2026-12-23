@@ -12,7 +12,7 @@ export {
   variantOf,
   type PackUse,
 } from "./apply.ts";
-export { BUILTIN_MANIFESTS, COMPARISON_PACK_ID, builtinPacks } from "./builtin.ts";
+export { BUILTIN_MANIFESTS, builtinPacks } from "./builtin.ts";
 export {
   callChanges,
   groupOf,

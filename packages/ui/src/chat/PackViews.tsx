@@ -25,7 +25,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
 import { copyText } from "../app/copy-text.ts";
-import aiStyles from "./AiSettings.module.css";
 import styles from "./ModelPacks.module.css";
 import { Sides, sizeText, visible } from "./PackDialog.tsx";
 import { packUsers, usePackInstall, type PackInstall } from "./PackInstall.tsx";
@@ -148,7 +147,7 @@ export function PackPage(props: PackPageProps) {
       (recommended && recommended.id !== id
         ? recommended.id
         : id === DEFAULT_PACK.id
-          ? (all.find((each) => each.builtin && each.id !== id && !each.hidden)?.id ?? id)
+          ? (all.find((each) => each.builtin && each.id !== id)?.id ?? id)
           : DEFAULT_PACK.id),
   );
   const second = all.find((each) => each.id === other);
@@ -206,11 +205,7 @@ export function PackPage(props: PackPageProps) {
     row(
       "models",
       t("ai.packs.meta.models"),
-      pack.models.length > 0
-        ? pack.models.join(", ")
-        : pack.hidden
-          ? t("ai.packs.modelsHidden")
-          : t("ai.packs.modelsNone"),
+      pack.models.length > 0 ? pack.models.join(", ") : t("ai.packs.modelsNone"),
       pack.models.length > 0,
     );
   row("usedBy", t("ai.packs.meta.usedBy"), usedBy.length > 0 ? usedBy.join("、") : "—");
@@ -324,24 +319,6 @@ export function PackPage(props: PackPageProps) {
             <dd className={mono ? styles.mono : undefined}>{value}</dd>
           </div>
         ))}
-        {pack?.hidden && (
-          <div data-row="shown">
-            <dt>{t("ai.packs.meta.shown")}</dt>
-            <dd>
-              {/* `data-setting`: what searching the settings goes to, see settings/registry.ts. */}
-              <input
-                type="checkbox"
-                role="switch"
-                className={aiStyles.switch}
-                aria-label={t("ai.packs.meta.shown")}
-                data-setting="packs.hidden"
-                data-testid="pack-show-hidden"
-                checked={settings.showHiddenPacks === true}
-                onChange={(event) => ai.setShowHiddenPacks(event.target.checked)}
-              />
-            </dd>
-          </div>
-        )}
       </dl>
       {homeOnGitHub && installed && (
         <p className={styles.note}>
@@ -444,12 +421,7 @@ export function PackPage(props: PackPageProps) {
 /** What AnimaQuill's own packs say of themselves: they have no README of their own. */
 function builtinReadme(t: TFunction, pack: ModelPack): PackReadme {
   return {
-    text:
-      pack.id === DEFAULT_PACK.id
-        ? t("ai.packs.readme.default")
-        : pack.hidden
-          ? t("ai.packs.readme.comparison")
-          : (pack.description ?? ""),
+    text: pack.id === DEFAULT_PACK.id ? t("ai.packs.readme.default") : (pack.description ?? ""),
   };
 }
 
@@ -527,11 +499,7 @@ export function PackDetailsView(props: { readonly details: PackDetails }) {
       ? ([
           [
             t("ai.packs.viewer.models"),
-            pack.models.length > 0
-              ? pack.models.join(", ")
-              : pack.hidden
-                ? t("ai.packs.modelsHidden")
-                : t("ai.packs.modelsNone"),
+            pack.models.length > 0 ? pack.models.join(", ") : t("ai.packs.modelsNone"),
           ],
           [t("ai.packs.viewer.results"), t(`ai.packs.value.results.${pack.results ?? "standard"}`)],
         ] as [string, string][])

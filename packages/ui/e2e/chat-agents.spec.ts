@@ -7,6 +7,7 @@ import {
   closeSettings,
   goToSettingsGroup,
   noAutoTitle,
+  openAdvanced,
   openSettingsPage,
   openWork,
   settingsOf,
@@ -212,6 +213,7 @@ test("asked first, or taken not at all, as people set it", async ({ page }) => {
     ],
   });
   await openSettingsPage(page, "AI 聊天");
+  await openAdvanced(page);
   const how = settingsOf(page).getByRole("radiogroup", { name: "别的对话发来的消息" });
   await how.getByRole("radio", { name: "先问我" }).click();
   await closeSettings(page);
@@ -232,6 +234,7 @@ test("asked first, or taken not at all, as people set it", async ({ page }) => {
   await expect(chat(page).getByText("好，配乐不动。")).toBeVisible({ timeout: 15_000 });
 
   await openSettingsPage(page, "AI 聊天");
+  await openAdvanced(page);
   await settingsOf(page)
     .getByRole("radiogroup", { name: "别的对话发来的消息" })
     .getByRole("radio", { name: "不收" })

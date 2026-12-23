@@ -300,8 +300,6 @@ Change code with aq_file_edit or aq_file_write, then run aq_check_run before you
 Keep batches small: up to 10 operations. A smaller batch that works is better than a large one that fails.
 ```
 
-另有一个隐藏的内置包 `animaquill/eval-directive`：工具集 2026.1 的旧写法，用来在真模型上和现在的写法比较。它是代码里做的包（要改排版，`aq_edit` 的说明也超过 4000），不参与自动匹配，在设置里勾了“显示对照用的旧写法”才列出来，只有为某个模型选它才用。`pack.json` 没有“隐藏”这个字段，别人的包也不能用 `animaquill/` 开头的 id，所以没有包能冒充它。
-
 内置的 `animaquill/claude-5` 也是一个这样的包，只有调用设置：
 
 ```json

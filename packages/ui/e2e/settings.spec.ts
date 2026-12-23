@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
-import { addAnthropic, closeSettings, goToSettingsGroup, settingsOf } from "./ai-support.ts";
+import {
+  addAnthropic,
+  closeSettings,
+  goToSettingsGroup,
+  openAdvanced,
+  settingsOf,
+} from "./ai-support.ts";
 import {
   chooseLayout,
   createProject,
@@ -59,6 +65,7 @@ test("opens in every way the editor has, at the group it was in, and Esc closes 
   // A click on the dim around it closes it too, unless something typed did not go in yet.
   await page.keyboard.press("Control+Comma");
   await goToSettingsGroup(page, "AI 聊天");
+  await openAdvanced(page);
   const limit = settingsOf(page).getByRole("textbox", { name: "一次任务最多调用工具" });
   await limit.fill("12");
   await page.mouse.click(5, 300);
@@ -187,10 +194,12 @@ test("searching finds a setting in any group, goes there and makes it stand out"
   await expect(row).toHaveAttribute("data-flash", "");
   await expect(row).not.toHaveAttribute("data-flash");
 
-  // On the pages of their own too: the default model, the hidden packs, in view and standing out.
+  // On the pages of their own too: the default model, the packs, in view and standing out.
   for (const [words, id, group] of [
     ["默认模型", "models.default", "AI 模型"],
-    ["对照", "packs.hidden", "模型适配包"],
+    ["适配包", "packs.installed", "AI 模型"],
+    // Folded, it opens for what was searched.
+    ["最多调用工具", "chat.maxToolCalls", "AI 聊天"],
   ] as const) {
     await search.fill(words);
     await results.first().click();
@@ -404,7 +413,7 @@ test.describe("pictures of every group", () => {
       "关于",
     ]) {
       await goToSettingsGroup(page, name);
-      await expect(current(page)).toHaveText(name);
+      await expect(current(page)).toHaveText(name === "模型适配包" ? "AI 模型" : name);
       await save(`1440-${name}`);
     }
     await settingsOf(page).getByRole("searchbox", { name: "搜索设置" }).fill("key");

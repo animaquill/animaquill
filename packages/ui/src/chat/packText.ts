@@ -1,17 +1,13 @@
 import type { TFunction } from "i18next";
 import type { CallChange, CallSettings, ModelPack, PackProblem } from "@animaquill/tools";
-import { COMPARISON_PACK_ID, DEFAULT_PACK, nameIssues } from "@animaquill/tools";
+import { DEFAULT_PACK, nameIssues } from "@animaquill/tools";
 import type { PackNote } from "@animaquill/agent";
 import { isAccount, isRepository, placeOf } from "./github-packs.ts";
 import { gitHubPlace, type ModelPacksSnapshot, type PackSource } from "./packs.ts";
 
 /** A model pack as people see it named: what AnimaQuill calls its own, else its name. */
 export function packName(t: TFunction, pack: Pick<ModelPack, "id" | "name">): string {
-  return pack.id === DEFAULT_PACK.id
-    ? t("ai.packs.defaultName")
-    : pack.id === COMPARISON_PACK_ID
-      ? t("ai.packs.comparisonName")
-      : pack.name;
+  return pack.id === DEFAULT_PACK.id ? t("ai.packs.defaultName") : pack.name;
 }
 
 /**

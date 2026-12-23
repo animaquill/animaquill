@@ -1,6 +1,5 @@
 import { DEFAULT_PACK } from "./apply.ts";
 import { checkPack } from "./check.ts";
-import { DIRECTIVE_PACK } from "../texts/eval/directive.ts";
 import { MANIFEST, type ModelPack } from "./format.ts";
 
 /**
@@ -35,13 +34,11 @@ export const BUILTIN_MANIFESTS: readonly Readonly<Record<string, unknown>>[] = [
   },
 ];
 
-export { COMPARISON_PACK_ID } from "../texts/eval/directive.ts";
-
 let builtins: readonly ModelPack[] | undefined;
 
 /**
- * The packs that come with AnimaQuill, the default one first, and last the words of toolset 2026.1
- * to compare with, which is hidden (see `ModelPack.hidden`).
+ * The packs that come with AnimaQuill, the default one first. The words of toolset 2026.1, to compare
+ * with while developing (`DIRECTIVE_PACK`), are not among them.
  */
 export function builtinPacks(): readonly ModelPack[] {
   builtins ??= [
@@ -53,7 +50,6 @@ export function builtinPacks(): readonly ModelPack[] {
       if (!pack) throw new Error(`A built-in pack does not pass: ${JSON.stringify(problems)}`);
       return pack;
     }),
-    DIRECTIVE_PACK,
   ];
   return builtins;
 }

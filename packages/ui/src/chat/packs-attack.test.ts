@@ -366,7 +366,7 @@ describe("5 存放", () => {
     );
   });
 
-  it("[挡住] 对照写法的内置包借不了路：存进设置里的同 id 的包读出时被拒，选它拿到的是代码里的那个", async () => {
+  it("[挡住] 对照写法的内置包借不了路：存进设置里的同 id 的包读出时被拒，选它拿到的是推荐的那个", async () => {
     const settings = memorySettings();
     const fake = {
       format: 1,
@@ -389,10 +389,12 @@ describe("5 存放", () => {
     await packs.load();
     expect(packs.getSnapshot().installed[0]?.pack).toBeUndefined();
     const usable = packs.getSnapshot().packs.filter(({ id }) => id === fake.id);
-    expect(usable).toHaveLength(1);
-    expect(usable[0]?.hidden).toBe(true);
-    expect(usable[0]?.version).toBe("2026.1");
-    expect(packs.choose("claude-opus-5-5", fake.id).pack).toBe(usable[0]);
+    // The one to compare with is for developing and does not come with the editor: there is none.
+    expect(usable).toEqual([]);
+    expect(packs.choose("claude-opus-5-5", fake.id)).toMatchObject({
+      pack: { id: "animaquill/claude-5" },
+      by: "matched",
+    });
     expect(
       packs
         .install(new Map([["pack.json", JSON.stringify(fake)]]), {

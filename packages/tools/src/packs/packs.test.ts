@@ -609,8 +609,6 @@ describe("the packs that come with AnimaQuill", () => {
     expect(builtinPacks().map(({ id }) => id)).toEqual([
       "animaquill/default",
       "animaquill/claude-5",
-      // Made in code, hidden: see the words to compare with below.
-      "animaquill/eval-directive",
     ]);
   });
 
@@ -618,13 +616,9 @@ describe("the packs that come with AnimaQuill", () => {
     const [general, claude] = builtinPacks() as [ModelPack, ModelPack];
     expect(textsOf(general)).toBe(DEFAULT_TEXTS);
     expect(usePack(general, "anything")).toMatchObject({ call: {}, results: "standard" });
-    await expect(
-      JSON.stringify(
-        builtinPacks().filter(({ hidden }) => !hidden),
-        null,
-        1,
-      ),
-    ).toMatchFileSnapshot("../__snapshots__/packs-builtin.json");
+    await expect(JSON.stringify(builtinPacks(), null, 1)).toMatchFileSnapshot(
+      "../__snapshots__/packs-builtin.json",
+    );
     // Claude 5 says nothing other than the default words yet.
     expect(listOf(createToolset(testHost(), new CallerState(), textsOf(claude)))).toEqual(
       listOf(createToolset(testHost())),
@@ -648,13 +642,15 @@ describe("the packs that come with AnimaQuill", () => {
     expect(list).toBe(
       readFileSync(new URL("../__snapshots__/toolset-2026.1.json", import.meta.url), "utf8"),
     );
-    // It comes with AnimaQuill, hidden: no model gets it unless people choose it.
-    expect(builtinPacks().at(-1)).toBe(DIRECTIVE_PACK);
+    // It is for developing: it does not come with AnimaQuill, and where it is there, no model gets it
+    // unless it is chosen.
+    expect(builtinPacks()).not.toContain(DIRECTIVE_PACK);
     expect(DIRECTIVE_PACK.hidden).toBe(true);
+    const packs = [...builtinPacks(), DIRECTIVE_PACK];
     for (const model of ["any", "claude-opus-5-5", "gpt-6.1-sol", "deepseek-chat"]) {
-      expect(choosePack(model, builtinPacks()).pack.id).not.toBe(DIRECTIVE_PACK.id);
+      expect(choosePack(model, packs).pack.id).not.toBe(DIRECTIVE_PACK.id);
     }
-    expect(choosePack("any", builtinPacks(), DIRECTIVE_PACK.id)).toEqual({
+    expect(choosePack("any", packs, DIRECTIVE_PACK.id)).toEqual({
       pack: DIRECTIVE_PACK,
       by: "chosen",
     });

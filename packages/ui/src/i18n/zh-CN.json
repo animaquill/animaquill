@@ -849,7 +849,7 @@
       "models": {
         "services": {
           "name": "AI 服务和 key",
-          "help": "左边的树：服务和它的模型，底部添加服务；点服务改名称、地址、API key、接口类型、请求头、连接。",
+          "help": "左边是服务和它的模型，底部添加服务；点服务填 key，地址、名称和请求头在“高级”里。",
           "keywords": "key api key 密钥 服务 提供商 provider 模型 anthropic openai deepseek 网关 连接"
         },
         "default": {
@@ -883,10 +883,6 @@
           "name": "已装的适配包",
           "help": "安装、查更新和删除适配包。",
           "keywords": "pack 适配包 安装 卸载 删除 更新 github"
-        },
-        "hidden": {
-          "name": "在选模型的气泡里显示对照用的包",
-          "keywords": "pack 对照 旧写法 比较 隐藏"
         }
       },
       "chat": {
@@ -910,14 +906,10 @@
           "help": "按哪个键发出消息。选 Ctrl+Enter 时，Enter 换行。",
           "keywords": "send enter 回车 发送 换行 快捷键"
         },
-        "shotSize": {
-          "name": "截图按钮发给 AI 的大小",
-          "help": "截取播放头画面发给 AI 时，长边最多多少像素。1568 是 Anthropic 建议的上限，再大服务也会先缩小，只多花 token。",
-          "keywords": "screenshot 截图 画面 图片 分辨率 大小 像素"
-        },
-        "lookSize": {
-          "name": "AI 看画面时用多大的图",
-          "keywords": "look frame render 看画面 图 大小 token 截图"
+        "pictures": {
+          "name": "给 AI 看的画面多清楚",
+          "help": "越清楚，用的 token 越多。",
+          "keywords": "screenshot look frame render 截图 看画面 图片 分辨率 大小 像素 token 清晰"
         },
         "lookWaits": {
           "name": "AI 看画面时等你停下播放",
@@ -1072,15 +1064,10 @@
       "normal": "标准",
       "large": "大"
     },
-    "shotSize": {
-      "1024": "1024",
-      "1568": "1568",
-      "original": "原始大小"
-    },
-    "lookSize": {
-      "small": "小 · 约 200 token",
-      "medium": "中 · 约 800 token",
-      "large": "大 · 约 1,800 token"
+    "pictures": {
+      "small": "省",
+      "medium": "标准",
+      "large": "清楚"
     }
   },
   "trial": {
@@ -3445,12 +3432,10 @@
     "packs": {
       "title": "模型适配包",
       "defaultName": "通用",
-      "comparisonName": "对照用的 2026.1 旧写法",
       "authorNone": "没写作者",
       "version": "版本 {{version}}",
       "license": "许可 {{license}}",
       "modelsNone": "没有专门包的模型",
-      "modelsHidden": "不自动用",
       "sourceBuiltin": "随 AnimaQuill 提供",
       "sourceFolder": "本机文件夹 {{name}}",
       "sourceFile": "本机文件 {{name}}",
@@ -3721,7 +3706,6 @@
         "openImage": "在新标签页打开",
         "noImage": "图片",
         "default": "AnimaQuill 自己的提示词和工具说明。",
-        "comparison": "工具集 2026.1 的旧写法，开发和评测时对照用：不会自动用在任何模型上，只在为某个模型选它时才用。",
         "openImageTitle": "打开后，图片所在的网站会看到你的网络地址"
       },
       "install": "安装",
@@ -3742,8 +3726,7 @@
         "author": "作者",
         "license": "许可",
         "homepage": "主页",
-        "changes": "改动",
-        "shown": "在选模型的气泡里显示"
+        "changes": "改动"
       },
       "changeCount": "{{words}} 段提示词、{{call}} 项调用设置",
       "removeTitle": "删除“{{name}}”",

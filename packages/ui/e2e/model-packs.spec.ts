@@ -123,7 +123,7 @@ test("packs are installed after people saw what they change, updated and removed
 
   // Nothing installed yet: AnimaQuill's own, the first open; no choosing of packs for models here.
   await expect(items).toHaveCount(0);
-  await expect(packs.getByTestId("pack-builtin")).toHaveCount(3);
+  await expect(packs.getByTestId("pack-builtin")).toHaveCount(2);
   await expect(packs.getByTestId("pack-builtin").first()).toHaveAttribute("aria-current", "true");
   await expect(packs.getByRole("combobox")).toHaveCount(0);
   await expect(packs).not.toContainText("用在…");
@@ -351,7 +351,9 @@ test("a pack that names a built-in's model says what it takes over, can be kept 
   await claude.click();
   const viewer = pagePack(page);
   await expect(viewer.getByTestId("pack-viewer-name")).toHaveText("Claude 5(内置)");
-  await expect(settings(page).getByTestId("settings-crumb")).toHaveText("› 模型适配包 › Claude 5");
+  await expect(settings(page).getByTestId("settings-crumb")).toHaveText(
+    "› AI 模型 › 模型适配包 › Claude 5",
+  );
   await expect(fact(page, "usedBy")).toHaveText("Claude Opus 5.5");
   // AnimaQuill's own: nothing to remove, nothing on GitHub.
   await expect(viewer.getByTestId("pack-viewer-remove")).toHaveCount(0);
@@ -664,7 +666,7 @@ test("in the bubble only models; a model's packs are chosen in the information o
   await page.keyboard.press("Escape");
 });
 
-test("the page of packs: the list, installing from the three ways, the switch of the hidden one, and two packs compared", async ({
+test("the page of packs: the list, installing from the three ways, and two packs compared", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -711,16 +713,6 @@ test("the page of packs: the list, installing from the three ways, the switch of
   await expect(packs.locator("hr")).toHaveCount(1);
   await expect(packs.getByRole("combobox")).toHaveCount(0);
 
-  // The hidden pack to compare with: in the list, its switch for the bubble on its page.
-  const hidden = packs.locator(
-    '[data-testid="pack-builtin"][data-pack="animaquill/eval-directive"]',
-  );
-  await expect(hidden).toHaveText(/对照用的 2026\.1 旧写法\(内置\)/);
-  await hidden.click();
-  await expect(fact(page, "models")).toHaveText("不自动用");
-  await pagePack(page).getByTestId("pack-show-hidden").check();
-  await expect(pagePack(page).getByTestId("pack-show-hidden")).toBeChecked();
-  await settings(page).screenshot(SP3("K1-comparison"));
   // AnimaQuill's own: what it is, in a line, as its README.
   await packs.locator('[data-testid="pack-builtin"][data-pack="animaquill/default"]').click();
   await expect(pagePack(page).getByTestId("pack-readme")).toHaveText(
@@ -1000,7 +992,7 @@ test("a pack from this computer whose homepage is its repository on GitHub moves
   await expect(viewer.getByTestId("pack-viewer-to-github")).toHaveCount(0);
 });
 
-test("settings that had the words to compare with on keep them for their model, after the upgrade", async ({
+test("settings that had the words to compare with on go on with the words there are", async ({
   page,
 }) => {
   const requests: Request[] = [];
@@ -1039,17 +1031,9 @@ test("settings that had the words to compare with on keep them for their model, 
     database.close();
   }, KEY);
   await page.reload();
-  await openSettingsPage(page, "模型适配包");
-  const packs = settings(page).getByTestId("model-packs");
-  await packs
-    .locator('[data-testid="pack-builtin"][data-pack="animaquill/eval-directive"]')
-    .click();
-  await expect(packs.getByTestId("pack-show-hidden")).toBeChecked();
-  await expect(fact(page, "usedBy")).toHaveText("claude-test");
-  await leaveSettings(page);
   await showTab(page, "chat");
   await send(page, "你好");
   await expect(chat(page).getByText("好的。")).toBeVisible({ timeout: 15_000 });
   const sent = requests[0]?.postDataJSON() as { system?: unknown };
-  expect(JSON.stringify(sent.system)).toContain("so run it after you change code");
+  expect(JSON.stringify(sent.system)).not.toContain("so run it after you change code");
 });

@@ -1,4 +1,3 @@
-import { COMPARISON_PACK_ID } from "@animaquill/tools";
 import { describe, expect, it } from "vitest";
 import {
   AI_SETTINGS_VERSION,
@@ -111,39 +110,28 @@ describe("AI settings of version 1", () => {
     });
   });
 
-  it("keep the packs people chose, and whether hidden ones show", () => {
+  it("keep the packs people chose, and drop whether hidden ones show, which there are none of", () => {
     const settings = settingsOf({
       services: [v1Service("a", "anthropic", "claude-opus-5-5")],
       current: "a",
       showHiddenPacks: true,
       packFor: { "claude-opus-5-5": "lin/steady", "": "x/y", other: "NOT AN ID" },
     });
-    expect(settings.showHiddenPacks).toBe(true);
+    expect(writeAiSettings(settings).showHiddenPacks).toBeUndefined();
     expect(settings.packFor).toEqual({ "claude-opus-5-5": "lin/steady" });
   });
 
-  it("turn the switch of the words to compare with into that pack, for each model that was on", () => {
+  it("leave the switch of the words to compare with as it is: they do not come with the editor", () => {
     const settings = settingsOf({
-      services: [
-        v1Service("a", "anthropic", "claude-opus-5-5"),
-        v1Service("b", "deepseek", "deepseek-flash"),
-        v1Service("c", "openai", ""),
-      ],
+      services: [v1Service("a", "anthropic", "claude-opus-5-5")],
       current: "a",
       comparisonTexts: true,
       packFor: { "deepseek-flash": "lin/steady" },
     });
-    expect(settings.showHiddenPacks).toBe(true);
     // What people chose stays theirs.
-    expect(settings.packFor).toEqual({
-      "claude-opus-5-5": COMPARISON_PACK_ID,
-      "deepseek-flash": "lin/steady",
-    });
+    expect(settings.packFor).toEqual({ "deepseek-flash": "lin/steady" });
     // The old key stays, for a page of before.
     expect(writeAiSettings(settings).comparisonTexts).toBe(true);
-    // Once written as version 2, it is not read as the switch again.
-    const again = settingsOf({ ...writeAiSettings(settings), packFor: {} });
-    expect(again.packFor).toBeUndefined();
   });
 
   it("keep services that cannot be read, without anything that could be a key", () => {
@@ -451,7 +439,6 @@ describe("review of CM1: what a page of version 1 never saw, and names of secret
       current: written.current,
       maxToolCalls: written.maxToolCalls,
       ...(written.packFor !== undefined && { packFor: written.packFor }),
-      ...(written.showHiddenPacks !== undefined && { showHiddenPacks: written.showHiddenPacks }),
     };
     change(value);
     return value;
@@ -508,16 +495,14 @@ describe("review of CM1: what a page of version 1 never saw, and names of secret
   });
 
   it("keeps the packs where the page is older than packs", () => {
-    const latest = settingsOf({ ...base, packFor: { m1: "lin/steady" }, showHiddenPacks: true });
+    const latest = settingsOf({ ...base, packFor: { m1: "lin/steady" } });
     const recovered = recoverOldWrite(
       latest,
       oldWriteOf(latest, (value) => {
         delete value.packFor;
-        delete value.showHiddenPacks;
       }),
     );
     expect(recovered?.packFor).toEqual({ m1: "lin/steady" });
-    expect(recovered?.showHiddenPacks).toBe(true);
   });
 
   it("keeps fields named like tokens of a model, never those of secrets, however deep", () => {

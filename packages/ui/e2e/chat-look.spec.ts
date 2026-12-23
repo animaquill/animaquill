@@ -524,13 +524,13 @@ test("the settings have how large AI's pictures are and whether it waits for pla
   await setUp(page);
   await openSettingsPage(page, "AI 聊天");
   const settings = settingsOf(page);
-  await expect(settings.getByText("AI 看画面时用多大的图")).toBeVisible();
-  await expect(settings.getByRole("radio", { name: "中 · 约 800 token" })).toBeChecked();
-  await settings.getByRole("radio", { name: "小 · 约 200 token" }).click();
+  await expect(settings.getByText("给 AI 看的画面多清楚")).toBeVisible();
+  await expect(settings.getByRole("radio", { name: "标准", exact: true })).toBeChecked();
+  await settings.getByRole("radio", { name: "省", exact: true }).click();
   const waits = settings.getByRole("switch", { name: "AI 看画面时等你停下播放" });
   await expect(waits).toBeChecked();
   await shoot(page, "L2-settings");
   await waits.uncheck();
   await expect(waits).not.toBeChecked();
-  await expect(settings.getByRole("radio", { name: "小 · 约 200 token" })).toBeChecked();
+  await expect(settings.getByRole("radio", { name: "省", exact: true })).toBeChecked();
 });

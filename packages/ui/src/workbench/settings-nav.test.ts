@@ -41,6 +41,17 @@ describe("the settings of a window", () => {
     expect(nav.getSnapshot()).toEqual({ group: "models", depth: 0 });
   });
 
+  it("have the model packs a level in from the AI models, and open there again", () => {
+    const memory = memoryWindow();
+    const nav = new SettingsNav(memory);
+    nav.go({ group: "packs", depth: 3, pack: "a/b" });
+    expect(new SettingsNav(memory).getSnapshot()).toEqual({ group: "models", depth: 1 });
+    nav.back();
+    expect(nav.getSnapshot()).toEqual({ group: "packs", depth: 2 });
+    nav.back();
+    expect(nav.getSnapshot()).toEqual({ group: "models", depth: 1 });
+  });
+
   it("start in the first group where what was kept is not a group", () => {
     const memory = memoryWindow();
     memory.write("settings.group", "nonsense");

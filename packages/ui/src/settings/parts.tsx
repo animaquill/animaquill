@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Button as ButtonPart } from "../parts/Button.tsx";
 import { Segmented as SegmentedPart } from "../parts/Segmented.tsx";
@@ -6,6 +6,7 @@ import { Select } from "../parts/Select.tsx";
 import { Switch } from "../parts/Switch.tsx";
 import type { SettingId } from "./registry.ts";
 import styles from "./Settings.module.css";
+import { useWorkbench } from "../app/context.ts";
 
 /** A group of rows, under its title. */
 export function GroupPage(props: {
@@ -19,6 +20,31 @@ export function GroupPage(props: {
       {props.intro && <p className={styles.intro}>{props.intro}</p>}
       <div className={styles.rows}>{props.children}</div>
     </div>
+  );
+}
+
+/** Settings few people need, folded at the end of a group; searching for one of them opens it. */
+export function Fold(props: {
+  readonly name: string;
+  readonly ids: readonly SettingId[];
+  readonly children: ReactNode;
+}) {
+  const { settingsNav } = useWorkbench();
+  const { item } = useSyncExternalStore(settingsNav.subscribe, settingsNav.getSnapshot);
+  const sought = props.ids.some((id) => id === item);
+  const [open, setOpen] = useState(sought);
+  // Before it is scrolled to, see `SettingsDialog`.
+  if (sought && !open) setOpen(true);
+  return (
+    <details
+      className={styles.fold}
+      open={open}
+      data-testid="settings-advanced"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{props.name}</summary>
+      <div className={styles.rows}>{props.children}</div>
+    </details>
   );
 }
 

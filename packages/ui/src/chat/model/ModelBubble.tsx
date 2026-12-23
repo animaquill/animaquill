@@ -312,7 +312,7 @@ export function ModelBubble(props: {
             type="button"
             className={styles.textButton}
             onClick={() => {
-              workbench.openSettings({ group: "packs", depth: 1 });
+              workbench.openSettings({ group: "packs", depth: 2 });
               onClose(false);
             }}
           >

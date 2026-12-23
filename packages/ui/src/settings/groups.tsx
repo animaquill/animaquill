@@ -7,10 +7,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { FONT_SIZES, THEME_CHOICES } from "../workbench/appearance.ts";
-
-import { Button, GroupPage, Segmented, SettingRow, Toggle } from "./parts.tsx";
+import { Button, GroupPage, Segmented, SettingRow, Toggle, Fold } from "./parts.tsx";
 import { clearChats, usageOfChats, type ChatsUsage } from "./storage.ts";
 import styles from "./Settings.module.css";
+
 
 /** Where the code of the editor is, with its licence and its issues. */
 export const REPOSITORY = "https://github.com/animaquill/animaquill";
@@ -196,36 +196,12 @@ export function ChatGroup() {
   const held = settings.held !== undefined;
   return (
     <GroupPage title={t("settings.groups.chat")}>
-      <SettingRow id="chat.maxToolCalls">
-        <NumberField
-          label={t("settings.items.chat.maxToolCalls.name")}
-          value={settings.maxToolCalls}
-          min={TOOL_CALL_LIMITS.min}
-          max={TOOL_CALL_LIMITS.max}
-          disabled={held}
-          onChange={(value) => ai.setMaxToolCalls(value)}
-        />
-        <span className={styles.unit}>{t("ai.times")}</span>
-      </SettingRow>
       <SettingRow id="chat.askBeforeEdit">
         <Toggle
           label={t("settings.items.chat.askBeforeEdit.name")}
           checked={settings.askBeforeEdit === true}
           disabled={held}
           onChange={(on) => ai.setAskBeforeEdit(on)}
-        />
-      </SettingRow>
-      <SettingRow id="chat.fromAgents">
-        <Segmented
-          label={t("settings.items.chat.fromAgents.name")}
-          value={settings.fromAgents ?? "yes"}
-          options={[
-            { value: "yes", label: t("settings.fromAgents.yes") },
-            { value: "ask", label: t("settings.fromAgents.ask") },
-            { value: "no", label: t("settings.fromAgents.no") },
-          ]}
-          disabled={held}
-          onChange={(how) => ai.setFromAgents(how)}
         />
       </SettingRow>
       <SettingRow id="chat.autoTitle">
@@ -256,32 +232,16 @@ export function ChatGroup() {
           onChange={(value) => ai.setSendWith(value)}
         />
       </SettingRow>
-      <SettingRow id="chat.shotSize">
+      <SettingRow id="chat.pictures">
         <Segmented
-          label={t("settings.items.chat.shotSize.name")}
-          value={String(settings.shotSize ?? 1568)}
-          options={[
-            { value: "1024", label: t("settings.shotSize.1024") },
-            { value: "1568", label: t("settings.shotSize.1568") },
-            { value: "original", label: t("settings.shotSize.original") },
-          ]}
-          disabled={held}
-          onChange={(value) =>
-            ai.setShotSize(value === "original" ? "original" : value === "1024" ? 1024 : 1568)
-          }
-        />
-      </SettingRow>
-      <SettingRow id="chat.lookSize">
-        <Segmented
-          label={t("settings.items.chat.lookSize.name")}
+          label={t("settings.items.chat.pictures.name")}
           value={settings.lookSize ?? "medium"}
-          options={[
-            { value: "small", label: t("settings.lookSize.small") },
-            { value: "medium", label: t("settings.lookSize.medium") },
-            { value: "large", label: t("settings.lookSize.large") },
-          ]}
+          options={(["small", "medium", "large"] as const).map((value) => ({
+            value,
+            label: t(`settings.pictures.${value}`),
+          }))}
           disabled={held}
-          onChange={(value) => ai.setLookSize(value)}
+          onChange={(value) => ai.setPictures(value)}
         />
       </SettingRow>
       <SettingRow id="chat.lookWaits">
@@ -300,6 +260,32 @@ export function ChatGroup() {
           onChange={(on) => ai.setAutoCompact(on)}
         />
       </SettingRow>
+      <Fold name={t("ai.advanced")} ids={["chat.maxToolCalls", "chat.fromAgents"]}>
+        <SettingRow id="chat.maxToolCalls">
+          <NumberField
+            label={t("settings.items.chat.maxToolCalls.name")}
+            value={settings.maxToolCalls}
+            min={TOOL_CALL_LIMITS.min}
+            max={TOOL_CALL_LIMITS.max}
+            disabled={held}
+            onChange={(value) => ai.setMaxToolCalls(value)}
+          />
+          <span className={styles.unit}>{t("ai.times")}</span>
+        </SettingRow>
+        <SettingRow id="chat.fromAgents">
+          <Segmented
+            label={t("settings.items.chat.fromAgents.name")}
+            value={settings.fromAgents ?? "yes"}
+            options={[
+              { value: "yes", label: t("settings.fromAgents.yes") },
+              { value: "ask", label: t("settings.fromAgents.ask") },
+              { value: "no", label: t("settings.fromAgents.no") },
+            ]}
+            disabled={held}
+            onChange={(how) => ai.setFromAgents(how)}
+          />
+        </SettingRow>
+      </Fold>
     </GroupPage>
   );
 }

@@ -1,5 +1,5 @@
 import type { ModelPack } from "@animaquill/tools";
-import { Plus } from "lucide-react";
+import { ChevronLeft, Plus } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkbench } from "../app/context.ts";
@@ -14,8 +14,8 @@ import type { InstalledPack } from "./packs.ts";
 type InstallFrom = "github" | "folder" | "file";
 
 /**
- * The group of model packs in the settings, as pi-web's Plugins, the same as the page of AI models
- * beside it: the packs on the left, those installed above AnimaQuill's own, "＋ 安装" at the
+ * The model packs in the settings, a level in from the AI models ("高级"), and laid out as their
+ * page is: the packs on the left, those installed above AnimaQuill's own, "＋ 安装" at the
  * bottom; on the right the pack picked (`PackPage`), or the ways to install one. Only the packs:
  * which model uses which is chosen in the bubble of models. Updates are looked for as the page
  * opens (see `ModelPacks.lookForUpdates`). Where the settings are narrow, one at a time: the list,
@@ -27,7 +27,7 @@ export function ModelPacksSettings() {
   const snapshot = useSyncExternalStore(packs.subscribe, packs.getSnapshot);
   const place = useSyncExternalStore(settingsNav.subscribe, settingsNav.getSnapshot);
   const install = usePackInstall({
-    onInstalled: (id) => settingsNav.go({ group: "packs", depth: 2, pack: id }),
+    onInstalled: (id) => settingsNav.go({ group: "packs", depth: 3, pack: id }),
   });
 
   // As the page opens: what GitHub has newer, each pack at most every few hours.
@@ -38,29 +38,38 @@ export function ModelPacksSettings() {
   const builtins = snapshot.packs.filter((pack) => pack.builtin);
   const ids = [...snapshot.installed.map(({ id }) => id), ...builtins.map(({ id }) => id)];
   const adding = place.adding !== undefined;
-  // Found by searching, the switch of the packs to compare with: on the first of them.
-  const searched =
-    place.item === "packs.hidden" ? builtins.find((pack) => pack.hidden)?.id : undefined;
   const picked = adding
     ? undefined
-    : (searched ?? (place.pack !== undefined && ids.includes(place.pack) ? place.pack : ids[0]));
-  const depth = place.depth === 0 ? 1 : place.depth;
-  const gone = place.depth >= 2 && !adding && place.pack !== undefined && !ids.includes(place.pack);
+    : place.pack !== undefined && ids.includes(place.pack)
+      ? place.pack
+      : ids[0];
+  // Its own list and page, as the page of AI models counts them.
+  const depth = place.depth === 3 ? 2 : 1;
+  const gone =
+    place.depth === 3 && !adding && place.pack !== undefined && !ids.includes(place.pack);
 
   // A pack gone while it was open, removed here or elsewhere: back to the list.
   useEffect(() => {
-    if (gone) settingsNav.go({ group: "packs", depth: 1 });
+    if (gone) settingsNav.go({ group: "packs", depth: 2 });
   }, [gone, settingsNav]);
 
   const open = (pack: string) => {
     install.clearFailure();
-    settingsNav.go({ group: "packs", depth: 2, pack });
+    settingsNav.go({ group: "packs", depth: 3, pack });
   };
 
   return (
     <div className={styles.page} data-depth={depth} data-testid="model-packs">
       {/* `data-setting`: what searching the settings goes to, see settings/registry.ts. */}
       <nav className={styles.tree} aria-label={t("ai.packs.title")} data-setting="packs.installed">
+        <button
+          type="button"
+          className={styles.treeBack}
+          data-testid="packs-back"
+          onClick={() => settingsNav.go({ group: "models", depth: 1 })}
+        >
+          <ChevronLeft size={14} aria-hidden /> {t("settings.groups.models")}
+        </button>
         <div className={styles.treeList} data-testid="pack-list">
           {snapshot.installed.map((installed) => (
             <InstalledRow
@@ -94,7 +103,7 @@ export function ModelPacksSettings() {
           data-testid="pack-add"
           onClick={() => {
             install.clearFailure();
-            settingsNav.go({ group: "packs", depth: 2, adding: true });
+            settingsNav.go({ group: "packs", depth: 3, adding: true });
           }}
         >
           <Plus size={14} aria-hidden /> {t("ai.packs.install")}

@@ -23,6 +23,7 @@ import { ModelPacksSettings } from "../chat/ModelPacksSettings.tsx";
 import { labelParts, originIn } from "../chat/packText.ts";
 import {
   SETTINGS_SECTIONS,
+  listedGroup,
   type SettingsGroup,
   type SettingsPlace,
 } from "../workbench/settings-nav.ts";
@@ -120,6 +121,9 @@ function SettingsDialog() {
         ),
       );
   const title = t(`settings.groups.${group}`);
+  // What the list of groups has it under, where that is not the group itself.
+  const under =
+    listedGroup(group) === group ? undefined : t(`settings.groups.${listedGroup(group)}`);
   const service =
     group === "models" && place.depth >= 2 && place.service !== undefined
       ? workbench.ai.getSnapshot().services.find(({ id }) => id === place.service)?.name
@@ -130,9 +134,9 @@ function SettingsDialog() {
       : undefined;
   // The page of a model pack: its name, as its label has it.
   const pack =
-    group === "packs" && place.depth >= 2 && place.adding !== undefined
+    group === "packs" && place.depth === 3 && place.adding !== undefined
       ? t("ai.packs.install")
-      : group === "packs" && place.depth >= 2 && place.pack !== undefined
+      : group === "packs" && place.depth === 3 && place.pack !== undefined
         ? (() => {
             const shown = workbench.packs.packOf(place.pack);
             return shown
@@ -164,10 +168,14 @@ function SettingsDialog() {
                 onClick={back}
               >
                 <ChevronLeft size={16} aria-hidden />
-                {depth === 3 ? (service ?? title) : depth === 2 ? title : t("settings.title")}
+                {depth === 3
+                  ? (service ?? title)
+                  : depth === 2
+                    ? (under ?? title)
+                    : t("settings.title")}
               </button>
               <h2 className={styles.title}>
-                {depth === 3 ? (model ?? title) : depth === 2 ? (opened ?? title) : title}
+                {depth === 3 ? (model ?? pack ?? title) : depth === 2 ? (opened ?? title) : title}
               </h2>
             </>
           ) : (
@@ -178,7 +186,7 @@ function SettingsDialog() {
                   {found === undefined ? (
                     <>
                       {"› "}
-                      {`${title}${opened === undefined ? "" : ` › ${opened}`}${model === undefined ? "" : ` › ${model}`}`}
+                      {`${under === undefined ? "" : `${under} › `}${title}${opened === undefined ? "" : ` › ${opened}`}${model === undefined ? "" : ` › ${model}`}`}
                     </>
                   ) : (
                     `› ${t("settings.searchResults")}`
@@ -236,7 +244,9 @@ function SettingsDialog() {
                           type="button"
                           className={styles.navItem}
                           aria-current={
-                            !narrow && found === undefined && each === group ? "page" : undefined
+                            !narrow && found === undefined && each === listedGroup(group)
+                              ? "page"
+                              : undefined
                           }
                           data-group={each}
                           onClick={() => {
@@ -287,7 +297,11 @@ function SettingsDialog() {
                     data-setting={item.id}
                     onClick={() => {
                       setQuery("");
-                      go({ group: item.group, depth: 1, item: item.id });
+                      go({
+                        group: item.group,
+                        depth: item.group === "packs" ? 2 : 1,
+                        item: item.id,
+                      });
                     }}
                   >
                     <span className={styles.resultGroup}>{groupName} ›</span> {name}

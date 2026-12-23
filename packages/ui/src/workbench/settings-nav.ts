@@ -16,19 +16,23 @@ export type SettingsGroup =
   | "storage"
   | "about";
 
-/** The groups in the order of the list, each in its section. */
+/**
+ * The groups in the order of the list, each in its section. The model packs are not in it: they are
+ * a level in from the AI models (`depth` 2 the packs, 3 one of them), see `listedGroup`.
+ */
 export const SETTINGS_SECTIONS: readonly (readonly [
   section: "editor" | "ai" | "other",
   groups: readonly SettingsGroup[],
 ])[] = [
   ["editor", ["general", "editing", "playback", "export", "keys"]],
-  ["ai", ["models", "packs", "chat", "localAi"]],
+  ["ai", ["models", "chat", "localAi"]],
   ["other", ["storage", "about"]],
 ];
 
-export const SETTINGS_GROUPS: readonly SettingsGroup[] = SETTINGS_SECTIONS.flatMap(
-  ([, groups]) => groups,
-);
+export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
+  ...SETTINGS_SECTIONS.flatMap(([, groups]) => groups),
+  "packs",
+];
 
 export const isSettingsGroup = (value: unknown): value is SettingsGroup =>
   SETTINGS_GROUPS.includes(value as SettingsGroup);
@@ -49,13 +53,15 @@ export interface SettingsPlace {
   readonly model?: string | undefined;
   /** The cards of services to add are shown, with one picked where it says which kind. */
   readonly adding?: true | string | undefined;
-  /** Where to go once a service is added: back to the chat, which sent people here. */
-  readonly back?: "chat" | undefined;
   /** A setting to show and make stand out for a moment, as one found by searching. */
   readonly item?: string | undefined;
-  /** The model pack whose page is shown (`depth` 2), in the group of model packs. */
+  /** The model pack whose page is shown (`depth` 3), in the group of model packs. */
   readonly pack?: string | undefined;
 }
+
+/** The group of the list that a place is in. */
+export const listedGroup = (group: SettingsGroup): SettingsGroup =>
+  group === "packs" ? "models" : group;
 
 /** Where the window keeps the group the settings were last in, see `WindowMemory`. */
 const MEMORY_KEY = "settings.group";
@@ -74,7 +80,7 @@ export class SettingsNav {
   constructor(memory?: WindowMemory) {
     this.#memory = memory;
     const kept = memory?.read(MEMORY_KEY);
-    this.#place = { group: isSettingsGroup(kept) ? kept : "general", depth: 1 };
+    this.#place = { group: isSettingsGroup(kept) ? listedGroup(kept) : "general", depth: 1 };
   }
 
   subscribe = this.#emitter.subscribe;
@@ -86,7 +92,7 @@ export class SettingsNav {
 
   /** Opens the settings at a place, or in the group they were in last. */
   open(place?: SettingsPlace): void {
-    this.go(place ?? { group: this.#place.group, depth: 1 });
+    this.go(place ?? { group: listedGroup(this.#place.group), depth: 1 });
     this.shown.set(true);
   }
 
@@ -96,13 +102,17 @@ export class SettingsNav {
 
   go(place: SettingsPlace): void {
     this.#place = place;
-    this.#memory?.write(MEMORY_KEY, place.group);
+    this.#memory?.write(MEMORY_KEY, listedGroup(place.group));
     this.#emitter.emit();
   }
 
   /** One level up, where the settings are narrow. */
   back(): void {
     const { group, depth, service } = this.#place;
+    if (group === "packs") {
+      this.go(depth === 3 ? { group, depth: 2 } : { group: "models", depth: 1 });
+      return;
+    }
     this.go(
       depth === 3
         ? { group, depth: 2, service }

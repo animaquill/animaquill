@@ -15,7 +15,7 @@
  * own for the key either: what version 3 had of one becomes a header like any other
  * (`AiSettingsReading.keyHeaders`). Pages of version 3 leave settings of version 4 alone.
  */
-import { COMPARISON_PACK_ID, REASONING } from "@animaquill/tools";
+import { REASONING } from "@animaquill/tools";
 import type { ModelCost, ReasoningLevel, ThinkingLevelMap } from "./model-discovery.ts";
 import { checkBaseUrl, kindOf } from "./services.ts";
 
@@ -218,12 +218,6 @@ export interface AiSettings {
    * service that has it. A model without one gets the pack that is for it, see `choosePack`.
    */
   readonly packFor?: Readonly<Record<string, string>>;
-  /**
-   * The settings list the model packs that are hidden (`ModelPack.hidden`), such as the words of
-   * toolset 2026.1 to compare with, so that people can choose them for a model. A preference of
-   * what to see only: which pack a model has is `packFor`.
-   */
-  readonly showHiddenPacks?: true;
   /** How many tools one task can call at most, so that AI stuck in a loop stops on its own. */
   readonly maxToolCalls: number;
   /** A conversation gets a short title from the model after its first turn. */
@@ -352,6 +346,7 @@ const TOP_FIELDS = new Set([
   "current",
   "reasoningFor",
   "packFor",
+  // Of before: the packs to compare with do not come with the editor any more.
   "showHiddenPacks",
   "maxToolCalls",
   "autoTitle",
@@ -827,8 +822,7 @@ export function readAiSettings(value: unknown): AiSettingsReading {
     if (Object.keys(read.modelFields).length > 0) modelFields[service.id] = read.modelFields;
   }
 
-  let packFor = readPackFor(value.packFor);
-  let showHiddenPacks = value.showHiddenPacks === true;
+  const packFor = readPackFor(value.packFor);
   let wanted: ModelRef | undefined;
   if (from >= 2) {
     const chosen = value.default;
@@ -841,16 +835,6 @@ export function readAiSettings(value: unknown): AiSettingsReading {
     const current = services.find(({ id }) => id === value.current);
     const first = current?.enabled[0];
     wanted = current && first !== undefined ? { service: current.id, model: first } : undefined;
-    // The words to compare with were a switch for every model: now they are a hidden pack, chosen
-    // for each model that was on, and shown, so that nothing changes for who had it on.
-    if (value.comparisonTexts === true) {
-      showHiddenPacks = true;
-      const chosen: Record<string, string> = { ...packFor };
-      for (const service of services) {
-        for (const model of service.enabled) chosen[model] ??= COMPARISON_PACK_ID;
-      }
-      packFor = Object.keys(chosen).length > 0 ? chosen : undefined;
-    }
   }
 
   const reasoningFor = from >= 2 ? readReasoningFor(value.reasoningFor) : undefined;
@@ -868,7 +852,6 @@ export function readAiSettings(value: unknown): AiSettingsReading {
     ...(favorites && { favorites }),
     ...(reasoningFor && { reasoningFor }),
     ...(packFor && { packFor }),
-    ...(showHiddenPacks && { showHiddenPacks: true }),
     maxToolCalls: readLimit(value.maxToolCalls),
     autoTitle: typeof value.autoTitle === "boolean" ? value.autoTitle : true,
     expandThinking: value.expandThinking === true,
@@ -1019,7 +1002,6 @@ export function writeAiSettings(settings: AiSettings): Record<string, unknown> {
     }),
     ...(settings.reasoningFor && { reasoningFor: settings.reasoningFor }),
     ...(settings.packFor && { packFor: settings.packFor }),
-    ...(settings.showHiddenPacks && { showHiddenPacks: true }),
     maxToolCalls: settings.maxToolCalls,
     autoTitle: settings.autoTitle,
     expandThinking: settings.expandThinking,
@@ -1120,10 +1102,8 @@ export function recoverOldWrite(latest: AiSettings, old: unknown): AiSettings | 
     now.default?.service === was.default?.service && now.default?.model === was.default?.model;
   const samePacks =
     !("packFor" in old) || JSON.stringify(now.packFor) === JSON.stringify(was.packFor);
-  const sameShown = !("showHiddenPacks" in old) || now.showHiddenPacks === was.showHiddenPacks;
   const packFor = samePacks ? latest.packFor : now.packFor;
-  const showHiddenPacks = sameShown ? latest.showHiddenPacks : now.showHiddenPacks;
-  const { packFor: _packs, showHiddenPacks: _shown, kept: _kept, ...rest } = latest;
+  const { packFor: _packs, kept: _kept, ...rest } = latest;
   // What neither understands stays; what the page of before brought besides goes with it.
   const fields = { ...latest.kept?.fields, ...now.kept?.fields };
   const seenServices = new Set((latest.kept?.services ?? []).map((value) => JSON.stringify(value)));
@@ -1141,7 +1121,6 @@ export function recoverOldWrite(latest: AiSettings, old: unknown): AiSettings | 
     services,
     default: settledDefault(services, sameDefault ? latest.default : now.default),
     ...(packFor && { packFor }),
-    ...(showHiddenPacks && { showHiddenPacks: true }),
     maxToolCalls: now.maxToolCalls === was.maxToolCalls ? latest.maxToolCalls : now.maxToolCalls,
     ...(Object.keys(kept).length > 0 && { kept }),
   };
