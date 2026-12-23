@@ -128,7 +128,8 @@ export function clipMenu(site: MenuSite, box: ClipBox, row: Row, frame: number):
       withKey(site, "rippleDelete", t("timeline.menu.rippleDelete"), () => editor.rippleDelete()),
     ],
     [
-      editor.canSplit
+      // Not where it would cut others: with the playhead outside of this one it cuts what is there.
+      editor.canSplitClipAt(box.id, editor.frame)
         ? withKey(site, "split", t("timeline.menu.split"), () => editor.splitAtPlayhead())
         : editor.canSplitClipAt(box.id, frame) && {
             id: "splitHere",

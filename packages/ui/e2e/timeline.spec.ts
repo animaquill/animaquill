@@ -325,6 +325,35 @@ test.describe("cutting", () => {
     await expect(clips(page)).toHaveCount(1);
   });
 
+  test("cuts everything under the playhead with nothing selected, and says why when it cannot", async ({
+    page,
+  }) => {
+    const said = (text: string) => page.getByRole("status").filter({ hasText: text });
+    const area = await boxOf(stage(page));
+    await stage(page).focus();
+    // At the end of the clip there is nothing inside of it to cut.
+    await page.keyboard.press("End");
+    await page.keyboard.press("Control+k");
+    await expect(said("播放头正好在片段的边上")).toBeVisible();
+    await expect(clips(page)).toHaveCount(1);
+    await page.keyboard.press("Home");
+    for (let step = 0; step < 15; step++) await page.keyboard.press("ArrowRight");
+    // A click on nothing takes the selection away.
+    await page.mouse.click(area.x + area.width * 0.9, area.y + area.height * 0.8);
+    await expect(clips(page).first()).toHaveAttribute("aria-selected", "false");
+    await page.keyboard.press("Control+k");
+    await expect(clips(page)).toHaveCount(2);
+    await expectLabel(clips(page).first(), /0:00\/00 到 0:00\/15/);
+    await page.keyboard.press("Control+z");
+    await expect(clips(page)).toHaveCount(1);
+    // Not on a locked track, and it says so.
+    await panel(page).getByRole("button", { name: "锁定 视频 1" }).click();
+    await stage(page).focus();
+    await page.keyboard.press("Control+k");
+    await expect(said("在锁定的轨道上，解锁以后才能切")).toBeVisible();
+    await expect(clips(page)).toHaveCount(1);
+  });
+
   test("cuts with the razor, and goes back to the arrow", async ({ page }) => {
     await page.keyboard.press("Home");
     await stage(page).focus();

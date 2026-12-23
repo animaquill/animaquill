@@ -18,6 +18,7 @@ import {
   MARKER_TOP,
   RULER_HEIGHT,
   TimelineEditor,
+  type SplitTrouble,
   type TransitionChoice,
 } from "./editor.ts";
 import { frameAt } from "./frames.ts";
@@ -85,12 +86,13 @@ async function setup(
   };
   const joinsRemoved = vi.fn<(count: number) => void>();
   const lockedLeft = vi.fn<(count: number) => void>();
+  const cannotSplit = vi.fn<(why: SplitTrouble) => void>();
   const rippleBlocked = vi.fn<(failure: CommandFailure, onlyThese: () => void) => void>();
   const editor = new TimelineEditor(
     session,
     memory,
     settings,
-    { commandFailed, joinsRemoved, lockedLeft, rippleBlocked },
+    { commandFailed, joinsRemoved, lockedLeft, rippleBlocked, cannotSplit },
     clock,
   );
   await editor.load();
@@ -168,6 +170,7 @@ async function setup(
     joinsRemoved,
     lockedLeft,
     rippleBlocked,
+    cannotSplit,
     memory,
     saved,
     settings,
@@ -2716,16 +2719,50 @@ describe("changing the project from the keyboard and menus", () => {
     expect(store.revision).toBe(revision);
   });
 
-  it("does not cut anything until something is selected", async () => {
-    const { editor, addClip, main, audio, store } = await setup();
+  it("cuts everything at the playhead when nothing there is selected, except on locked tracks", async () => {
+    const { editor, addClip, main, audio, store, at } = await setup();
     addClip("a", 0, 4);
     addClip("b", 0, 4, audio);
+    addClip("later", 6, 2);
+    editor.press(at(7));
+    editor.release(at(7));
     editor.seek(60);
+    expect(editor.canSplit).toBe(true);
+    editor.splitAtPlayhead();
+    expect(Object.keys(main().clips)).toHaveLength(5);
+    store.undo();
+    expect(Object.keys(main().clips)).toHaveLength(3);
+    store.execute({
+      type: "track.update",
+      params: { timeline: "main", track: audio, changes: { locked: true } },
+    });
+    editor.splitAtPlayhead();
+    expect(Object.keys(main().clips)).toHaveLength(4);
+    expect(main().clips["b"]?.duration).toBe("4");
+  });
+
+  it("says why there is nothing to cut", async () => {
+    const { editor, addClip, store, video, cannotSplit } = await setup();
+    addClip("a", 0, 4);
     const revision = store.revision;
+    editor.seek(180);
+    editor.splitAtPlayhead();
+    expect(cannotSplit).toHaveBeenLastCalledWith("nothing");
+    for (const frame of [0, 120]) {
+      editor.seek(frame);
+      editor.splitAtPlayhead();
+      expect(cannotSplit).toHaveBeenLastCalledWith("edge");
+    }
+    expect(store.revision).toBe(revision);
+    store.execute({
+      type: "track.update",
+      params: { timeline: "main", track: video, changes: { locked: true } },
+    });
+    editor.seek(60);
     expect(editor.canSplit).toBe(false);
     editor.splitAtPlayhead();
-    expect(store.revision).toBe(revision);
-    expect(Object.keys(main().clips)).toHaveLength(2);
+    expect(cannotSplit).toHaveBeenLastCalledWith("locked");
+    expect(cannotSplit).toHaveBeenCalledTimes(4);
   });
 
   it("cuts only what is selected", async () => {

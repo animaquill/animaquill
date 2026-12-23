@@ -205,6 +205,7 @@ function Toolbar({ editor }: { editor: TimelineEditor }) {
               action="split"
               icon={SquareSplitHorizontal}
               unavailable={!canSplit}
+              onUnavailable={() => editor.splitAtPlayhead()}
               onClick={() => editor.splitAtPlayhead()}
             />
             <ToolButton

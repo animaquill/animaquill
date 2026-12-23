@@ -560,6 +560,8 @@ export interface TimelineMessages {
   joinsRemoved?(count: number): void;
   /** Linked partners on locked tracks stayed where they are while the rest went. */
   lockedLeft?(count: number): void;
+  /** There is nothing to cut at the playhead, and why. */
+  cannotSplit?(why: SplitTrouble): void;
   /**
    * Clips on other tracks are in the time that a ripple edit would close, so nothing moved: as
    * `commandFailed`, with a way to do it again on only the tracks of what was removed.
@@ -571,6 +573,12 @@ export interface TimelineMessages {
   soundName?(number: number): string;
   soundWords?(): { readonly duration: string; readonly seed: string };
 }
+
+/**
+ * Why a cut at the playhead does nothing: no clip is there, it is where clips start or end, or what
+ * is there is on locked tracks.
+ */
+export type SplitTrouble = "nothing" | "edge" | "locked";
 
 interface ViewPlace {
   readonly pixelsPerSecond: number;
@@ -2834,27 +2842,45 @@ export class TimelineEditor implements TouchTarget {
     this.#select(new Set(copies.map(({ id }) => id)));
   }
 
-  /** What a cut at the playhead would go through: only what people selected. */
-  #clipsToSplit(model: TimelineModel): readonly ClipBox[] {
+  /**
+   * What a cut at the playhead goes through, as in Premiere: the selected clips there, or all of
+   * them where none of those is selected, but nothing on locked tracks. Or why there is nothing.
+   */
+  #clipsToSplit(model: TimelineModel): readonly ClipBox[] | SplitTrouble {
     const seconds = frameSeconds(this.#frame, model.rate);
     const moment = frameTime(this.#frame, model.rate);
-    return model.rows.flatMap((row) => {
-      const box = row.track.locked ? undefined : clipAt(row, seconds);
-      const cuts = box && this.#snapshot.selection.has(box.id) && isInsideClip(box.clip, moment);
-      return cuts ? [box] : [];
+    let edge = false;
+    const inside = model.rows.flatMap((row) => {
+      const box = clipAt(row, seconds);
+      if (box && isInsideClip(box.clip, moment)) return [{ box, locked: row.track.locked }];
+      // Where a clip ends the next can start, and the row says that one or none.
+      edge ||= row.clips.some(({ start, end }) =>
+        [start, end].some((side) => frameAt(side, model.rate) === this.#frame),
+      );
+      return [];
     });
+    const chosen = inside.filter(({ box }) => this.#snapshot.selection.has(box.id));
+    const all = chosen.length > 0 ? chosen : inside;
+    if (all.length === 0) return edge ? "edge" : "nothing";
+    const free = all.flatMap(({ box, locked }) => (locked ? [] : [box]));
+    return free.length > 0 ? free : "locked";
   }
 
   get canSplit(): boolean {
-    return this.model !== undefined && this.#clipsToSplit(this.model).length > 0;
+    return this.model !== undefined && typeof this.#clipsToSplit(this.model) !== "string";
   }
 
   splitAtPlayhead(): void {
     const { model } = this;
     if (!model) return;
+    const boxes = this.#clipsToSplit(model);
+    if (typeof boxes === "string") {
+      this.#messages.cannotSplit?.(boxes);
+      return;
+    }
     const links = new Set<string>();
     const at = formatTime(frameTime(this.#frame, model.rate));
-    const calls = this.#clipsToSplit(model).flatMap((box) => {
+    const calls = boxes.flatMap((box) => {
       const { link } = box.clip;
       if (link !== undefined && links.has(link)) return [];
       if (link !== undefined) links.add(link);

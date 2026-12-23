@@ -17,11 +17,14 @@ interface ToolButtonProps {
   /** Turns something on and off, as opposed to choosing what the mouse does. */
   readonly isSwitch?: boolean;
   readonly unavailable?: boolean;
+  /** What a click does while it is not available, such as saying why. Nothing without this. */
+  readonly onUnavailable?: () => void;
   readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
 export function ToolButton(props: ToolButtonProps) {
   const { name, usage, action, icon: Icon, text, pressed, isSwitch, unavailable, onClick } = props;
+  const { onUnavailable } = props;
   const { keybindings } = useWorkbench();
   const combo = action && keybindings.keysFor(`timeline.${action}`)[0];
   return (
@@ -40,6 +43,7 @@ export function ToolButton(props: ToolButtonProps) {
         {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
         onClick={(event) => {
           if (!unavailable) onClick(event);
+          else onUnavailable?.();
         }}
       >
         <Icon size={15} />

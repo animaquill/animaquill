@@ -215,8 +215,8 @@ export function registerTimelineActions(
   }
 
   add("split", () => editor.splitAtPlayhead(), {
+    // Where there is nothing to cut it says why.
     keys: ["mod+k"],
-    enabled: () => editor.canSplit,
     group: "edit",
   });
   // Ctrl+L, as in Premiere. Chrome and Firefox give it to the page first, and the address bar

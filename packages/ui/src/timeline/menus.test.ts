@@ -140,6 +140,11 @@ describe("the menu of a clip", () => {
     editor.goTo(30);
     choose(menuOf("a", 45), "split");
     expect(main().clips["a"]?.duration).toBe("1");
+    // The playhead is in another clip, which this menu is not about.
+    add("b", 10, 4);
+    editor.goTo(15);
+    choose(menuOf("b", 360), "splitHere");
+    expect([main().clips["a"]?.duration, main().clips["b"]?.duration]).toEqual(["1", "2"]);
   });
 
   it("trims to the playhead, from a menu of its own", async () => {
