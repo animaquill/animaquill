@@ -1871,6 +1871,7 @@
     "stoppedScene": {
       "failed": "“{{name}}”运行失败：{{message}}",
       "missing-entry": "“{{name}}”的入口文件不在，没有运行。",
+      "no-origin": "场景卡死的次数太多，“{{name}}”这次打开不能再运行了。刷新页面可以恢复。",
       "frame-out-of-range": "“{{name}}”的时间超出了场景能走到的范围，可能是偏移或帧率太大，没有运行。",
       "runtime-load": "“{{name}}”的运行时加载失败，可以重试。",
       "flood": "“{{name}}”发的消息太多，已经被移除。",

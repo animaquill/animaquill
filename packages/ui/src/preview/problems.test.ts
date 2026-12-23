@@ -1,10 +1,10 @@
 import type { ClipState, ProjectState } from "@animaquill/core";
-import type { SceneProblem } from "@animaquill/scene";
+import type { SceneFailureReason, SceneProblem } from "@animaquill/scene";
 import type { TFunction } from "i18next";
 import { describe, expect, it } from "vitest";
 import { createI18n } from "../i18n/i18n.ts";
 import zhCN from "../i18n/zh-CN.json";
-import { describeProblem, sceneClipName } from "./problems.ts";
+import { describeProblem, describeStatus, sceneClipName } from "./problems.ts";
 
 const { t } = await createI18n();
 
@@ -64,6 +64,25 @@ describe("what a problem says", () => {
         "worklet",
       ]),
     );
+  });
+});
+
+describe("what is said of a scene that stopped", () => {
+  const reasons: Record<SceneFailureReason, true> = {
+    failed: true,
+    flood: true,
+    focus: true,
+    "no-origin": true,
+    oversized: true,
+    replay: true,
+    silent: true,
+    stuck: true,
+  };
+
+  it.each(Object.keys(reasons) as SceneFailureReason[])("is a sentence for %s", (reason) => {
+    const said = describeStatus(t as TFunction, "片头", { state: "stopped", reason });
+    expect(said).toContain("片头");
+    expect(said).not.toContain("preview.");
   });
 });
 
