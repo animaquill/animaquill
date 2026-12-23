@@ -258,6 +258,23 @@ describe("the chat", () => {
     expect(chat.getSnapshot().saved).toHaveLength(1);
   });
 
+  it("comes back after a reload with all that was said, also with a draft in its box", async () => {
+    const memory = windowMemory();
+    const { chat, chats, fake } = setup({ memory });
+    fake({ fake: [{ text: "好" }] });
+    await chat.send("第一句");
+    await chat.flush();
+    const id = chat.getSnapshot().id as string;
+    chat.drafts.write("p1", id, "写到一半");
+
+    const again = setup({ memory, chats });
+    await vi.waitFor(() =>
+      expect(again.chat.getSnapshot().conversation?.getSnapshot().entries).toHaveLength(2),
+    );
+    expect(again.chat.getSnapshot().id).toBe(id);
+    expect(again.chat.drafts.read("p1", id)).toBe("写到一半");
+  });
+
   it("keeps what AI read with the conversation, and goes on from it when it is opened again", async () => {
     const { chat, chats, fake, first } = setup();
     fake({ fake: [{ calls: [{ name: "aq_project_status", args: {} }] }, { text: "看过了" }] });

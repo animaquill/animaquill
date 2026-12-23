@@ -1037,7 +1037,8 @@ export class ChatSession {
         open ?? (this.drafts.read(project, this.#snapshot.id ?? "") ? undefined : saved[0]);
       // Somebody may have started to write meanwhile.
       if (latest && this.#snapshot.conversation?.getSnapshot().entries.length === 0) {
-        await this.open(latest.id);
+        // With a draft it is open by its id already, before what was said in it was read.
+        await this.open(latest.id, latest.id === this.#snapshot.id);
       }
     } catch (error) {
       console.warn("Conversations could not be read", error);
