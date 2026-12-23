@@ -31,6 +31,7 @@ export {
   mergeMarks,
 } from "./organizer.ts";
 export { chromeRefuses, isRefusedByChrome } from "./chrome-names.ts";
+export { NotAZip, zipSource } from "./unzip.ts";
 export {
   MemoryUndoPlace,
   UNDO_DATABASE,
@@ -321,6 +322,10 @@ export interface ProjectPresence {
    * where it cannot tell at all, which is not the same as none: one may have it open then.
    */
   others(project: string): Promise<number>;
+  /** Tells the other windows that a project is a folder now, see `onMoved`. */
+  moved(project: string): void;
+  /** What another window says about a project that moved into a folder. Returns how to stop. */
+  onMoved(listener: (project: string) => void): () => void;
 }
 
 /** An export that stopped before it was finished, and can go on from where it got. */
