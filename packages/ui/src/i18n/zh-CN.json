@@ -1354,6 +1354,8 @@
       "caption": "字幕"
     },
     "action": {
+      "recordVoice": "录音",
+      "retakeVoice": "重录刚才那段",
       "addColor": "添加纯色片段",
       "addScene": "新建场景",
       "addSound": "新建声音",
@@ -1489,6 +1491,7 @@
     "inserting": "插入模式",
     "splitButton": "在播放头切割",
     "help": {
+      "recordVoice": "对着画面录配音，从播放头开始",
       "followModes": {
         "page": "播放到边缘时整页翻过去。",
         "center": "播放头固定在中间，滚动时间轴就是拖动时间。"
@@ -5090,7 +5093,11 @@
       "connect": "连接 AI",
       "again": "重新选“{{name}}”",
       "try": "试试",
-      "tries": ["解释复利，竖屏 45 秒", "把这段口播配上动画", "勾股定理的图形证明"],
+      "tries": [
+        "解释复利，竖屏 45 秒",
+        "把这段口播配上动画",
+        "勾股定理的图形证明"
+      ],
       "script": "照这份稿子，配上画面",
       "voice": "给这段配音配上画面",
       "unreadable": "稿子读不出来，请再选一次。",
@@ -5567,6 +5574,92 @@
     "limit": "限幅",
     "limitOff": "关",
     "limitFixed": "安全限幅，固定在最后"
+  },
+  "voice": {
+    "bar": "录音",
+    "track": "配音",
+    "file": "录音 {{time}}",
+    "onTimeline": "录音 {{time}}",
+    "start": "开始录音",
+    "startUsage": "从播放头开始，再按一下停",
+    "stop": "停止录音",
+    "cancel": "取消倒数",
+    "saving": "正在放进时间轴…",
+    "ready": "可以录了",
+    "asking": "在等浏览器打开麦克风…",
+    "microphone": "麦克风",
+    "microphoneUsage": "选用哪个麦克风",
+    "defaultDevice": "系统默认的麦克风",
+    "unnamed": "麦克风 {{number}}",
+    "level": "音量",
+    "word": {
+      "good": "",
+      "quiet": "声音太小",
+      "loud": "太响，破音了",
+      "none": "没有声音"
+    },
+    "wordUsage": {
+      "good": "说话时跳到绿色和黄色交界最好",
+      "quiet": "离麦克风近一点，或者在系统里调高麦克风音量",
+      "loud": "离麦克风远一点，或者在系统里调低麦克风音量",
+      "none": "看看麦克风上的静音键和系统里的麦克风音量"
+    },
+    "to": "录到",
+    "toUsage": "录到哪条轨道",
+    "newTrack": "新轨道",
+    "retake": "重录",
+    "retakeUsage": "去掉刚才这段，从同一个位置再来",
+    "countdown": "倒数 3 秒",
+    "countdownUsage": "开始之前先倒数",
+    "script": "提词",
+    "scriptUsage": "贴上稿子，录的时候自己往下滚",
+    "scriptPlaceholder": "把稿子贴在这里，录音时会自己往下滚",
+    "scriptSpeed": "滚动快慢",
+    "scriptSpeedValue": "每分钟 {{count}} 字",
+    "options": "录音设置",
+    "optionsUsage": "降噪、耳机和对齐",
+    "close": "收起录音",
+    "option": {
+      "noiseSuppression": "降噪",
+      "autoGainControl": "自动调音量",
+      "echoCancellation": "消除回声",
+      "hearOthers": "听着别的声音录"
+    },
+    "optionUsage": {
+      "noiseSuppression": "去掉风扇、空调这类一直响的声音",
+      "autoGainControl": "忽大忽小时拉平，停顿处的杂音也会变大",
+      "echoCancellation": "外放时去掉录进来的声音，人声会差一点",
+      "hearOthers": "戴着耳机再开，不然会录进去"
+    },
+    "adjust": "声音提前",
+    "adjustUnit": "毫秒",
+    "adjustUsage": "录好的声音总比画面晚，就调大一点",
+    "measure": "自动测",
+    "measureUsage": "放几声短音再听回来，别戴耳机",
+    "delay": {
+      "measuring": "正在听…",
+      "measured": "测好了",
+      "unheard": "没听到，外放开大一点再测"
+    },
+    "problem": {
+      "denied": "浏览器没让用麦克风。点地址栏左边的图标，把麦克风改成允许。",
+      "system": "系统没让浏览器用麦克风。在系统设置的隐私里打开，再重开浏览器。",
+      "none": "没有找到麦克风，插上就能录。",
+      "busy": "麦克风打不开，可能别的软件正在用。关掉它再试。",
+      "gone": "麦克风断开了，插回来接着录。",
+      "unsupported": "这个浏览器不能录音，换新版的 Chrome 或 Edge。"
+    },
+    "again": "再试一次",
+    "found": "有一段 {{time}} 的录音还没放进时间轴。",
+    "dropped": "刚丢掉的 {{time}} 录音还留着。",
+    "notPlaced": "{{time}} 的录音没能放进时间轴，还留着。",
+    "noRoom": "存不下了，录音停在这里。前面录的都在。",
+    "unplugged": "麦克风断开了，录音停在这里。前面录的都在。",
+    "several": "有 {{count}} 段录音没放进时间轴，最近一段 {{time}}。",
+    "putBack": "放进时间轴",
+    "putBackLatest": "放进最近一段",
+    "throwAway": "不要了",
+    "throwAwayAll": "都不要了"
   },
   "opening": {
     "title": "正在打开「{{name}}」",

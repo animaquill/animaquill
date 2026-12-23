@@ -1,5 +1,5 @@
 import { Camera, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Tip } from "../app/Tip.tsx";
 import { useSession, useWorkbench } from "../app/context.ts";
@@ -15,6 +15,10 @@ import styles from "./PreviewPanel.module.css";
 import { NO_PROGRESS } from "../folder/assets.ts";
 import { offerProxy } from "../proxy/offer.ts";
 import { EmptyProject } from "./EmptyProject.tsx";
+import { VoiceButton, VoiceCountdown } from "../voice/VoiceButton.tsx";
+
+/** Only for whoever records: the page opens without it. */
+const VoiceBar = lazy(() => import("../voice/VoiceBar.tsx"));
 
 /**
  * The compositor. A new one of these is the only way out of one that hangs: going to another address
@@ -153,12 +157,13 @@ const noProgress = () => NO_PROGRESS;
 
 export function PreviewPanel() {
   const workbench = useWorkbench();
-  const { timeline, preview, trials } = workbench;
+  const { timeline, preview, trials, voice } = workbench;
   const { t } = useTranslation();
   const { playing, model, rate } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const frame = useSyncExternalStore(timeline.subscribeView, () => timeline.frame);
   const { compositor, generation } = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
   const { count, comparing } = useSyncExternalStore(trials.subscribe, trials.getSnapshot);
+  const recording = useSyncExternalStore(voice.subscribe, () => voice.getSnapshot().open);
   const link = useRef<PreviewLink>(undefined);
   const onLink = useCallback((current: PreviewLink | undefined) => {
     link.current = current;
@@ -177,13 +182,20 @@ export function PreviewPanel() {
         <PreviewNotices onRetry={(layer) => link.current?.retryScene(layer)} />
         <WaitingForFiles />
         <RecordingFrame />
-        <EmptyProject />
+        {/* Whoever records looks at the picture, and began already. */}
+        {!recording && <EmptyProject />}
+        <VoiceCountdown />
         {count > 0 && (
           <div className={styles.showing} data-comparing={comparing || undefined} role="status">
             {comparing ? t("trial.showingSaved") : t("trial.showingTrial")}
           </div>
         )}
       </div>
+      {recording && (
+        <Suspense>
+          <VoiceBar />
+        </Suspense>
+      )}
       <div className={styles.transport} role="toolbar" aria-label={t("timeline.transport")}>
         <div className={styles.buttons}>
           <ToolButton
@@ -207,6 +219,7 @@ export function PreviewPanel() {
             icon={SkipForward}
             onClick={() => timeline.stepFrames(1)}
           />
+          <VoiceButton />
         </div>
         {model && (
           <Tip name={t("timeline.time")} usage={t("timeline.timeFormat")}>

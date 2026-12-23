@@ -1,0 +1,51 @@
+.button {
+  display: contents;
+}
+
+.button[data-recording] button {
+  color: var(--aq-on-recording);
+  background: var(--aq-recording);
+}
+
+.countdown {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* On its own dark plate, since the picture under it can be of any color. */
+.countdown span {
+  display: grid;
+  place-items: center;
+  width: calc(96px * var(--aq-size-scale));
+  height: calc(96px * var(--aq-size-scale));
+  color: var(--aq-on-recording);
+  font-family: var(--aq-font-num);
+  font-size: calc(52px * var(--aq-size-scale));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  background: var(--aq-recording-edge);
+  border: 3px solid var(--aq-recording);
+  border-radius: var(--aq-radius-round);
+  animation: count 1s ease-out;
+}
+
+@keyframes count {
+  from {
+    transform: scale(1.12);
+  }
+
+  25% {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countdown span {
+    animation: none;
+  }
+}

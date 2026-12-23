@@ -150,6 +150,7 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
     void workbench.layout.flush();
     workbench.timeline.flush();
     workbench.keyframes.flush();
+    workbench.voice.flush();
     // What is in the log is safe, and the folder should have it too, should the page not come back.
     void workbench.projectFolders?.flush();
     void workbench.chat.flush();
@@ -222,6 +223,8 @@ export async function mountEditor(element: HTMLElement, options: EditorOptions) 
       transfer.running ||
       trials.notKept ||
       exporting ||
+      // What was said so far stays, but nothing more of it comes.
+      workbench.voice.isBusy ||
       // A task of AI stops, also one that runs in a conversation the chat does not show.
       workbench.chat.runningCount > 0;
     if (atRisk || code.hasUnsaved) event.preventDefault();

@@ -58,6 +58,9 @@ export interface Theme {
   readonly aiFill: string;
   readonly aiEdge: string;
   readonly onAi: string;
+  /** A voice that is being recorded, and what is written on it. */
+  readonly recording: string;
+  readonly onRecording: string;
 }
 
 export function readTheme(element: Element): Theme {
@@ -111,6 +114,8 @@ export function readTheme(element: Element): Theme {
     aiFill: style.getPropertyValue("--aq-ai-fill").trim(),
     aiEdge: style.getPropertyValue("--aq-ai-edge").trim(),
     onAi: style.getPropertyValue("--aq-on-ai").trim(),
+    recording: style.getPropertyValue("--aq-recording").trim(),
+    onRecording: style.getPropertyValue("--aq-on-recording").trim(),
   };
 }
 

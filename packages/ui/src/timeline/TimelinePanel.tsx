@@ -87,6 +87,8 @@ import { AiAwaySigns } from "./AiAwaySigns.tsx";
 import { ClipColorBubble } from "../color/ClipColor.tsx";
 import { clipName } from "../properties/names.ts";
 import { useStageMenu, withAi } from "../workbench/ai-menu.ts";
+import { paintVoice } from "../voice/paint.ts";
+import { takeTime } from "../voice/time.ts";
 
 /** The list for screen readers follows the view a moment later, not with every frame of a drag. */
 const CLIP_LIST_DELAY_MS = 80;
@@ -880,7 +882,7 @@ function Surface({
 }) {
   const { t } = useTranslation();
   const workbench = useWorkbench();
-  const { input, media, clipPictures, keyframes, keybindings, sounds } = workbench;
+  const { input, media, clipPictures, keyframes, keybindings, sounds, voice } = workbench;
   const labelOf = useClipLabel();
   const stage = useRef<HTMLDivElement>(null);
   const showMenu = useStageMenu(editor, stage, show);
@@ -926,6 +928,9 @@ function Surface({
           deltaText: (of, time) => t(`timeline.delta.${of}`, { time }),
           below: (context, theme, sharp) => {
             lanePainter.paint(context, theme, sharp);
+            paintVoice(context, theme, editor, voice.live(), (seconds) =>
+              t("voice.onTimeline", { time: takeTime(seconds) }),
+            );
             lanes.paintRanges(context, theme);
             paintMarquee(context, lanes, theme);
             paintSnapLine(context, lanes, theme, sharp);
@@ -936,10 +941,12 @@ function Surface({
         const stopMedia = media.subscribe(listener);
         const stopPictures = clipPictures.subscribe(listener);
         const stopSounds = sounds.subscribe(listener);
+        const stopVoice = voice.subscribeLive(listener);
         return () => {
           stopMedia();
           stopPictures();
           stopSounds();
+          stopVoice();
         };
       },
       // The wheel works over the track headers too.

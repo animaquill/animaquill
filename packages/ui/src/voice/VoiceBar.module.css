@@ -1,0 +1,314 @@
+.bar {
+  container-type: inline-size;
+  flex: none;
+  background: var(--aq-bg-panel);
+  border-top: 1px solid var(--aq-border);
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: calc(40px * var(--aq-size-scale));
+  padding: 4px 8px;
+}
+
+.record {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(28px * var(--aq-size-scale));
+  height: calc(28px * var(--aq-size-scale));
+  padding: 0;
+  color: var(--aq-recording);
+  background: var(--aq-bg-input);
+  border: 2px solid var(--aq-recording);
+  border-radius: var(--aq-radius-round);
+  cursor: pointer;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  border-radius: var(--aq-radius-round);
+}
+
+.record:hover:not([aria-disabled]) {
+  background: var(--aq-bg-hover);
+}
+
+.record[data-phase="recording"],
+.record[data-phase="recording"]:hover:not([aria-disabled]) {
+  color: var(--aq-on-recording);
+  background: var(--aq-recording);
+}
+
+.record[data-phase="countdown"] .dot {
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+.record[aria-disabled] {
+  color: var(--aq-text-muted);
+  border-color: var(--aq-border);
+  cursor: default;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.25;
+  }
+}
+
+.time {
+  flex: none;
+  min-width: 4.5ch;
+  color: var(--aq-text-muted);
+  font-family: var(--aq-font-num);
+  font-size: var(--aq-font-14);
+  font-variant-numeric: tabular-nums;
+}
+
+.time[data-phase="recording"],
+.time[data-phase="countdown"] {
+  color: var(--aq-text-strong);
+  font-weight: 600;
+}
+
+.row .device {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 190px;
+}
+
+.row .track {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 150px;
+}
+
+.prefix {
+  flex: none;
+  color: var(--aq-text-muted);
+}
+
+.value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.level {
+  display: flex;
+  flex: 1 1 90px;
+  gap: 8px;
+  align-items: center;
+  min-width: 60px;
+  max-width: 300px;
+}
+
+/* The colors lie still and the bar uncovers them, so that a color always means the same level. */
+.meter {
+  position: relative;
+  flex: 1;
+  min-width: 40px;
+  height: 8px;
+  overflow: hidden;
+  background: linear-gradient(
+    to right,
+    var(--aq-meter-low) var(--good-to),
+    var(--aq-meter-mid) var(--good-to) 95%,
+    var(--aq-meter-high) 95%
+  );
+  border-radius: var(--aq-radius-clip);
+}
+
+.fill,
+.peak {
+  position: absolute;
+  inset-block: 0;
+}
+
+.fill {
+  right: 0;
+  width: var(--now);
+  background: var(--aq-meter-bed);
+}
+
+.peak {
+  left: calc(var(--peak) - 2px);
+  width: 2px;
+  background: var(--aq-text-strong);
+}
+
+.meter::after {
+  position: absolute;
+  left: var(--good-from);
+  width: calc(var(--good-to) - var(--good-from));
+  content: "";
+  border: 1px solid var(--aq-meter-tick);
+  border-block: 0;
+  inset-block: 0;
+}
+
+.word {
+  flex: none;
+  color: var(--aq-warning-text);
+  font-size: var(--aq-font-12);
+  white-space: nowrap;
+}
+
+.level[data-word="loud"] .word {
+  color: var(--aq-danger-text);
+}
+
+.problem {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  color: var(--aq-text);
+  font-size: var(--aq-font-12);
+}
+
+.problem[data-calm] {
+  color: var(--aq-text-muted);
+}
+
+.end {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.saving {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.bubble {
+  max-width: none;
+}
+
+.options {
+  display: grid;
+  gap: 12px;
+  width: 340px;
+}
+
+.option {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.option > span:first-child {
+  display: grid;
+  gap: 1px;
+}
+
+.option strong {
+  color: var(--aq-text-strong);
+  font-weight: 400;
+}
+
+.option span span {
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.adjust {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+}
+
+.adjust .number {
+  flex: none;
+  width: 56px;
+}
+
+.script {
+  position: relative;
+  border-bottom: 1px solid var(--aq-border);
+}
+
+/* Room under the last line, so that it gets up to the mark as well. */
+.words {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 104px;
+  padding: 10px 40px 60px 22px;
+  color: var(--aq-text-strong);
+  font: inherit;
+  font-size: var(--aq-font-18);
+  line-height: 1.6;
+  background: var(--aq-bg-input);
+  border: 0;
+  outline: none;
+  resize: none;
+}
+
+.words:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--aq-you);
+}
+
+.script[data-reading]::before {
+  position: absolute;
+  top: calc(10px + var(--aq-font-18) * 0.8 - 5px);
+  left: 8px;
+  content: "";
+  border: 5px solid transparent;
+  border-right: 0;
+  border-left: 7px solid var(--aq-recording);
+}
+
+/* Under the words, and never on top of the ones people read. */
+.speed {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 2px 12px 4px;
+  color: var(--aq-text-muted);
+  font-size: var(--aq-font-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.speed .slider {
+  flex: none;
+  width: 90px;
+}
+
+/* The picture gets narrow: what is chosen gives way before the buttons do. */
+@container (max-width: 560px) {
+  .retake span {
+    display: none;
+  }
+
+  .device .value,
+  .prefix {
+    display: none;
+  }
+}
+
+@container (max-width: 430px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .level {
+    max-width: none;
+  }
+
+  .problem {
+    flex-basis: 60%;
+  }
+}

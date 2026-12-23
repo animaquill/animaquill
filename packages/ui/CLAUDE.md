@@ -78,6 +78,14 @@
 - 一次调用涉及谁由 `ai-touch.ts` 的 `touchedBy` 算，加了操作或工具在它的表驱动测试里补一行。
 - 颜色只用 `--aq-ai` 一组：线用 `--aq-ai`，填底用 `--aq-ai-fill` 配 `--aq-on-ai`，画面上用 `--aq-overlay-ai`。
 
+## 对着画面录音（`src/voice`）
+
+- 逻辑在不碰 DOM 的 `recorder.ts`（`VoiceRecorder`）。麦克风和播放在同一个 `AudioContext` 上（`PlaybackAudio.context`），开始的那一帧由 `audio/src/take.ts` 的 `firstFrame` 按播放时钟、输入延迟和人的微调算出，`TakeTape` 切成首样本就在那一帧的一段（缺的补静音）：片段没有偏移，画面和声音才对得上。
+- 录到的边录边写进单独的数据库（`Host.takes`，半秒一块），进了项目、日志存好才删。没进去的和录着时丢掉的（5 秒以上）合成一条不会自己消失的提示，人点了“不要了”才删；换项目时要放开锁，否则切回来就不再问。
+- 录音跟着时间轴停：什么停了播放，什么就停录音；录着时别的操作挪不动播放头（`TimelineEditor.beginTake`）。
+- 预览看不见了就停录、放开麦克风（`actions.ts`），不能在人看不见的时候听着。“重录”先确认现在能录才去掉上一条，上一条被改过就不算。
+- 只有人能开麦克风，AI 没有这个工具。改了跑 `voice/recorder.test.ts` 和 `e2e/voice.spec.ts`。
+
 ## 代码和资源
 
 - Monaco 只在 `code/monaco.ts` 里使用，这个文件只能用 `import()` 加载：静态引用它就进了首屏。

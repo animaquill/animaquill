@@ -206,6 +206,12 @@ import { AiPresence, clipMarksOn, isToolWorker, toolWorker } from "./ai-presence
 import { InlineAsks } from "../chat/inline/asks.ts";
 import { RecentColors } from "../color/recent-colors.ts";
 import { askAbout, goToAnswer, selectedNow, subjectNow } from "./ai-menu.ts";
+import { registerVoiceActions } from "../voice/actions.ts";
+import { voiceMessages } from "../voice/messages.ts";
+import { microphones } from "../voice/microphone.ts";
+import { VoiceRecorder } from "../voice/recorder.ts";
+import { VoiceScript } from "../voice/script.ts";
+import { VoicePreferences } from "../voice/settings.ts";
 
 /** The key of the notice of a project opened from the address for AI tools, see `#tellWaiting`. */
 const ADDRESS_WAIT = "address\n";
@@ -424,6 +430,11 @@ export class Workbench {
   readonly projectNav: ProjectNav;
   /** What the project properties change, asked about first where it changes the picture. */
   readonly projectEdits: ProjectEdits;
+  /** Records people's voice onto the timeline. */
+  readonly voice: VoiceRecorder;
+  readonly voicePreferences: VoicePreferences;
+  /** What people read out while they record, which this window keeps for each project. */
+  readonly voiceScript: VoiceScript;
   /** Whether the preview offers to make a proxy of a video that plays too slowly. */
   readonly proxyOffer: SwitchSetting;
   /** Whether a change that leaves a track without clips takes the track along, see `Tidying`. */
@@ -713,6 +724,18 @@ export class Workbench {
       sceneName: (number) => t("scene.newName", { number }),
       soundName: (number) => t("sound.newName", { number }),
       soundWords: () => ({ duration: t("sound.param.duration"), seed: t("sound.param.seed") }),
+    });
+    this.voicePreferences = new VoicePreferences(host.settings);
+    this.voiceScript = new VoiceScript(host.windowMemory, this.session);
+    this.voice = new VoiceRecorder({
+      session: this.session,
+      timeline: this.timeline,
+      media: this.media,
+      takes: host.takes,
+      preferences: this.voicePreferences,
+      messages: voiceMessages(t, this.notifications),
+      projectKeyOf,
+      devices: microphones,
     });
     this.projectEdits = new ProjectEdits({
       t,
@@ -1133,6 +1156,8 @@ export class Workbench {
     this.#registerViewActions();
     this.#registerHelpActions();
     registerTimelineActions(this.actions, this.timeline, this.keyframes.inTimeline);
+    if (this.voice.isAvailable)
+      registerVoiceActions(this.actions, this.voice, this.timeline, this.layout);
     registerKeyframeActions(this.actions, this.keyframes, this.timeline, this.properties);
   }
 
@@ -1998,6 +2023,7 @@ export class Workbench {
       this.reminders.load(),
       this.timeline.load(),
       this.keyframes.load(),
+      this.voicePreferences.load(),
       this.input.load(),
       this.previewQuality.load(),
       this.proxyOffer.load(),
@@ -4606,11 +4632,17 @@ export class Workbench {
     this.actions.register({
       id: "edit.undo",
       title: (t) => t("edit.undo"),
-      detail: () => this.#nextStepText("undo"),
-      run: () => void this.latest.go("undo"),
+      detail: () => (this.voice.undoesFirst ? this.t("voice.bar") : this.#nextStepText("undo")),
+      run: () => {
+        if (this.voice.undo()) return;
+        // One of AI takes a moment.
+        const stepped = this.latest.go("undo");
+        if (stepped) void stepped.then(() => this.voice.undone());
+        else this.voice.undone();
+      },
       keys: ["mod+z"],
       menu: { name: "edit", group: "history" },
-      enabled: () => this.latest.can("undo"),
+      enabled: () => this.voice.undoesFirst || this.latest.can("undo"),
     });
     this.actions.register({
       id: "edit.redo",

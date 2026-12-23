@@ -78,5 +78,6 @@ it("what people set is where it always was", async () => {
     "startPage",
     "timeline",
     "trial",
+    "voice",
   ]);
 });

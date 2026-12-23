@@ -5,11 +5,12 @@ import { useTranslation } from "react-i18next";
 import { useSession, useWorkbench } from "../app/context.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import { triedApart } from "../mixer/track-clip.ts";
+import { microphoneOf } from "../voice/microphone.ts";
 
 /** Plays the sound and keeps time by it, whichever panels are open. */
 export function PlaybackClock() {
   const workbench = useWorkbench();
-  const { timeline, projects, notifications, diagnostics, properties } = workbench;
+  const { timeline, projects, notifications, diagnostics, properties, voice } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   const { playing } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
@@ -44,6 +45,9 @@ export function PlaybackClock() {
 
   useEffect(() => () => audio.dispose(), [audio]);
 
+  // Voices are recorded on the clock they are heard next to.
+  useEffect(() => (store ? voice.attach(microphoneOf(audio)) : undefined), [audio, store, voice]);
+
   // The meters of the mixer, whether it is open or not: what plays is what they show.
   useEffect(
     () => audio.listenLevels((levels) => workbench.levels.receive(levels, performance.now())),
@@ -61,6 +65,7 @@ export function PlaybackClock() {
     };
     const stopWatching = store.subscribe(replan);
     const stopTrying = properties.subscribe(replan);
+    const stopVoice = voice.subscribe(replan);
 
     /** Sound starts over when the playhead jumped, or when what it should play changed. */
     const followSound = (now: number) => {
@@ -68,9 +73,11 @@ export function PlaybackClock() {
       if (!model || !playbackStart) return;
       // What people are trying out is what they want to hear.
       const tried = triedApart(properties.getPreviewed());
-      const next = planChanged
+      let next = planChanged
         ? buildMixPlan(store.getState(), model.id, tried.clips, tried.tracks, tried.master)
         : plan;
+      // Out of the speakers it would go into the microphone again.
+      if (next && planChanged && voice.mutesOthers) next = { ...next, sounds: [] };
       planChanged = false;
       if (next && plan && playbackStart === start && PlaybackAudio.onTheSpot(next, plan)) {
         if (next !== plan) audio.change(next);
@@ -93,9 +100,10 @@ export function PlaybackClock() {
       cancelAnimationFrame(frame);
       stopWatching();
       stopTrying();
+      stopVoice();
       audio.stop();
     };
-  }, [audio, diagnostics, playing, properties, store, timeline]);
+  }, [audio, diagnostics, playing, properties, store, timeline, voice]);
 
   return null;
 }
