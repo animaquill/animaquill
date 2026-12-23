@@ -179,6 +179,7 @@ export class ExportCompositor {
     });
     if (options.unseen !== undefined) {
       frame.dataset["compositor"] = options.unseen;
+      frame.name = options.unseen;
       frame.setAttribute("aria-hidden", "true");
     }
     this.#frame = frame;

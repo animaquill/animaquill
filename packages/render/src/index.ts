@@ -11,7 +11,7 @@ import type { StillFailure } from "./still.ts";
 export { comesUpAfter, showsAt } from "./cursor.ts";
 export { layerWith, type LayerChanges } from "./plan.ts";
 export { failureOf, StillFailed, type StillFailure } from "./still.ts";
-export { DIFF_THRESHOLD, diffPixels, diffPicture, markRect, sheetSize } from "./look.ts";
+export { DIFF_THRESHOLD, SHEET_GAP, diffPixels, diffPicture, markRect, sheetSize } from "./look.ts";
 
 /**
  * How many pixels of a corner of the compositor scenes share. A scene that has no pixel of its own on

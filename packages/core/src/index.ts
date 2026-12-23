@@ -237,6 +237,7 @@ export {
 export { MAX_SOURCE_BYTES, isTooLargeSource } from "./source-size.ts";
 export {
   sceneFilesOf,
+  hashOfText,
   sceneSourceOf,
   soundFilesOf,
   type SceneAsset,

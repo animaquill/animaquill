@@ -107,7 +107,11 @@ export { compositor, findCompositor };
 
 /** The frames scenes run in, right now. */
 export const sceneFrames = (page: Page): readonly Frame[] =>
-  page.frames().filter((frame) => frame.url().includes("/scene.html"));
+  page
+    .frames()
+    .filter(
+      (frame) => frame.url().includes("/scene.html") && frame.parentFrame()?.name() !== "clips",
+    );
 
 export type Color = readonly [red: number, green: number, blue: number, alpha: number];
 
