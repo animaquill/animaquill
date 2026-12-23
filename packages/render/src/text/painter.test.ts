@@ -29,6 +29,7 @@ class FakeCanvas {
         if (name in target) return target[name];
         return (...args: unknown[]) => {
           if (name === "setTransform") this.#transform = args as number[];
+          if (name === "strokeText") this.stroked();
           this.calls.push({ name: String(name), args, transform: this.#transform });
         };
       },
@@ -38,6 +39,9 @@ class FakeCanvas {
       },
     });
   }
+
+  /** Called for every outline of a character. */
+  stroked() {}
 
   getContext() {
     return this.context;
@@ -78,6 +82,7 @@ const OWN = font("得意黑", "own");
 const DEFAULT = font("Noto Sans SC", "default");
 const fileOf = () => Promise.resolve(new Blob(["font"]));
 
+const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
 const still = (value: unknown) => ({ kind: "still", value }) as const;
 const moving = { kind: "curve", keys: [] } as unknown as RenderLayer["channels"][string];
 
@@ -158,6 +163,24 @@ describe("texts on the picture", () => {
     const goes = draw(layerOf("标题", { "transform.x": moving })).transform;
     expect(goes[4]).toBeCloseTo(0.4 - Math.floor(0.4) + Math.floor(goes[4] as number), 5);
     expect(Number.isInteger(goes[4])).toBe(false);
+    for (const path of ["transform.anchorX", "transform.anchorY"]) {
+      const { transform } = draw(layerOf("标题", { [path]: moving }));
+      expect(Number.isInteger(transform[4])).toBe(false);
+    }
+  });
+
+  it.each(["block", "line"])("have no background (%s) without anything to read", async (shape) => {
+    const { painter, draw } = await setup();
+    const background = { "text.background.color": "#dc2626", "text.background.shape": shape };
+    for (const text of ["", "  ", "\n"]) {
+      const layer = layerOf(text, background);
+      expect(draw(layer)).toBeUndefined();
+      // The box stays, for the handles.
+      const laid = painter.layoutOf(layer);
+      expect(laid?.layout.height).toBeGreaterThan(0);
+      expect(laid && painter.extentOf(layer, laid, 1).height).toBe(laid?.layout.height);
+    }
+    expect(draw(layerOf("标题", background))).toBeDefined();
   });
 
   it("are only ever made smaller while they grow, in steps", async () => {
@@ -199,5 +222,35 @@ describe("texts on the picture", () => {
       expect((last.args[0] as FakeCanvas).width).toBeGreaterThan(0);
     }
     expect(painter.bytes).toBeLessThan(6_000_000);
+  });
+
+  it.each<[string, (frame: number) => Readonly<Record<string, unknown>>]>([
+    ["color", (frame) => ({ "text.color": hex(frame) })],
+    ["color of the outline", (frame) => ({ "text.stroke.color": hex(frame) })],
+    ["width of the outline", (frame) => ({ "text.stroke.width": 4 + frame / 50 })],
+    ["weight", (frame) => ({ "text.weight": 100 + frame })],
+  ])("keep no more than they may while the %s changes in every frame", async (_, at) => {
+    const { painter, draw } = await setup();
+    const text = "同一段文字每一帧都换一个样子，画完就不再用了";
+    const layer = (frame: number) =>
+      layerOf(text, { "text.stroke.color": "#000000", "text.stroke.width": 4, ...at(frame) });
+    draw(layer(0));
+    const once = painter.bytes;
+    painter.most = 2 * once;
+    for (let frame = 1; frame <= 300; frame += 1) {
+      const { args } = draw(layer(frame));
+      expect((args[0] as FakeCanvas).width).toBeGreaterThan(0);
+      expect(painter.bytes).toBeLessThanOrEqual(painter.most);
+    }
+  });
+
+  it("draw their outlines once while only the color of the text changes", async () => {
+    const { draw } = await setup();
+    const layer = (color: string) =>
+      layerOf("标题", { "text.stroke.color": "#000000", "text.color": color });
+    draw(layer("#ff0000"));
+    const strokes = vi.spyOn(FakeCanvas.prototype, "stroked");
+    draw(layer("#00ff00"));
+    expect(strokes).not.toHaveBeenCalled();
   });
 });

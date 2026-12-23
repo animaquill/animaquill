@@ -10,7 +10,7 @@ import { secondsOf } from "@animaquill/core/curve";
 import { clockOf, multiply, type Matrix, type Rect, type Size } from "@animaquill/core/view";
 import { EMOJI_FONT } from "@animaquill/fonts";
 import type { Context2D } from "../compose.ts";
-import { GlyphPictures, leaningInk } from "./glyphs.ts";
+import { GlyphPictures, leaningInk, type GlyphPaint } from "./glyphs.ts";
 import type { TextFonts } from "./fonts.ts";
 import { TextLayouts, type LaidText } from "./layouts.ts";
 
@@ -43,7 +43,14 @@ const MOST_PIXELS = 3840 * 2160 * 2;
 /** Moments this close are the same, as in `view.ts`. */
 const ALMOST = 1e-6;
 
-const MOVING = ["transform.x", "transform.y", "transform.scale", "transform.rotation"];
+const MOVING = [
+  "transform.x",
+  "transform.y",
+  "transform.anchorX",
+  "transform.anchorY",
+  "transform.scale",
+  "transform.rotation",
+];
 
 const isMoving = ({ channels }: Pick<RenderLayer, "channels">, paths = MOVING): boolean =>
   paths.some((path) => channels[path]?.kind === "curve");
@@ -313,18 +320,16 @@ export class TextPainter {
       context.fill();
       context.setTransform(1, 0, 0, 1, 0, 0);
     }
-    const pictures = this.#glyphsOf(source, scale, stroke?.width);
+    const picturesOf = this.#glyphsOf(source, scale);
     const put = (
       on: OffscreenCanvasRenderingContext2D,
-      paintOf: (
-        glyph: TextGlyph,
-      ) => { readonly color: string; readonly outline?: number } | undefined,
+      paintOf: (glyph: TextGlyph) => GlyphPaint | undefined,
     ) => {
       for (const glyph of layout.glyphs) {
         const paint = glyph.space ? undefined : paintOf(glyph);
         if (!paint) continue;
         const { pixel, place } = GlyphPictures.placeOf(x + glyph.x * scale);
-        const picture = pictures.of(glyph, paint, place);
+        const picture = picturesOf(glyph.font.weight, paint).of(glyph, paint, place);
         if (!picture) continue;
         const { sheet, width, height, left, top } = picture;
         const baseline = Math.round(y + (layout.lines[glyph.line]?.baseline ?? 0) * scale);
@@ -367,17 +372,34 @@ export class TextPainter {
     this.#give(apart.canvas);
   }
 
-  #glyphsOf(source: TextSource, scale: number, outline: number | undefined): GlyphPictures {
-    const key = `${this.#fonts.generation} ${scale} ${outline ?? 0} ${source.fonts
+  /**
+   * The pictures of characters for one drawing. Each weight, color and width of an outline has a set
+   * of its own: when one of them changes over time, the sets of the frames before are no longer used
+   * and can go, while an outline that stays the same is not drawn anew.
+   */
+  #glyphsOf(
+    source: TextSource,
+    scale: number,
+  ): (weight: number, paint: GlyphPaint) => GlyphPictures {
+    const fonts = source.fonts
       .map(({ family, files }) => `${family}:${files.map(({ file }) => file).join(",")}`)
-      .join(";")}`;
-    let kept = this.#glyphs.get(key);
-    if (!kept) {
-      kept = { value: new GlyphPictures(this.#fonts, source.fonts, scale), used: this.#frame };
-      this.#glyphs.set(key, kept);
-    }
-    kept.used = this.#frame;
-    return kept.value;
+      .join(";");
+    const all = `${this.#fonts.generation} ${scale} ${fonts}`;
+    const sets = new Map<string, GlyphPictures>();
+    return (weight, { color, outline = 0 }) => {
+      const paint = `${weight} ${color} ${outline}`;
+      const known = sets.get(paint);
+      if (known) return known;
+      const key = `${paint} ${all}`;
+      let kept = this.#glyphs.get(key);
+      if (!kept) {
+        kept = { value: new GlyphPictures(this.#fonts, source.fonts, scale), used: this.#frame };
+        this.#glyphs.set(key, kept);
+      }
+      kept.used = this.#frame;
+      sets.set(paint, kept.value);
+      return kept.value;
+    };
   }
 
   /** An empty canvas of this size. */
@@ -424,10 +446,12 @@ function colorOf(glyph: TextGlyph, look: TextLook, said: readonly boolean[]): st
  * has around the lines; a padding that changes over time grows out of it, and the text stays.
  */
 function backgroundsOf(
-  { width, height, lines }: TextLayout,
+  { width, height, lines, glyphs }: TextLayout,
   room: number,
   { shape, padding }: NonNullable<TextLook["background"]>,
 ): readonly Rect[] {
+  // A text without anything to read has no background: it would be a patch out of nowhere.
+  if (glyphs.every(({ space }) => space)) return [];
   if (shape === "block") return [grown({ x: 0, y: 0, width, height }, padding - room)];
   return lines
     .filter((line) => line.width > 0)

@@ -53,7 +53,8 @@ export function leaningInk(ink: Ink, leans: boolean): Ink {
  * Pictures of the characters of one text at one size. Every character, or word of a script that joins
  * up, is drawn once and then put where it goes, whether it stands still or moves: so there is no way
  * for a text to look otherwise once it comes to rest. A picture has where between two pixels its
- * character starts, so that it is as sharp as if it was drawn in place.
+ * character starts, so that it is as sharp as if it was drawn in place. They only go all together,
+ * so whoever has them gives each look that can change over time a set of its own.
  */
 export class GlyphPictures {
   readonly #fonts: TextFonts;
