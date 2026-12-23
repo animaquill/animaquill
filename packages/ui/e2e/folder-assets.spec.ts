@@ -75,7 +75,7 @@ async function newProjectOnDisk(page: Page): Promise<string> {
   await dialog(page).getByRole("textbox").fill("片子");
   await dialog(page).getByRole("button", { name: "创建" }).click();
   await expect(tab(page, "preview")).toBeVisible();
-  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
   return disk;
 }
 

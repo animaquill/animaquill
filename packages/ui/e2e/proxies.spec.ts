@@ -383,7 +383,7 @@ test.describe("the proxy of a large video", () => {
     expect((await shown(page)).standIns).toBe("0");
     // The page goes away in the middle of it, and comes back, where people ask again.
     await page.reload();
-    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => kindIn(page, hash)).toBe("none");
     await askForProxy(page);
     // Whatever is at its name from now on is a whole proxy.

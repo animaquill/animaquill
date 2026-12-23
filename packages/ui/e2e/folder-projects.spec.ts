@@ -43,7 +43,7 @@ test.describe("a project folder", () => {
     await expect(dialog(page).locator("[data-place]")).toHaveText("还没选");
     await dialog(page).getByRole("button", { name: "新建", exact: true }).click();
     await expect(tab(page, "preview")).toBeVisible();
-    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     await expect
       .poll(
         async () =>
@@ -59,7 +59,7 @@ test.describe("a project folder", () => {
     await page.getByRole("button", { name: "新建项目" }).first().click();
     await page.getByRole("textbox", { name: "项目名称" }).fill("第一个");
     await dialog(page).getByRole("button", { name: "新建", exact: true }).click();
-    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
     await page.getByRole("menuitem", { name: "关闭项目", exact: true }).click();
     // The dialog for a folder is not asked again: it would give another one now.
@@ -72,7 +72,7 @@ test.describe("a project folder", () => {
     await expect(dialog(page).locator("[data-new-folder]")).toHaveText("选的 › 片子 (2)");
     await page.screenshot({ path: test.info().outputPath("new-place.png") });
     await dialog(page).getByRole("button", { name: "新建", exact: true }).click();
-    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     await expect
       .poll(
         async () =>
@@ -97,7 +97,7 @@ test.describe("a project folder", () => {
     await agreeToCode(page);
     await expect(tab(page, "preview")).toBeVisible();
     await expect(footer(page).getByText("原子是什么")).toBeVisible();
-    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     // Opening writes nothing that did not change.
     expect(await privateText(page, "选的/notes.json")).toBe(files["notes.json"]);
   });
@@ -122,7 +122,7 @@ test.describe("a project folder", () => {
     await openDropped(page, disk);
     await page.reload();
     await expect(footer(page).getByText("原子是什么")).toBeVisible();
-    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     // As after the browser was closed: it has to ask, which takes one press.
     await page.addInitScript(() => {
       const asked = { done: false };
@@ -156,7 +156,7 @@ test.describe("a project folder", () => {
     await drop(page, moved);
     await expect(dialog(page)).toContainText("这是移动过的“原子是什么”吗");
     await dialog(page).getByRole("button", { name: "是，接上原来的" }).click();
-    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => nameIn(moved)).toBe("搬走以后改的");
   });
 

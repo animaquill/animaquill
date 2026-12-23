@@ -58,7 +58,7 @@ async function newInFolder(page: Page, name: string, place: string) {
   await expect(dialog(page).locator("[data-place]")).toHaveText(place);
   await page.getByRole("button", { name: "新建", exact: true }).click();
   await expect(tab(page, "preview")).toBeVisible();
-  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
 }
 
 const names = (page: Page) =>

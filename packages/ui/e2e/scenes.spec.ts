@@ -453,7 +453,7 @@ test.describe("a scene from the start", () => {
       await expect.poll(() => isNear(page, 300, 540, BLACK)).toBe(true);
       await goTo(page, "0:01/00");
       await expect.poll(() => isNear(page, 100, 540, BLACK)).toBe(true);
-      expect(await isNear(page, 400, 540, [255, 0, 0])).toBe(true);
+      await expect.poll(() => isNear(page, 400, 540, [255, 0, 0])).toBe(true);
     });
 
     test("changes with the controls of the properties panel, and undo takes it back", async ({

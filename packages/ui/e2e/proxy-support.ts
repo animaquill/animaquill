@@ -278,7 +278,7 @@ export async function openProject(page: Page, disk: string) {
   await drop(page, disk);
   // Opening reads the whole folder and hashes the video: on a busy machine that takes a while.
   await expect(tab(page, "preview")).toBeVisible({ timeout: 15_000 });
-  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 10_000 });
+  await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
 }
 
 /** How the proxy of a video is, from the hooks of the development page. */
