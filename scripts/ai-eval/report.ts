@@ -1,4 +1,5 @@
-import type { Check } from "./tasks.ts";
+import type { ProjectState } from "../../packages/core/src/index.ts";
+import type { Check, Moment } from "./tasks.ts";
 
 /** What one run of a task came to, as `<任务>.json` in the folder of the run has it. */
 export interface TaskResult {
@@ -33,7 +34,11 @@ const against = (now: number, before: number | undefined): string => {
   return `${said} (${by > 0 ? "+" : ""}${by.toLocaleString("en-US")})`;
 };
 
-const passed = (result: TaskResult) => (result.ok ? "成" : "没成");
+/** Nothing was wrong, and nothing was left unmeasured: only then the task is done. */
+export const isDone = ({ ok, checks }: Pick<TaskResult, "ok" | "checks">): boolean =>
+  ok && !checks.some(({ unmeasured }) => unmeasured);
+
+const passed = (result: TaskResult) => (isDone(result) ? "成" : result.ok ? "没量全" : "没成");
 
 /**
  * The results as a table, each number with what it was in the run before where there is one. `asked`
@@ -50,7 +55,7 @@ export function tableOf(
     const was = before.find(({ task }) => task === now.task);
     return [
       `${now.task} ${now.title}`,
-      was && was.ok !== now.ok ? `${passed(now)}（上次${passed(was)}）` : passed(now),
+      was && passed(was) !== passed(now) ? `${passed(now)}（上次${passed(was)}）` : passed(now),
       against(now.rounds, was?.rounds),
       against(now.calls, was?.calls),
       against(now.failed, was?.failed),
@@ -77,7 +82,7 @@ export function tableOf(
   const unmeasured = results.flatMap(({ task, checks }) =>
     checks.filter((check) => check.unmeasured).map(({ name }) => `  ${task}：${name}`),
   );
-  const done = results.filter(({ ok }) => ok).length;
+  const done = results.filter(isDone).length;
   return [
     line(head),
     line(widths.map((width) => "-".repeat(width))),
@@ -85,7 +90,7 @@ export function tableOf(
     "",
     `${done} / ${asked.length} 成`,
     ...(wrong.length > 0 ? ["没过的核对：", ...wrong] : []),
-    ...(unmeasured.length > 0 ? ["没有量到、不能算过的核对：", ...unmeasured] : []),
+    ...(unmeasured.length > 0 ? ["没有量到的核对，这些任务不算成：", ...unmeasured] : []),
   ].join("\n");
 }
 
@@ -93,22 +98,58 @@ export function tableOf(
 export const errorsIn = (text: string): readonly string[] =>
   text.split("\n").filter((line) => line.startsWith("E "));
 
+/** A problem as the tools write one: its kind, its code, and what it is about. */
+const PROBLEM = /^[A-Z] [a-z][\w-]*\b/;
+
 /**
- * What a result of `aq_render_frames` says is wrong, a line each: the parts "code problems" and
- * "picture issues". Nothing where it has neither part: then it was not measured.
+ * What a result of `aq_render_frames` says is wrong, a line each: the part "code problems", whose
+ * lines are those of `aq_check_run`, and the part "picture issues", a list. Nothing where it has
+ * neither part: then it was not measured.
  */
 export function issuesIn(text: string): readonly string[] | undefined {
-  const lines = text.split("\n");
   let measured = false;
   let inside = false;
   const issues: string[] = [];
-  for (const line of lines) {
-    const head = /^(?:code problems|picture issues)\b.*?:(.*)$/.exec(line);
+  for (const line of text.split("\n")) {
+    const head = /^(?:code problems|picture issues)\b[^:]*:(.*)$/.exec(line);
     if (head) {
       measured = true;
       inside = !/^\s*none/.test(head[1] ?? "");
-    } else if (inside && /^\s*- /.test(line)) issues.push(line.trim());
+    } else if (inside && (line.startsWith("- ") || PROBLEM.test(line))) issues.push(line.trim());
+    // How to fix one, below it.
     else if (inside && !/^\s/.test(line)) inside = false;
   }
   return measured ? issues : undefined;
+}
+
+/** What a clip says that is words by itself, not the page of a scene. */
+function wordsOf(state: ProjectState, id: string): readonly string[] {
+  for (const { clips } of Object.values(state.timelines)) {
+    const text = (clips[id]?.source as { readonly text?: unknown } | undefined)?.text;
+    if (text !== undefined) return [typeof text === "string" ? text : JSON.stringify(text)];
+  }
+  return [];
+}
+
+/** The words on each frame of a result of `aq_render_frames`, and those that go past an edge. */
+export function momentsIn(
+  text: string,
+  times: readonly string[],
+  state: ProjectState,
+): readonly Moment[] {
+  const frames = text.split(/^t=.*$/m).slice(1);
+  return times.map((time, index) => {
+    const words: string[] = [];
+    const past: string[] = [];
+    for (const line of (frames[index] ?? "").split("\n")) {
+      const clip = /^- (\S+) /.exec(line);
+      if (clip) words.push(...wordsOf(state, clip[1] as string));
+      const said = /^ {2}text ("(?:[^"\\]|\\.)*") (.*)$/.exec(line);
+      if (!said) continue;
+      const word = JSON.parse(said[1] as string) as string;
+      words.push(word);
+      if (said[2]?.includes("past the edge")) past.push(word);
+    }
+    return { at: Number(time), words, past };
+  });
 }

@@ -104,11 +104,26 @@ if (root)
               problems: () => workbench.problems.set,
               describe: (clip) => workbench.keyframes.describe(clip),
               look: (request) => workbench.looks.look(request, true),
+              listen: (request) => workbench.listens.listen(request, new AbortController().signal),
             },
             new CallerState(),
           );
           const result = await tools.find((tool) => tool.name === name)?.run(args);
-          return result && { text: result.text, isError: result.isError };
+          if (!result) return undefined;
+          // The pictures as addresses, in the order of the frames.
+          const pictures: string[] = [];
+          for (const { image, type, width, height, bytes, forPeople } of result.images ?? []) {
+            if (forPeople) continue;
+            const read = await workbench.chat.attachments.base64Of({
+              image,
+              type,
+              width,
+              height,
+              bytes,
+            });
+            if (read) pictures.push(`data:${read.mimeType};base64,${read.data}`);
+          }
+          return { text: result.text, isError: result.isError, data: result.data, pictures };
         },
         // A notification with buttons that do nothing, for looking at how one is laid out.
         aqNotify: (message: string, labels: readonly string[] = []) =>

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { tableOf, type TaskResult } from "./report.ts";
+import { isDone, tableOf, type TaskResult } from "./report.ts";
 
 /**
  * Runs the tasks of tasks.ts through the assistant of the editor, in a browser, and says how each
@@ -120,4 +120,4 @@ if (before !== undefined) console.log(`对比：${before}`);
 console.log(`记录和截图：${out}`);
 const missing = tasks.length - results.length;
 if (missing > 0) console.log(`${missing} 个任务没跑完，上面 Playwright 的输出里有原因。`);
-process.exit(ran.status === 0 && results.every(({ ok }) => ok) && missing === 0 ? 0 : 1);
+process.exit(ran.status === 0 && results.every(isDone) && missing === 0 ? 0 : 1);

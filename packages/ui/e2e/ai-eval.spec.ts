@@ -5,8 +5,26 @@ import type { ChatEntry, ConversationSnapshot } from "@animaquill/agent";
 import type { ProjectState } from "@animaquill/core";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Page, Route } from "@playwright/test";
-import { errorsIn, issuesIn, type TaskResult } from "../../../scripts/ai-eval/report.ts";
-import { TASKS, lengthOf, type Check, type Task } from "../../../scripts/ai-eval/tasks.ts";
+import {
+  errorsIn,
+  isDone,
+  issuesIn,
+  momentsIn,
+  type TaskResult,
+} from "../../../scripts/ai-eval/report.ts";
+import {
+  FRAMES,
+  TASKS,
+  formatOf,
+  lengthOf,
+  picturesOf,
+  soundsOf,
+  toNumber,
+  type Check,
+  type Heard,
+  type Moment,
+  type Task,
+} from "../../../scripts/ai-eval/tasks.ts";
 import { closeSettings, noAutoTitle, openSettingsPage, settingsOf } from "./ai-support.ts";
 import { canCapture, chooseFolder, goTo, openAnyway } from "./scene-support.ts";
 import { content, expect, showTab, test } from "./support.ts";
@@ -51,7 +69,20 @@ interface Hooks {
   readonly aqTool: (
     name: string,
     args: unknown,
-  ) => Promise<{ readonly text: string; readonly isError: boolean } | undefined>;
+  ) => Promise<
+    | {
+        readonly text: string;
+        readonly isError: boolean;
+        readonly data?: { readonly listen?: Listened };
+        readonly pictures: readonly string[];
+      }
+    | undefined
+  >;
+}
+/** What of `ListenData` is used here. */
+interface Listened {
+  readonly silent?: true;
+  readonly silences?: readonly { readonly from: number; readonly to: number }[];
 }
 const stateOf = (page: Page) => page.evaluate(() => (window as unknown as Hooks).aqState());
 const chatOf = (page: Page) => page.evaluate(() => (window as unknown as Hooks).aqChat());
@@ -270,13 +301,100 @@ async function contactSheet(page: Page, path: string) {
 
 const sum = (numbers: readonly number[]) => numbers.reduce((total, each) => total + each, 0);
 
+const MOST_TIMES = 8;
+/** Small enough to compare pixel by pixel, large enough that a small thing on it is seen. */
+const THUMB = 160;
+
+/** Pictures as small ones, their pixels. */
+const thumbsOf = (page: Page, pictures: readonly string[]) =>
+  page.evaluate(
+    ([urls, side]) =>
+      Promise.all(
+        urls.map(async (url) => {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          const scale = side / Math.max(image.naturalWidth, image.naturalHeight);
+          const width = Math.round(image.naturalWidth * scale);
+          const height = Math.round(image.naturalHeight * scale);
+          const context = new OffscreenCanvas(width, height).getContext("2d");
+          if (!context) throw new Error("no canvas");
+          context.imageSmoothingQuality = "high";
+          context.drawImage(image, 0, 0, width, height);
+          return { width, height, pixels: [...context.getImageData(0, 0, width, height).data] };
+        }),
+      ),
+    [pictures, THUMB] as const,
+  );
+
+/** The project as it is now at these moments; nothing where one of them does not render. */
+async function lookAt(
+  page: Page,
+  times: readonly string[],
+  version: string | undefined,
+): Promise<readonly Moment[] | undefined> {
+  const state = await stateOf(page);
+  const all: Moment[] = [];
+  for (let from = 0; from < times.length; from += MOST_TIMES) {
+    const some = times.slice(from, from + MOST_TIMES);
+    const looked = await toolOn(page, "aq_render_frames", {
+      times: some,
+      size: "small",
+      ...(version !== undefined && { version }),
+    });
+    if (!looked || looked.isError) {
+      console.log(`not rendered: ${looked?.text.slice(0, 300) ?? "no tool"}`);
+      return undefined;
+    }
+    const pictures = await thumbsOf(page, looked.pictures);
+    all.push(
+      ...momentsIn(looked.text, some, state).map((moment, index) => ({
+        ...moment,
+        ...(pictures[index] && { picture: pictures[index] }),
+      })),
+    );
+  }
+  return all;
+}
+
+/** Evenly over the whole length, the first frame first. */
+const evenly = (length: number, count: number) =>
+  Array.from({ length: count }, (_, n) => ((n * length) / count).toFixed(3));
+
+/** The first scene when all of it is there, before it goes. */
+async function titleOf(page: Page): Promise<Moment | undefined> {
+  const [first] = picturesOf(await stateOf(page));
+  if (!first) return undefined;
+  const at = toNumber(first.start) + toNumber(first.duration) * 0.75;
+  return (await lookAt(page, [at.toFixed(3)], undefined))?.[0];
+}
+
+/** What is heard: the whole mix, and each clip with a sound alone. */
+async function hear(page: Page): Promise<Heard | undefined> {
+  const mix = await toolOn(page, "aq_audio_analyze");
+  if (!mix) return undefined;
+  const audible: string[] = [];
+  for (const { id } of soundsOf(await stateOf(page))) {
+    const alone = await toolOn(page, "aq_audio_analyze", { clip: id });
+    if (alone?.isError === false && alone.data?.listen?.silent !== true) audible.push(id);
+  }
+  const whole = lengthOf(await stateOf(page));
+  // Without a mix nobody hears anything.
+  const silent = mix.isError || mix.data?.listen?.silent === true;
+  const silences = mix.data?.listen?.silences ?? [];
+  return { audible, silence: silent ? whole : sum(silences.map(({ from, to }) => to - from)) };
+}
+
 /** What the tools say of the finished work, asked by the test and not by the model. */
-async function checked(page: Page): Promise<readonly Check[]> {
+async function checked(page: Page, version: string | undefined): Promise<readonly Check[]> {
   const run = await toolOn(page, "aq_check_run");
   const errors = errorsIn(run?.text ?? "");
   const length = lengthOf(await stateOf(page));
-  const times = Array.from({ length: 6 }, (_, n) => (((n + 0.5) * length) / 6).toFixed(2));
-  const looked = await toolOn(page, "aq_render_frames", { times });
+  const between = Array.from({ length: 6 }, (_, n) => (((n + 0.5) * length) / 6).toFixed(2));
+  const looked = await toolOn(page, "aq_render_frames", {
+    times: ["0", ...between],
+    ...(version !== undefined && { version }),
+  });
   const issues = looked?.isError ? [looked.text.slice(0, 200)] : issuesIn(looked?.text ?? "");
   const said = (lines: readonly string[]) => `${lines.length} 条：${lines.slice(0, 3).join("；")}`;
   return [
@@ -302,6 +420,7 @@ for (const task of TASKS.filter(({ id }) => wanted.includes(id))) {
     await openStart(page, task.start);
     await addService(page);
     const before = await stateOf(page);
+    const titleBefore = task.compares && (await titleOf(page));
     await showTab(page, "chat");
     const box = chat(page).getByRole("textbox", { name: /给 AI 发消息/ });
     const began = Date.now();
@@ -318,6 +437,10 @@ for (const task of TASKS.filter(({ id }) => wanted.includes(id))) {
 
     const after = await stateOf(page);
     const end = conversation?.last?.end;
+    const format = formatOf(task, after);
+    const seen = await lookAt(page, evenly(lengthOf(after), task.frames ?? FRAMES), format);
+    const titleAfter = task.compares && (await titleOf(page));
+    const heard = task.listens && (await hear(page));
     const checks: Check[] = [
       {
         name: "正常结束",
@@ -326,8 +449,14 @@ for (const task of TASKS.filter(({ id }) => wanted.includes(id))) {
           found: hide(`${end ?? "没有结束"} ${conversation?.last?.failure?.message ?? ""}`.trim()),
         }),
       },
-      ...task.checks({ before, after }),
-      ...(await checked(page)),
+      ...task.checks({
+        before,
+        after,
+        ...(seen && { seen }),
+        ...(titleBefore && titleAfter && { title: { before: titleBefore, after: titleAfter } }),
+        ...(heard && { heard }),
+      }),
+      ...(await checked(page, format)),
     ];
     const picture = `${task.id}.png`;
     await contactSheet(page, join(out, picture));
@@ -351,5 +480,6 @@ for (const task of TASKS.filter(({ id }) => wanted.includes(id))) {
       picture,
     };
     writeFileSync(join(out, `${task.id}.json`), hide(JSON.stringify(result, null, 1)));
+    if (!isDone(result)) console.log(`${task.id}: not done, see its checks`);
   });
 }
