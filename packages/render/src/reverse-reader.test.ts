@@ -304,6 +304,52 @@ describe("reading a video backwards", () => {
     expect(video.open).toBe(0);
   });
 
+  it("takes small steps the other way without decoding everything again", async () => {
+    const video = new FakeVideo({ gop: 250 });
+    const budget = new FrameBudget(162 * SIZE);
+    const reader = readerOf(video, budget);
+    let index = 740;
+    const step = async (by: number) => {
+      index += by;
+      expect((await reader.at(index / FPS))?.timestamp).toBe((index - 1) / FPS);
+      expect(budget.held).toBeLessThanOrEqual(budget.limit);
+    };
+    for (let count = 0; count < 20; count += 1) await step(-1);
+    // The block before this one decodes into all the room there is, and waits for more.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Back and forth, over and over: all of it is still there.
+    const { reads, decoded } = video;
+    for (let round = 0; round < 10; round += 1) {
+      for (let count = 0; count < 8; count += 1) await step(1);
+      for (let count = 0; count < 8; count += 1) await step(-1);
+    }
+    expect(video.decoded).toBe(decoded);
+    // Further than that, it reads once for several steps, not once for each.
+    for (let count = 0; count < 16; count += 1) await step(1);
+    expect(video.reads - reads).toBeLessThanOrEqual(2);
+    await reader.close();
+    expect(video.open).toBe(0);
+  });
+
+  it("finds the frames that showed also over the start of a block, and of a stretch", async () => {
+    for (const [gop, room] of [
+      [30, 64],
+      [1, 64],
+      [250, 48],
+    ] as const) {
+      const video = new FakeVideo({ gop, count: 300 });
+      const reader = readerOf(video, new FrameBudget(room * SIZE));
+      for (let index = 300; index > 3; index -= 1) {
+        for (const at of [index, index - 1, index, index + 1, index + 2, index]) {
+          const moment = Math.min(at, 300) / FPS;
+          expect((await reader.at(moment))?.timestamp).toBe(video.shownAt(moment));
+        }
+      }
+      await reader.close();
+      expect(video.open).toBe(0);
+    }
+  });
+
   it("answers after what was read before it was given up", async () => {
     const video = new FakeVideo({ gop: 250 });
     const reader = readerOf(video, new FrameBudget(100 * SIZE));
@@ -366,6 +412,54 @@ describe("the memory of frames that are kept", () => {
     await first?.reader.close();
     for (const video of videos) expect(video.open).toBe(0);
     expect(budget.held).toBe(0);
+  });
+
+  it("skips nothing when others join or leave, whenever that is", async () => {
+    for (const [gop, room, joining] of [
+      [30, 40, 3],
+      [30, 40, 1],
+      [60, 25, 4],
+      [250, 162, 7],
+      [7, 12, 2],
+    ] as const) {
+      for (let when = 1; when < 100; when += 1) {
+        const video = new FakeVideo({ gop });
+        const budget = new FrameBudget(room * SIZE);
+        const reader = readerOf(video, budget);
+        const shares = [];
+        const given: (number | undefined)[] = [];
+        let mostHeld = 0;
+        for (let step = 0; step < 140; step += 1) {
+          if (step === when) {
+            for (let count = 0; count < joining; count += 1)
+              shares.push(budget.join(SIZE, () => {}));
+          }
+          if (step === when + 20) for (const share of shares) share.leave();
+          given.push((await reader.at((900 - step) / FPS))?.timestamp);
+          mostHeld = Math.max(mostHeld, budget.held);
+        }
+        expect(mostHeld).toBeLessThanOrEqual(budget.limit);
+        const all = Array.from({ length: 140 }, (_, step) => (899 - step) / FPS);
+        expect(given, `every ${gop}, room for ${room}, joined at ${when}`).toEqual(all);
+        await reader.close();
+        expect(video.open).toBe(0);
+      }
+    }
+  });
+
+  it("gets there when room runs out during a step the other way", async () => {
+    for (let when = 0; when < 400; when += 7) {
+      const video = new FakeVideo({ gop: 30 });
+      const budget = new FrameBudget(162 * SIZE);
+      const reader = readerOf(video, budget);
+      await reader.at(20);
+      const step = reader.at(20 + 5 / FPS);
+      for (let tick = 0; tick < when; tick += 1) await Promise.resolve();
+      for (let count = 0; count < 80; count += 1) budget.join(SIZE, () => {});
+      expect((await step)?.timestamp).toBe(604 / FPS);
+      await reader.close();
+      expect(video.open).toBe(0);
+    }
   });
 
   it("goes by how large frames are, once that shows", async () => {

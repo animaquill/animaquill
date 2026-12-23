@@ -33,6 +33,10 @@ const SPARE = 2;
 const STEPS_TO_READ_AHEAD = 2;
 /** As far as a read that is only being planned is taken to go, see `giveUpUnlessLeadsTo`. */
 const NEAR_SECONDS = 2;
+/** The last frames that showed stay, for somebody who goes a step the other way: so many at most, */
+const MOST_PAST = 8;
+/** and never more than this part of the room, because the blocks get smaller by them. */
+const PAST_PART = 1 / 16;
 
 /** Frames next to each other, decoded in one go. */
 interface Block<Frame> {
@@ -68,7 +72,8 @@ const bottomOf = <Frame extends TimedFrame>({ frames, from }: Block<Frame>) =>
  * Frames that are kept are copies. A decoder has only a few frames to write to, and stops for good
  * when they are all kept.
  *
- * Has the same questions as `VideoCursor`. For moments that go forwards, that one is the right one.
+ * Has the same questions as `VideoCursor`. For moments that go forwards, that one is the right one:
+ * this one only keeps a few frames that showed, so that a step the other way and back costs nothing.
  */
 export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
   readonly #source: ReverseSource<Sample>;
@@ -76,6 +81,10 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
   readonly #share: FrameShare;
   /** From the one that shows back. Only the last one can still be decoding. */
   readonly #blocks: Block<Frame>[] = [];
+  /** Frames that showed, right after the first block, in order. They go first when room is short. */
+  readonly #past: Frame[] = [];
+  /** Until when the last of them shows. */
+  #pastTo = 0;
   /** Reads that were stopped and still have something to close. */
   readonly #ending = new Set<Promise<void>>();
   /** Wakes the read that waits for room. */
@@ -175,14 +184,19 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
     const further = this.#last !== undefined && moment < this.#last - TIME_TOLERANCE;
     if (further) this.#steps += 1;
     else if (moment !== this.#last) this.#steps = 0;
+    const later = moment - (this.#last ?? moment);
+    // Whoever takes steps forwards takes more of them, and each would decode from the key frame.
+    const isStep = later > TIME_TOLERANCE && later < NEAR_SECONDS;
     this.#last = moment;
 
     while (round === this.#round) {
       const block = this.#blocks[0];
+      if (block?.done) this.#takeBack(block, moment);
       if (!block || moment > block.to + TIME_TOLERANCE) {
         this.#clear();
         this.#cold = true;
-        this.#read(moment);
+        // As many as there is room for now: it can have become less while an earlier one was read.
+        this.#read(moment, isStep ? this.#pastRoom : 0);
         continue;
       }
       if (!block.done) {
@@ -201,9 +215,7 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
       );
       const frame = block.frames[shows];
       if (frame) {
-        const used = block.frames.splice(shows + 1);
-        if (used[0]) block.to = used[0].timestamp;
-        for (const one of used) this.#drop(one);
+        this.#passBy(block, shows + 1);
         this.#readAhead();
         return frame;
       }
@@ -211,10 +223,46 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
       if (block.first && block.frames.length === 0) return undefined;
       moment = Math.min(moment, bottomOf(block));
       const { first: isFirst } = block;
+      this.#passBy(block, 0);
       this.#stop(block);
       if (isFirst) return undefined;
     }
     return undefined;
+  }
+
+  /** How many frames that showed may stay. */
+  get #pastRoom(): number {
+    return Math.min(Math.floor(this.#share.room * PAST_PART), MOST_PAST);
+  }
+
+  /** The frames of the first block from this one on have shown. */
+  #passBy(block: Block<Frame>, index: number): void {
+    const used = block.frames.splice(index);
+    if (!used[0]) return;
+    if (this.#past.length === 0) this.#pastTo = block.to;
+    block.to = used[0].timestamp;
+    this.#past.unshift(...used);
+    while (this.#past.length > this.#pastRoom) this.#forget();
+  }
+
+  /** Lets go of the frame that showed the longest ago. Says whether there was one. */
+  #forget(): boolean {
+    const frame = this.#past.pop();
+    if (!frame) return false;
+    this.#pastTo = frame.timestamp;
+    this.#drop(frame);
+    return true;
+  }
+
+  /** Puts frames that showed back into the first block, up to the one at a moment. */
+  #takeBack(block: Block<Frame>, moment: number): void {
+    if (moment > this.#pastTo + TIME_TOLERANCE) return;
+    while (moment > block.to + TIME_TOLERANCE) {
+      const frame = this.#past.shift();
+      if (!frame) return;
+      block.frames.push(frame);
+      block.to = this.#past[0]?.timestamp ?? this.#pastTo;
+    }
   }
 
   /** Starts on the block before the ones there are, while people play. */
@@ -228,7 +276,7 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
     if (to !== this.#failedAhead) this.#read(to);
   }
 
-  #read(to: number): void {
+  #read(to: number, ahead = 0): void {
     const block: Block<Frame> = {
       to,
       from: Number.NEGATIVE_INFINITY,
@@ -241,7 +289,7 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
       reading: Promise.resolve(),
     };
     this.#blocks.push(block);
-    const reading = this.#fill(block)
+    const reading = this.#fill(block, ahead)
       .catch((error: unknown) => {
         if (block.stopped) return;
         this.#stop(block);
@@ -257,30 +305,38 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
     reading.catch(() => {});
   }
 
-  /** When the frames of a block that ends here start, and until when the last of them shows. */
-  async #plan(to: number) {
-    const count = Math.max(this.#share.room - SPARE, 1);
+  /**
+   * When the frames of a block that ends here start, and until when the last of them shows. `ahead`
+   * says how many frames after the end to have too, as far as they decode along with the others.
+   */
+  async #plan(to: number, ahead: number) {
+    const count = Math.max(this.#share.room - SPARE - this.#pastRoom, 1);
     const last = to - TIME_TOLERANCE;
     const stretch = (await this.#source.stretchBefore(to)) ?? [];
     const own = stretch.filter((time) => time < last);
     if (own.length === 0) return undefined;
-    // The last frame shows until the next one starts, also at moments after the one asked for.
-    const until = stretch[own.length] ?? to;
-    if (own.length >= count) return { times: own.slice(-count), until };
+    // The last frame shows until the next one starts, also at moments after the one asked for. For
+    // the last one of the stretch that is not known here, so it cannot be one of those ahead.
+    const next = Math.min(own.length + ahead, Math.max(stretch.length - 1, own.length));
+    const until = stretch[next] ?? to;
+    const after = stretch.slice(own.length, next);
+    if (own.length >= count) return { times: [...own.slice(-count), ...after], until };
     let times = own;
     // More of them only as a whole: a part would decode everything before it, for nothing.
     for (;;) {
       const from = times[0] as number;
       const before = (await this.#source.stretchBefore(from)) ?? [];
       const isBefore = before.length > 0 && (before[0] as number) < from;
-      if (!isBefore || times.length + before.length > count) return { times, until };
+      if (!isBefore || times.length + before.length > count) {
+        return { times: [...times, ...after], until };
+      }
       times = [...before, ...times];
     }
   }
 
-  async #fill(block: Block<Frame>): Promise<void> {
+  async #fill(block: Block<Frame>, ahead: number): Promise<void> {
     const first = await this.#source.first();
-    const plan = await this.#plan(block.to);
+    const plan = await this.#plan(block.to, ahead);
     if (block.stopped) return;
     if (!plan) {
       block.first = true;
@@ -320,6 +376,7 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
 
   async #keep(block: Block<Frame>, sample: Sample): Promise<void> {
     while (!block.stopped && this.#share.held >= this.#share.room) {
+      if (block.wanted && this.#forget()) continue;
       const lowest = block.wanted ? block.frames.shift() : undefined;
       // Its own first ones make room: the last one is what somebody waits for.
       if (lowest) this.#drop(lowest, block);
@@ -347,12 +404,14 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
   /** Lets go of what is too much since there is less room: what would show last goes first. */
   #fit(): void {
     while (this.#share.held > this.#share.room) {
+      if (this.#forget()) continue;
       const block = this.#blocks.at(-1);
       // The frame that shows stays, whatever there is room for.
       if (!block || (block === this.#blocks[0] && block.frames.length <= 1)) break;
       const lowest = block.frames.shift();
       if (lowest) this.#drop(lowest, block);
-      else this.#stop(block);
+      // Without any it would pass for one that is used up, and its frames would never show.
+      if (block.frames.length === 0) this.#stop(block);
     }
     this.#wake?.();
   }
@@ -376,5 +435,6 @@ export class ReverseReader<Sample extends TimedFrame, Frame extends KeptFrame> {
 
   #clear(): void {
     for (let last = this.#blocks.at(-1); last; last = this.#blocks.at(-1)) this.#stop(last);
+    while (this.#forget());
   }
 }
