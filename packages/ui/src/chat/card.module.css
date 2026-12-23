@@ -273,8 +273,20 @@
   text-overflow: ellipsis;
 }
 
+/* The line goes past the text on both sides: over a single "0" it would read as another letter. */
 .gone .valueText {
-  text-decoration: line-through;
+  position: relative;
+  padding: 0 4px;
+}
+
+.gone .valueText::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: currentcolor;
+  content: "";
 }
 
 .swatch {
@@ -303,26 +315,41 @@
   text-decoration: line-through;
 }
 
-/* What can be done with a row shows once people are at it. Its room is always there, so that
-   nothing moves. */
+/* What can be done with a row shows once people are at it. Its room is always there, the same for
+   every row, so that nothing moves and the values are in line: where it is, then the way back. */
 .acts {
-  display: flex;
+  --act: calc(20px * var(--aq-size-scale));
+
+  display: grid;
   flex: none;
+  grid-template-columns: repeat(2, var(--act));
   gap: 2px;
-  justify-content: flex-end;
-  min-width: calc(20px * var(--aq-size-scale));
-  opacity: 0;
 }
 
-.line:hover > .acts,
-.acts:focus-within,
-.line[data-out] > .acts {
-  opacity: 1;
+.acts[data-pending] {
+  grid-template-columns: var(--act);
 }
 
-@media (hover: none) {
-  .acts {
-    opacity: 1;
+.acts .go {
+  grid-column: 1;
+}
+
+.acts .back {
+  grid-column: -2;
+}
+
+/* A place that went only in part has one more, for the part that went, which stays in sight. */
+.acts:has(.again) {
+  grid-template-columns: repeat(3, var(--act));
+}
+
+.acts .again {
+  grid-column: 2;
+}
+
+@media (hover: hover) {
+  .line:not(:hover, [data-out]) > .acts:not(:focus-within) .act:not(.again) {
+    opacity: 0;
   }
 }
 
