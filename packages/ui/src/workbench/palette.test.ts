@@ -61,7 +61,7 @@ describe("searching", () => {
     const { palette, actions, items } = await setup();
     actions.register(action("settings.open", "设置"));
     actions.register(action("project.importMedia", "导入素材"));
-    expect(palette.search("", t).map(({ action, group }) => [action.id, group])).toEqual([
+    expect(palette.search("", t).map((entry) => [entry.action.id, entry.group])).toEqual([
       ["project.importMedia", "common"],
       ["settings.open", "common"],
       ["view.open.timeline", "others"],

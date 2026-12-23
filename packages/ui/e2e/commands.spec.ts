@@ -212,7 +212,7 @@ test.describe("command palette", () => {
     await openPalette(page);
     await expect(palette(page).getByText("常用", { exact: true })).toBeVisible();
     await expect(options(page).nth(0)).toContainText("导入素材");
-    await expect(options(page).filter({ hasText: "导出视频" })).toBeInViewport();
+    await expect(options(page).filter({ hasText: "导出…" })).toBeInViewport();
     await expect(options(page).filter({ hasText: /项目属性：|设置：/ })).toHaveCount(0);
     await palette(page).screenshot({ path: test.info().outputPath("palette.png") });
     await input(page).fill("项目属性");
