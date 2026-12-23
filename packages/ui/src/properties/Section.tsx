@@ -24,7 +24,8 @@ function useNearScreen(ref: RefObject<HTMLElement | null>, eager: boolean): bool
     if (!element || typeof IntersectionObserver === "undefined") return;
     const root = element.closest<HTMLElement>("[data-scroll]");
     const observer = new IntersectionObserver(
-      ([entry]) => setNear(entry?.isIntersecting === true),
+      // Several can come at once, as when its tab comes up right away: the last is how it is now.
+      (entries) => setNear(entries.at(-1)?.isIntersecting === true),
       { root, rootMargin: NEAR_SCREEN },
     );
     observer.observe(element);
