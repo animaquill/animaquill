@@ -1,36 +1,4 @@
-import {
-  clipOffset,
-  clipStart,
-  entryOf,
-  INSTRUCTIONS_FILE,
-  INSTRUCTIONS_START,
-  ProjectStore,
-  aiTask,
-  buildRenderPlan,
-  clipEnd,
-  sceneSourceOf,
-  startingFiles,
-  withId,
-  type ClipState,
-  type ObjectRef,
-  type OperationCall,
-  type Origin,
-  type ProjectState,
-  type UndoResult,
-  placeOfNote,
-  madeSoundsOf,
-  revisionOfFiles,
-  soundFilesOf,
-  type ProblemSet,
-  type ProjectProblem,
-  usesOf,
-  objectKey,
-  objectOfPath,
-  type LatestChange,
-  type Path,
-  isFileBatch,
-  type UndoPart,
-} from "@animaquill/core";
+import { clipOffset, clipStart, entryOf, INSTRUCTIONS_FILE, INSTRUCTIONS_START, ProjectStore, aiTask, buildRenderPlan, clipEnd, sceneSourceOf, startingFiles, withId, type ClipState, type ObjectRef, type OperationCall, type Origin, type ProjectState, type UndoResult, placeOfNote, madeSoundsOf, revisionOfFiles, soundFilesOf, type ProblemSet, type ProjectProblem, usesOf, objectKey, objectOfPath, type LatestChange, type Path, isFileBatch, type UndoPart, withProjectNotes } from "@animaquill/core";
 import type { Conversation as ChatConversation } from "@animaquill/agent";
 import {
   aiRelayOf,
@@ -1377,6 +1345,16 @@ export class Workbench {
         type: "file.write",
         params: { path: INSTRUCTIONS_FILE, text: INSTRUCTIONS_START },
       })?.ok === true
+    );
+  }
+
+  /** Writes what AI is told of this very project into its AGENTS.md, which is made where it is not. */
+  setProjectNotes(notes: string): boolean {
+    const files = this.session.store?.getState().files;
+    const text = withProjectNotes(files?.[INSTRUCTIONS_FILE], notes);
+    return (
+      this.projectEdits.run({ type: "file.write", params: { path: INSTRUCTIONS_FILE, text } })
+        ?.ok === true
     );
   }
 

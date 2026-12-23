@@ -1,16 +1,25 @@
-import { INSTRUCTIONS_FILE, type ProjectStore } from "@animaquill/core";
+import {
+  INSTRUCTIONS_FILE,
+  type ProjectStore,
+  MAX_PROJECT_NOTES,
+  projectNotes,
+} from "@animaquill/core";
 import { useTranslation } from "react-i18next";
 import { useProject, useWorkbench } from "../app/context.ts";
-import { Group, Row } from "../project/parts.tsx";
+import { Group, Row, CommitText } from "../project/parts.tsx";
 import settings from "../settings/Settings.module.css";
+import project from "../project/Project.module.css";
+import styles from "./AgentsGroup.module.css";
 
 /** Whether the project has its instructions for AI. */
 export const hasInstructions = (files: Readonly<Record<string, unknown>> | undefined): boolean =>
   files !== undefined && Object.hasOwn(files, INSTRUCTIONS_FILE);
 
 /**
- * 给 AI 的说明: whether the project has AGENTS.md, opening it in the code tab, and adding one to a
- * project that has none. A project that has none gets none by itself: its folder is people's.
+ * 给 AI 的说明: what people and AI wrote down of how this project looks and is made, which AI reads
+ * in every conversation (`projectNotes` of its AGENTS.md), written right here. The rest of the file,
+ * which says how such projects work, is in the code tab. A project that has no such file gets one
+ * only once there is something to say in it: its folder is people's.
  */
 export function AgentsGroup({
   store,
@@ -23,37 +32,46 @@ export function AgentsGroup({
   const { t } = useTranslation();
   const state = useProject(store);
   if (!state) return null;
-  const has = hasInstructions(state.files);
+  const notes = projectNotes(state.files[INSTRUCTIONS_FILE]);
+  const over = [...notes].length > MAX_PROJECT_NOTES;
   return (
     <Group title={t("projectProps.groups.agents")}>
       <Row
         id="agents"
-        name={INSTRUCTIONS_FILE}
+        name={t("localAi.agents.notes")}
+        help={t("localAi.agents.notesHelp")}
+        wide
         below={
-          <span className={settings.status} data-testid="project-agents">
-            {has ? t("localAi.agents.has") : t("localAi.agents.none")}
-          </span>
+          <>
+            <CommitText
+              label={t("localAi.agents.notes")}
+              value={notes}
+              multiline
+              disabled={locked}
+              className={`${project.wideText} ${styles.notes}`}
+              placeholder={t("localAi.agents.placeholder")}
+              onCommit={(text) => workbench.setProjectNotes(text)}
+            />
+            <span className={styles.foot}>
+              {over && (
+                <span className={styles.over} data-testid="project-notes-over">
+                  {t("localAi.agents.over", { count: MAX_PROJECT_NOTES })}
+                </span>
+              )}
+              {hasInstructions(state.files) && (
+                <button
+                  type="button"
+                  className={settings.link}
+                  title={t("localAi.agents.openHelp")}
+                  onClick={() => workbench.openInstructions()}
+                >
+                  {t("localAi.agents.open")}
+                </button>
+              )}
+            </span>
+          </>
         }
-      >
-        {has ? (
-          <button
-            type="button"
-            className={settings.button}
-            onClick={() => workbench.openInstructions()}
-          >
-            {t("localAi.agents.open")}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={settings.button}
-            disabled={locked}
-            onClick={() => workbench.addInstructions()}
-          >
-            {t("localAi.agents.add")}
-          </button>
-        )}
-      </Row>
+      />
     </Group>
   );
 }

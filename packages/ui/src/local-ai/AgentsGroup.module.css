@@ -1,0 +1,21 @@
+/* 给 AI 的说明 in the project properties: a page to write on, and what goes with it below. */
+
+.notes {
+  min-height: 220px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin-top: 4px;
+}
+
+.over {
+  color: var(--aq-warning-text);
+}
+
+.foot > button {
+  margin-left: auto;
+}

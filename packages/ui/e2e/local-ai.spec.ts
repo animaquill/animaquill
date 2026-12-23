@@ -56,7 +56,7 @@ test.describe("a project only in the browser", () => {
 test.describe("on the start page", () => {
   test.use({ withProject: false });
 
-  test("new projects start with AGENTS.md unless that is off, and the properties add one", async ({
+  test("new projects start with AGENTS.md unless that is off, and the properties write one", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -73,12 +73,15 @@ test.describe("on the start page", () => {
     await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
     await page.getByRole("menu").getByRole("menuitem", { name: "项目属性…", exact: true }).click();
     await group.getByRole("button", { name: "给 AI 的说明", exact: true }).click();
-    await expect(props.getByTestId("project-agents")).toHaveText("还没有");
+    // No file in it yet: it gets one once there is something to say.
+    const notes = props.getByRole("textbox", { name: "这个项目的风格和要求" });
+    await expect(notes).toHaveValue("");
+    await expect(props.getByRole("button", { name: "打开 AGENTS.md" })).toHaveCount(0);
     await shot(page, "properties-none");
-    await props.getByRole("button", { name: "加一份" }).click();
-    await expect(props.getByTestId("project-agents")).toHaveText("已有");
+    await notes.fill("片头不超过 3 秒");
+    await notes.blur();
     await shot(page, "properties");
-    await props.getByRole("button", { name: "打开" }).click();
+    await props.getByRole("button", { name: "打开 AGENTS.md" }).click();
     await expect(props).toBeHidden();
     await expect(content(page, "code")).toContainText("Instructions for AI", { timeout: 10_000 });
   });
