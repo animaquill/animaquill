@@ -117,6 +117,99 @@ export const TEXT_STYLES = {
     },
     enter: "text-pop",
   },
+  banner: {
+    properties: {
+      "text.size": 96,
+      "text.weight": 900,
+      "text.color": "#111318",
+      "text.background.color": "#ffd43b",
+      "text.background.padding": 26,
+      "text.background.radius": 6,
+      "text.background.shape": "line",
+      "text.place": "center",
+    },
+    enter: "text-reveal",
+  },
+  comic: {
+    properties: {
+      "text.font": "霞鹜漫黑",
+      "text.size": 130,
+      "text.stroke.color": "#16181d",
+      "text.stroke.width": 20,
+      "text.shadow.color": "#ff5a36",
+      "text.shadow.x": 8,
+      "text.shadow.y": 9,
+      "text.shadow.blur": 0,
+      "text.place": "center",
+    },
+    enter: "text-pop",
+  },
+  round: {
+    properties: {
+      "text.font": "站酷庆科黄油体",
+      "text.size": 130,
+      "text.stroke.color": "#2f7bf6",
+      "text.stroke.width": 20,
+      "text.shadow.color": "#0b2a6b80",
+      "text.shadow.y": 8,
+      "text.shadow.blur": 14,
+      "text.place": "center",
+    },
+    enter: "text-pop",
+  },
+  neon: {
+    properties: {
+      "text.font": "站酷庆科黄油体",
+      "text.size": 130,
+      "text.color": "#fff0fb",
+      "text.spacing": 0.04,
+      "text.stroke.color": "#ff3dbb",
+      "text.stroke.width": 6,
+      "text.shadow.color": "#ff2fb4",
+      "text.shadow.y": 0,
+      "text.shadow.blur": 34,
+      "text.place": "center",
+    },
+    enter: "text-blur",
+  },
+  brush: {
+    properties: {
+      "text.font": "马善政毛笔楷书",
+      "text.size": 190,
+      "text.shadow.color": "#000000a6",
+      "text.shadow.y": 6,
+      "text.shadow.blur": 20,
+      "text.place": "center",
+    },
+    portrait: { "text.size": 170 },
+    enter: "text-fade",
+  },
+  gold: {
+    properties: {
+      "text.font": "Noto Serif SC",
+      "text.size": 120,
+      "text.weight": 900,
+      "text.color": "#ffdf94",
+      "text.spacing": 0.06,
+      "text.stroke.color": "#5a3208",
+      "text.stroke.width": 8,
+      "text.shadow.color": "#00000099",
+      "text.shadow.y": 8,
+      "text.shadow.blur": 18,
+      "text.place": "center",
+    },
+    enter: "text-spread",
+  },
+  light: {
+    properties: {
+      "text.size": 76,
+      "text.weight": 300,
+      "text.spacing": 0.3,
+      "text.shadow.color": "#00000066",
+      "text.place": "center",
+    },
+    enter: "text-spread",
+  },
   "caption-outline": {
     properties: { "text.size": 54, "text.stroke.color": "#000000", "text.place": "bottom" },
     portrait: { "text.size": 64 },
@@ -133,9 +226,20 @@ export const TEXT_STYLES = {
     },
     portrait: { "text.size": 60 },
   },
+  "caption-yellow": {
+    properties: {
+      "text.size": 56,
+      "text.color": "#ffe14d",
+      "text.stroke.color": "#000000",
+      "text.place": "bottom",
+    },
+    portrait: { "text.size": 66 },
+  },
 } as const satisfies Readonly<Record<string, TextStyle>>;
 
 export type TextStyleName = keyof typeof TEXT_STYLES;
+
+export const TEXT_STYLE_NAMES = Object.keys(TEXT_STYLES) as readonly TextStyleName[];
 
 /** What a look sets in a project, whose first format says which way its picture goes. */
 export function textStyleOf(state: ProjectState, name: TextStyleName): Properties {

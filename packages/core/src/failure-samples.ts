@@ -104,6 +104,15 @@ const CODES: { readonly [C in FailureCode]: CommandFailure & { readonly code: C 
     },
   },
   "text-not-found": { code: "text-not-found", params: { find: "你好" } },
+  "unknown-text-style": {
+    code: "unknown-text-style",
+    params: { style: "headline", known: ["title", "subtitle"] },
+  },
+  "unknown-font": {
+    code: "unknown-font",
+    params: { font: "微软雅黑", known: ["思源黑体", "得意黑"] },
+  },
+  "not-text": { code: "not-text", params: { kind: "clip", id: "c1" } },
   "not-subtitles": { code: "not-subtitles", params: {} },
   "not-adjacent": { code: "not-adjacent", params: { from: "c1", to: "c2", why: "gap" } },
   "last-section": { code: "last-section", params: { timeline: "main" } },

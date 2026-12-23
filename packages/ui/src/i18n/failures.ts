@@ -137,6 +137,7 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
     case "wrong-track":
     case "not-adjacent":
     case "asset-in-use":
+    case "not-text":
     case "entry-in-use":
     case "missing-entry":
     case "path-taken":
@@ -160,6 +161,12 @@ export function failureMessage(failure: CommandFailure, t: Translate = plainTran
         count,
       });
     }
+    case "unknown-text-style":
+    case "unknown-font":
+      return t(key, {
+        ...params,
+        known: ((params.known ?? []) as readonly string[]).join("、"),
+      });
     case "font-unavailable":
       return t(`${key}.${str(params.reason)}`, {
         fonts: ((params.fonts ?? []) as readonly string[]).join("、"),

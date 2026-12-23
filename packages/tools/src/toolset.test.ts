@@ -53,12 +53,12 @@ import type { Tool } from "./types.ts";
  * yet, such as versions of clips, added clip.setSpeed and clip.freeze, gave aq_render_frames
  * motion and safe, which says what it finds wrong, gave aq_check_run run, as it runs the code, and
  * has it say how the timeline played, found assets by their tags, gave scene.add template and params,
- * made titles and captions one kind of clip with eight operations of their own, says when tools are
+ * made titles and captions one kind of clip with ten operations of their own, says when tools are
  * of use, how times are given, and that AGENTS.md holds the notes of the project, added aq_export,
  * which exports the video and looks it over, has twelve templates for scenes, and gave clips
- * sourceEnd. It took 86 455 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
+ * sourceEnd. It took 87 100 (2026-12-23). It is a ceiling, so that the list does not grow unnoticed.
  */
-const MOST_CHARACTERS = 84_900;
+const MOST_CHARACTERS = 87_200;
 
 const listOf = (tools: Iterable<Tool>) =>
   [...tools].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));

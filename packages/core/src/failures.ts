@@ -296,6 +296,15 @@ export const FAILURES = {
   }),
   /** No caption that this is about says that. */
   "text-not-found": z.strictObject({ find: z.string() }),
+  /** There is no look of texts by this name: `known` are those there are. */
+  "unknown-text-style": z.strictObject({
+    style: z.string(),
+    known: z.array(z.string()).readonly(),
+  }),
+  /** Neither the project nor the editor has a font by this name: `known` are those there are. */
+  "unknown-font": z.strictObject({ font: z.string(), known: z.array(z.string()).readonly() }),
+  /** A clip that shows no text, or a track that holds none, where a text is asked for. */
+  "not-text": z.strictObject({ kind: z.enum(["clip", "track"]), id: z.string() }),
   /** Nothing in there reads as a subtitle of an SRT or WebVTT file. */
   "not-subtitles": none,
   /** A join needs two clips next to each other on one track; captions that merge do too. */

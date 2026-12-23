@@ -1,5 +1,6 @@
 import {
   Asset,
+  FontInfo,
   Clip,
   ClipSource,
   Duration,
@@ -206,6 +207,17 @@ import {
   writeFile,
 } from "./scene-edits.ts";
 import { codeUsingAsset } from "./scene-plan.ts";
+import {
+  TextAdd,
+  TextAdded,
+  TextRestyle,
+  TextRestyled,
+  addText,
+  checkFont,
+  renameFont,
+  replaceFont,
+  restyleTexts,
+} from "./text-edits.ts";
 import { usesOfFont } from "./text/fonts.ts";
 import { takeTheirs } from "./merge-files.ts";
 import { inherited, styledBy } from "./text/inherit.ts";
@@ -759,6 +771,7 @@ function editProperties(
         draft.delete(where);
       } else {
         checkWrite(path, saved, value);
+        checkFont(draft.state, path, value);
         owned.check(path, value);
         draft.set(where, value);
       }
@@ -1080,7 +1093,11 @@ const PROPERTY_FAILURES: readonly FailureCode[] = [
   "frozen-content",
 ];
 /** What `property.edit` can fail with, which can also be about a track. */
-const PROPERTY_EDIT_FAILURES: readonly FailureCode[] = [...PROPERTY_FAILURES, "wrong-target"];
+const PROPERTY_EDIT_FAILURES: readonly FailureCode[] = [
+  ...PROPERTY_FAILURES,
+  "wrong-target",
+  "unknown-font",
+];
 
 /** The clip that `clip.add` puts on a track, as its own fields: the format's, with an id to choose. */
 const AddedClip = ClipInput.shape;
@@ -1231,11 +1248,14 @@ export const OPERATIONS = [
         hash: z.string().optional(),
         size: z.number().optional(),
         info: MediaInfo.optional(),
+        /** By another family it goes for the texts in it as well. */
+        font: FontInfo.optional(),
       }),
     }),
     (draft, { asset, changes }) => {
       const found = entryOf(draft.state.assets, asset);
       if (!found) fail("not-found", { kind: "asset", id: asset });
+      if (changes.font) renameFont(draft, asset, changes.font.family);
       const defined: Record<string, unknown> = Object.fromEntries(
         Object.entries(changes).filter(([, value]) => value !== undefined),
       );
@@ -1250,21 +1270,31 @@ export const OPERATIONS = [
       group: "asset",
       result: Nothing,
       failures: ["not-found", "invalid-value"],
-      hiddenParams: ["changes.path", "changes.hash", "changes.size", "changes.info"].map(
-        (name) => ({ name, why: "human" }) as const,
-      ),
+      hiddenParams: [
+        "changes.path",
+        "changes.hash",
+        "changes.size",
+        "changes.info",
+        "changes.font",
+      ].map((name) => ({ name, why: "human" }) as const),
     },
   ),
 
   /** `withUses` takes the clips that use it along, in the same step, see `removeUses`. */
   define(
     "asset.remove",
-    "删除一个素材；withUses 为 true 时连同用它的片段一起删，否则还有片段在用时拒绝。",
-    z.strictObject({ asset: Id, withUses: z.boolean().optional() }),
-    (draft, { asset, withUses }) => {
+    "删除一个素材；withUses 为 true 时连同用它的片段一起删，否则还有片段在用时拒绝。字体可以用 replaceWith 写另一个字体的名字，用它的文字一起换过去。",
+    z.strictObject({
+      asset: Id,
+      withUses: z.boolean().optional(),
+      /** The font that texts in this one get instead, by its name. */
+      replaceWith: z.string().min(1).optional(),
+    }),
+    (draft, { asset, withUses, replaceWith }) => {
       if (!entryOf(draft.state.assets, asset)) fail("not-found", { kind: "asset", id: asset });
       const code = codeUsingAsset(draft.state, asset);
       if (code !== undefined) fail("asset-in-use", { asset, by: "code", file: code });
+      if (replaceWith !== undefined) replaceFont(draft, asset, replaceWith);
       // Text in a font does not go with the font.
       if (usesOfFont(draft.state, asset).length > 0) fail("asset-in-use", { asset, by: "text" });
       if (withUses) removeUses(draft, "asset", asset);
@@ -1273,7 +1303,11 @@ export const OPERATIONS = [
       }
       draft.delete(["assets", asset]);
     },
-    { group: "asset", result: Nothing, failures: ["not-found", "asset-in-use"] },
+    {
+      group: "asset",
+      result: Nothing,
+      failures: ["not-found", "asset-in-use", "invalid-value", "unknown-font"],
+    },
   ),
 
   define("scene.add", "新建一个 HTML 场景（代码生成的画面），连同它的文件。", SceneAdd, addScene, {
@@ -2552,6 +2586,46 @@ export const OPERATIONS = [
       group: "property",
       result: z.strictObject({ renamed: z.number() }),
       failures: ["not-found", "invalid-value", "path-taken", "not-animatable"],
+    },
+  ),
+
+  /** Text on the picture: a title, a name, a note. Captions are below. */
+  define(
+    "text.add",
+    "加一段画面上的文字：样式、位置、出现和消失的方式一次给齐；不写 track 就放在最前面的文字轨道上，没有空位就在最前面新建一条。",
+    TextAdd,
+    (draft, params) => {
+      return addText(draft, params, {
+        idIsFree: (timeline, id) => assertIdFree(timeline, id, "clip"),
+        value: (path, value) => checkWrite(path, undefined, value),
+      });
+    },
+    {
+      group: "text",
+      result: TextAdded,
+      failures: [
+        "not-found",
+        "id-taken",
+        "invalid-value",
+        "wrong-track",
+        "overlap",
+        "unknown-text-style",
+        "unknown-font",
+        "transition-missing",
+        "transition-unsupported",
+      ],
+    },
+  ),
+  define(
+    "text.style",
+    "给文字、字幕或整条字幕轨换样式，或照另一段文字的样子；只换长相，不动位置、文字和时间。",
+    TextRestyle,
+    restyleTexts,
+    {
+      group: "text",
+      result: TextRestyled,
+      failures: ["not-found", "invalid-value", "not-text", "unknown-text-style"],
+      separable: ({ clips }) => clips,
     },
   ),
 

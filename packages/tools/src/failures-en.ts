@@ -244,6 +244,14 @@ export const FAILURE_TEXTS: Texts = {
   },
   "text-not-found": ({ find }) =>
     `No caption that this is about has ${JSON.stringify(find)} in it; texts are compared as they are written, and those from the string tables are not looked at.`,
+  "unknown-text-style": ({ style, known }) =>
+    `There is no text style ${JSON.stringify(style)}; there are: ${known.join(", ")}.`,
+  "unknown-font": ({ font, known }) =>
+    `Neither the project nor the editor has a font ${JSON.stringify(font)}, and fonts of the computer are never used; there are: ${known.join(", ")}.`,
+  "not-text": ({ kind, id }) =>
+    kind === "track"
+      ? `Track ${id} holds no captions: a style goes on a whole track only for captions; on other tracks, on text clips (clips).`
+      : `Clip ${id} is no text: styles go on text clips, titles and captions.`,
   "not-subtitles": () =>
     'Nothing in there reads as a subtitle: SRT and WebVTT have lines such as "00:00:01,000 --> 00:00:03,500" with the text below.',
   "not-adjacent": ({ from, to, why }) =>

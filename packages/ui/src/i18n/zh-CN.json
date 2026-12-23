@@ -672,6 +672,12 @@
       "more": "有 {{count}} 处字幕会重叠，第一处差 {{by}} 秒：「{{first}}」和「{{second}}」"
     },
     "text-not-found": "字幕里没有「{{find}}」",
+    "unknown-text-style": "没有“{{style}}”这个文字样式。有的是：{{known}}",
+    "unknown-font": "没有“{{font}}”这个字体，先把它的文件导入进来。能用的有：{{known}}",
+    "not-text": {
+      "clip": "这个片段不是文字，不能用文字样式",
+      "track": "只有字幕轨道能整条换样式"
+    },
     "not-subtitles": "里面没有认得出的字幕，要是 SRT 或 WebVTT 文件",
     "overlap": {
       "plain": "这里已经有片段了：{{names}}",

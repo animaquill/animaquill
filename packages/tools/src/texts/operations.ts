@@ -169,7 +169,10 @@ export const OPERATION_TEXTS = {
 
   "ops.asset.remove.summary": "removes an asset, and with withUses the clips that use it",
   "ops.asset.remove.description":
-    "Takes an asset out of assets.json; its file stays in the project folder. While clips use it, it fails with asset-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges. While code refers to it with aq.asset, or text or code is in the font it is, it fails with asset-in-use whatever withUses says. dry_run lists everything it would remove.",
+    "Takes an asset out of assets.json; its file stays in the project folder. While clips use it, it fails with asset-in-use, unless withUses is true: then those clips go in the same step, with the joins at their edges. While code refers to it with aq.asset, or text or code is in the font it is, it fails with asset-in-use whatever withUses says; replaceWith, the name of another font, first has all text in that font use the other one. dry_run lists everything it would remove.",
+  "ops.asset.remove.params.replaceWith": "For a font: another for its texts, by name.",
+  "ops.asset.remove.errors.invalid-value": "replaceWith names the font that goes.",
+  "ops.asset.remove.errors.unknown-font": "There is no font by the name in replaceWith.",
   "ops.asset.remove.errors.not-found": "There is no asset with this id.",
   "ops.asset.remove.errors.asset-in-use":
     "Clips use the asset and withUses is not true, or the code of a scene refers to it (the error names the file).",
@@ -1237,6 +1240,8 @@ export const OPERATION_TEXTS = {
     "A property that cannot have keyframes gets them, such as fit, or any of a track of captions.",
   "ops.property.edit.errors.frozen-content":
     "Keyframes inside of what a frozen clip shows (param., object., element.): it stands still.",
+  "ops.property.edit.errors.unknown-font":
+    "text.font or text.second.font names a font that neither the project nor the editor has.",
   "ops.property.edit.errors.wrong-target":
     "An edit of a track or the master is about a property it does not have (a track of sound: audio.volume, audio.pan, effect.*; a track of captions: text.*, transform.*, opacity; the master: audio.volume, limit.on, limit.ceiling, effect.*), or about a track of video.",
   "ops.property.edit.examples": [
@@ -1318,6 +1323,60 @@ export const OPERATION_TEXTS = {
         timeline: "main",
         renames: [{ owner: { clip: "clip_title" }, from: "param.size", to: "param.fontSize" }],
       },
+    },
+  ],
+
+  "ops.text.add.summary": "puts a text on the picture: a title, a name, a note",
+  "ops.text.add.description":
+    "Adds a text over the picture as one step: a text clip on a video track, with a style, a place and a way to come and go. Without track it goes on the front video track where that holds only texts and is free at that time, and otherwise on a new video track in front of all; the result gives the clip and the track. A style sets how the text looks, its place, and how it comes in; what place, enter and properties say goes before it. For what is said, there are captions (caption.add).",
+  "ops.text.add.params.text": "What it says.",
+  "ops.text.add.params.start": "Start, seconds.",
+  "ops.text.add.params.duration": 'Seconds; "4" by default.',
+  "ops.text.add.params.track": "Default: the front one of texts, or a new one.",
+  "ops.text.add.params.style": '"title", "lower-third"…: topic "howto/text".',
+  "ops.text.add.params.place": "Part of the picture; default: that of the style.",
+  "ops.text.add.params.enter": 'How it comes: a type such as "text-rise", or a Transition.',
+  "ops.text.add.params.exit": "How it goes, as enter.",
+  "ops.text.add.params.emphasis": "Words that stand out.",
+  "ops.text.add.params.second": "Another language, below.",
+  "ops.text.add.params.properties": "Other properties, by path.",
+  "ops.text.add.errors.not-found": "There is no timeline or track with this id.",
+  "ops.text.add.errors.id-taken": "A section, track or clip of the timeline has this id already.",
+  "ops.text.add.errors.invalid-value": "A property or a value of a transition does not fit.",
+  "ops.text.add.errors.transition-missing": "There is no such transition for an edge.",
+  "ops.text.add.errors.transition-unsupported": "The transition is not for texts.",
+  "ops.text.add.errors.wrong-track": "The track is one of sound.",
+  "ops.text.add.errors.overlap": "Another clip is on that track at that time.",
+  "ops.text.add.errors.unknown-text-style": "There is no style by this name.",
+  "ops.text.add.errors.unknown-font": "There is no font by this name.",
+  "ops.text.add.examples": [
+    {
+      title: "A name at the lower left",
+      params: {
+        timeline: "main",
+        text: "Marie Curie\nPhysicist",
+        start: "2",
+        duration: "5",
+        style: "lower-third",
+      },
+    },
+  ],
+
+  "ops.text.style.summary": "gives texts another look, or that of another text",
+  "ops.text.style.description":
+    "Changes how text clips, captions or a whole track of captions look, and nothing else: words, times, place and transform stay. All of the old look goes, single properties too. A way of coming in that a style brought becomes that of the new style; one that was chosen stays. On a track it sets the look of all captions that say none themselves. style and from: one of the two; clips and track: one of the two.",
+  "ops.text.style.params.clips": "Text clips; or track.",
+  "ops.text.style.params.track": "A track of captions; or clips.",
+  "ops.text.style.params.style": 'Topic "howto/text"; or from.',
+  "ops.text.style.params.from": "A text to look like; or style.",
+  "ops.text.style.errors.not-found": "There is no timeline, track or clip with this id.",
+  "ops.text.style.errors.invalid-value": "A value of the look does not fit.",
+  "ops.text.style.errors.not-text": "A clip is no text, or the track is not one of captions.",
+  "ops.text.style.errors.unknown-text-style": "There is no style by this name.",
+  "ops.text.style.examples": [
+    {
+      title: "All captions of a track on a dark bar",
+      params: { timeline: "main", track: "track_captions", style: "caption-bar" },
     },
   ],
 

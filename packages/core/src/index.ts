@@ -65,6 +65,7 @@ export {
 } from "./curve.ts";
 export { subtitlesOf } from "./caption-edits.ts";
 export { isCaption } from "./caption-time.ts";
+export { TEXT_LENGTH, trackForText } from "./text-edits.ts";
 export { inherited, type Inherited } from "./text/inherit.ts";
 export { joinTexts, shareBefore } from "./text/divide.ts";
 export { readingTime, splitScript, textWidth } from "./text/script.ts";
@@ -111,6 +112,7 @@ export {
 } from "./text/source.ts";
 export {
   TEXT_STYLES,
+  TEXT_STYLE_NAMES,
   textMotionFor,
   textStyleOf,
   type TextStyle,

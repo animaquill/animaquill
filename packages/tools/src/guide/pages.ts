@@ -1,3 +1,4 @@
+import { TEXT_STYLE_NAMES, type TextStyleName } from "@animaquill/core";
 import { LIBRARIES } from "@animaquill/scene-kit";
 import { TEXT_STYLE, type PropertySpec } from "@animaquill/schema";
 import { CHOICES, DEFAULT_FONT, namesOf, type CatalogFont } from "@animaquill/fonts";
@@ -30,6 +31,28 @@ const lines = (...parts: readonly string[]) => parts.join("\n");
 const LIBRARY_IMPORTS = LIBRARIES.filter(({ pinned }) => !pinned)
   .map(({ example, about }) => `${example} (${about})`)
   .join("; ");
+
+/** What each style of texts is for, for AI, which picks one by it. */
+const TEXT_STYLE_USES: Readonly<Record<TextStyleName, string>> = {
+  title: "the title of a video or a chapter, large and bold in the middle",
+  subtitle: "a line under a title or at the top, smaller and quiet",
+  "lower-third": "a name and a role at the lower left, on a dark plate",
+  note: "a short remark at the upper right",
+  big: "one word or a few that hit, very large, in yellow with a black edge",
+  number: "a figure that carries the point, the largest",
+  quote: "words of somebody, in a serif",
+  variety: "loud, as in variety shows: thick, slanted, with a hard shadow",
+  banner: "dark on a yellow plate behind each line: news, tips",
+  comic: "a comic hand, white with a black edge and an orange shadow",
+  round: "soft and friendly, white with a blue edge",
+  neon: "a pink glow, for night, music and games",
+  brush: "Chinese brush writing, large",
+  gold: "a golden serif, for history and ceremonies",
+  light: "thin and wide apart, for calm openings and credits",
+  "caption-outline": "captions: white with a black edge",
+  "caption-bar": "captions: white on a dark bar",
+  "caption-yellow": "captions: yellow with a black edge",
+};
 
 /** What the properties of texts do, and what stands in for a default where there is none. */
 const TEXT_NOTES: Readonly<Record<string, string>> = {
@@ -565,6 +588,32 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
     ),
   },
   {
+    topic: "howto/text",
+    title: "text on the picture: adding titles, names and notes, and every style by name",
+    text: lines(
+      "# Text on the picture",
+      "",
+      'A title, a name or a note is a clip with text on a video track; tracks further on in the list are in front. What is said goes on a track of captions instead (topic "howto/captions").',
+      "",
+      "- text.add puts one there with a style, a place and a way to come and go. Without track it goes on the front video track where that holds only texts and is free, or on a new one in front of all.",
+      "- text.style changes how texts look, by a style or as another text looks (from); on a track of captions, all of them.",
+      '- clip.update with a source changes the words; property.edit single values, such as text.color (topic "types/TextProperties"), and transform.* moves it from its place.',
+      "- place is the part of the picture a text sticks to, clear of the edge, in every aspect ratio: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right.",
+      "- Lines break where the picture ends, or at transform.width; a new line in the text is a new line.",
+      "",
+      "Styles:",
+      ...TEXT_STYLE_NAMES.map((name) => `- ${name}: ${TEXT_STYLE_USES[name]}`),
+      "",
+      "A style is values of text.*: once it is there they can be changed one by one. Its fonts come into the project with it.",
+      "",
+      "Examples (illustrative; their ids come from a sample project):",
+      "A title, and after it a name at the lower left that fades out:",
+      '[{"op":"text.add","timeline":"main","text":"Why is the sky blue?","start":"0","duration":"3","style":"title"},{"op":"text.add","timeline":"main","text":"Marie Curie\\nPhysicist","start":"3.5","duration":"5","style":"lower-third","exit":"text-fade"}]',
+      "All captions of a track in yellow, and one of them on a dark bar:",
+      '[{"op":"text.style","timeline":"main","clips":["clip_line"],"style":"caption-bar"},{"op":"text.style","timeline":"main","track":"track_captions","style":"caption-yellow"}]',
+    ),
+  },
+  {
     topic: "howto/captions",
     title: "captions: writing many, timing, SRT and WebVTT files, how they look, and other edits",
     text: lines(
@@ -580,7 +629,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       'Reading them: aq_timeline_read lists captions after the other clips, each with its whole text; tracks and from and to narrow it. With as "srt" or "vtt" it gives them as the text of such a file.',
       "",
-      'How they look: the properties of the track (owner {"track":…} in property.edit) are for all of its captions, and those of one caption for that one: text.*, transform.* and opacity (topic "types/TextProperties"). A new track has white text with a black stroke near the lower edge. track.update sets how all of them come and go.',
+      'How they look: the properties of the track (owner {"track":…} in property.edit) are for all of its captions, and those of one caption for that one: text.*, transform.* and opacity (topic "types/TextProperties"). A new track has white text with a black stroke near the lower edge; text.style gives a track another style (topic "howto/text"). track.update sets how all of them come and go.',
       "",
       "What edits of other clips do to captions: they are not cut in two, not there twice and not in the way. Where time is taken out (clip.remove, clip.trim and timeline.removeRange with ripple, timeline.closeGap) a caption loses just that time and what follows moves back; one with all of its time in there goes, and the result says which. Where time is put in, or a clip lands on the middle of a caption, it stays whole on the side where more of it is. rippleTracks without the track of captions leaves them where they are.",
       "",
