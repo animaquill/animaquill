@@ -32,11 +32,14 @@ async function leadsTo(page: Page, name: string): Promise<string> {
 
 test("has the guide, the keys, what is new, where to say what is wrong, and about", async ({
   page,
+  devPage,
 }) => {
   await openHelp(page);
   await expect(menu(page).getByRole("menuitem")).toHaveText([
     "使用说明",
     "快捷键",
+    // The site has examples, and the development page none.
+    ...(devPage ? [] : ["打开示例项目"]),
     "连接电脑上的 AI 工具",
     "更新记录",
     "反馈问题",
@@ -62,16 +65,21 @@ test("has the guide, the keys, what is new, where to say what is wrong, and abou
 test.describe("on the start page", () => {
   test.use({ withProject: false });
 
-  test("has no panel of a project, and about has the source and the licenses", async ({ page }) => {
+  test("has no panel of a project, and about has the source and the licenses", async ({
+    page,
+    devPage,
+  }) => {
     await openHelp(page);
     await expect(item(page, "使用说明")).toBeVisible();
     await expect(item(page, "运行情况")).toHaveCount(0);
     await item(page, "关于 AnimaQuill").click();
     const about = settingsOf(page);
     await expect(about.getByTestId("settings-version")).toBeVisible();
+    // A version that is out leads to the source of that one.
+    const source = devPage ? REPOSITORY : new RegExp(`^${REPOSITORY}/tree/v\\d+\\.\\d+\\.\\d+$`);
     await expect(about.locator('[data-setting="about.source"]').getByRole("link")).toHaveAttribute(
       "href",
-      REPOSITORY,
+      source,
     );
     const license = about.locator('[data-setting="about.license"]');
     await expect(license.getByRole("link", { name: "AGPL-3.0" })).toHaveAttribute(

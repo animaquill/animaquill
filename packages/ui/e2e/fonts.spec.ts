@@ -18,7 +18,7 @@ import {
   projectFolder,
   test,
 } from "./scene-support.ts";
-import { chooseFromMenu, editorReady, showTab } from "./support.ts";
+import { chooseFromMenu, editorReady, needsDevPage, showTab } from "./support.ts";
 
 /**
  * The fonts of the editor: a scene that names one looks the same on every computer, whatever fonts
@@ -189,7 +189,9 @@ test("a font drawn on a canvas is not made bolder, takes what it lacks from the 
 
 test("what people type while a saved file waits for its font stays, and is no conflict", async ({
   page,
+  devPage,
 }) => {
+  test.skip(!devPage, needsDevPage("window.aqState"));
   test.setTimeout(120_000);
   const come = Promise.withResolvers<void>();
   await page.route(FONT_FILES, async (route) => {
@@ -282,7 +284,9 @@ const STYLE = `h1 { font-family: "得意黑" }`;
 
 test("what AI writes in a font brings its file along, and one undo takes both back", async ({
   page,
+  devPage,
 }) => {
+  test.skip(!devPage, needsDevPage("window.aqState"));
   test.setTimeout(120_000);
   await importFolder(page, projectFolder({ a: { "index.html": "<p>A</p>" } }, [{}]));
   const ask = await modelWrites(page, PATH, STYLE);
@@ -299,8 +303,10 @@ test("what AI writes in a font brings its file along, and one undo takes both ba
 
 test("a font that does not come, or is not the one it says, leaves the project as it was", async ({
   page,
+  devPage,
   problems: said,
 }) => {
+  test.skip(!devPage, needsDevPage("window.aqState"));
   test.setTimeout(120_000);
   let answer: "nothing" | "another" = "nothing";
   await page.route(FONT_FILES, (route) =>

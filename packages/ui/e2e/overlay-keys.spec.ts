@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import { field, panel, placeImage } from "./property-helpers.ts";
-import { content, expect, showTab, test } from "./support.ts";
+import { content, devPageOnly, expect, showTab, test } from "./support.ts";
 import { execute } from "./undo-support.ts";
 
 /** Moving what is selected on the picture with Ctrl and the arrow keys. */
+
+devPageOnly("window.aqState and window.aqExecute");
 
 interface State {
   readonly timelines: Record<

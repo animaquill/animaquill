@@ -4,6 +4,7 @@ import { needsPlainStage, reopenForScenes, sceneFrames } from "./scene-support.t
 import {
   content,
   expect,
+  needsDevPage,
   openTimelineMenu,
   pickScene,
   scenePicker as picker,
@@ -114,8 +115,10 @@ test("the next scene goes after the one at the playhead", async ({ page }) => {
 
 test("a template brings only the font of its theme, and another theme brings its own", async ({
   page,
+  devPage,
   problems: errors,
 }) => {
+  test.skip(!devPage, needsDevPage("window.aqState"));
   test.setTimeout(120_000);
   await reopenForScenes(page);
   const fonts = () =>
@@ -334,7 +337,8 @@ test.describe("another look for a clip", () => {
     await expect(clips(page).first()).toHaveAccessibleName(/标题开场/);
   });
 
-  test("asks first where the code was changed", async ({ page }) => {
+  test("asks first where the code was changed", async ({ page, devPage }) => {
+    test.skip(!devPage, needsDevPage("window.aqState and window.aqExecute"));
     await open(page);
     await pickScene(page, "标题开场");
     await expect(words(page, "标题")).toBeFocused();
@@ -371,7 +375,8 @@ test.describe("an upright project", () => {
   });
 });
 
-test("a list of a scene takes a line each, and Ctrl+Enter is done", async ({ page }) => {
+test("a list of a scene takes a line each, and Ctrl+Enter is done", async ({ page, devPage }) => {
+  test.skip(!devPage, needsDevPage("window.aqState and window.aqExecute"));
   await open(page);
   await pickScene(page, "空白");
   await expect(words(page, "标题")).toBeFocused();

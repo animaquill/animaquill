@@ -22,8 +22,8 @@ export async function openFile(page: Page, name: string): Promise<void> {
 
 /** Puts the cursor in the editor and replaces everything, the way people do. */
 export async function replaceAll(page: Page, typed: string): Promise<void> {
-  // Not in the middle, where the swatch of a colour can be: the pointer on it opens the picker.
-  await lines(page).click({ position: { x: 4, y: 8 } });
+  // Not in the code: it may be scrolled to a side, and the swatch of a colour opens the picker.
+  await code(page).locator(".margin .line-numbers").first().click();
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Delete");
   // Typing brackets and quotes one by one gets closed for you, which is not what this is about.

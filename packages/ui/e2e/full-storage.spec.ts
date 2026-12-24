@@ -4,11 +4,13 @@
  */
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { content, expect, tab, test, waitSaved } from "./support.ts";
+import { content, devPageOnly, expect, tab, test, waitSaved } from "./support.ts";
 
 const CLIP = fileURLToPath(new URL("fixtures/clip.mp4", import.meta.url));
 
 test.use({ onDisk: true });
+
+devPageOnly("window.aqExecute");
 
 /** Whether every write to what the browser keeps fails, as it does on a full disk. */
 const full = (page: Page, value: boolean) =>

@@ -336,10 +336,13 @@ test("a service that never answers: people stop it, or it gives up, and the key 
 test("a program on this computer: connected at once, a command where it lets no page in", async ({
   page,
   problems,
+  devPage,
 }) => {
   await pretend(page, "http://localhost:11434", { closed: true, models: ["qwen3-vl:8b"] });
   await setup(page).getByTestId("ai-setup-more").click();
   await card(page, "ollama").getByRole("button").first().click();
+  // The browser asks people before a page of the web gets to this computer, and the card says so.
+  if (!devPage) await card(page, "ollama").getByTestId("ai-connect-go").click();
   await expect(failed(page)).toHaveAttribute("data-reason", "local");
   await expect(card(page, "ollama")).toContainText("OLLAMA_ORIGINS");
   await expect(card(page, "ollama")).toContainText(new URL(page.url()).origin);

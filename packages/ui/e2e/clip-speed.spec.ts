@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { clips as clipsOn, row as rowOf } from "./property-helpers.ts";
 import { encodeIn, hashOf } from "./proxy-support.ts";
 import { canCapture, expect, goTo, test } from "./scene-support.ts";
-import { showTab, content } from "./support.ts";
+import { content, needsDevPage, showTab } from "./support.ts";
 import {
   BARS,
   MOVING,
@@ -229,7 +229,11 @@ test.describe("clips that start over", () => {
     }
   });
 
-  test("are switched on in the properties, a video along with its sound", async ({ page }) => {
+  test("are switched on in the properties, a video along with its sound", async ({
+    page,
+    devPage,
+  }) => {
+    test.skip(!devPage, needsDevPage("window.aqState"));
     const video = await encodeIn(page, SHAPE, 30);
     const tone = clapAndTone();
     const info = { ...SHAPE, fps: "30", duration: "1" };

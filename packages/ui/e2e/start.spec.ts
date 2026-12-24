@@ -10,7 +10,15 @@ import {
   sidebar,
   statusOf,
 } from "./start-support.ts";
-import { chooseFromMenu, createProject, editorReady, expect, tab, test } from "./support.ts";
+import {
+  chooseFromMenu,
+  createProject,
+  editorReady,
+  expect,
+  needsDevPage,
+  tab,
+  test,
+} from "./support.ts";
 
 /**
  * The start page, "作品墙": its views, the cards and what they offer, organising
@@ -348,7 +356,9 @@ test.describe("the start page in a browser without folders", () => {
 
   test("renames once, however the field is left, and says once why a locked one cannot be", async ({
     page,
+    devPage,
   }) => {
+    test.skip(!devPage, needsDevPage("window.aqSave and window.aqExecute"));
     await createProject(page, "片头");
     await page.evaluate(() => (window as unknown as { aqSave: () => Promise<void> }).aqSave());
     const before = await updatesIn(page);

@@ -1,11 +1,13 @@
 import type { Page } from "@playwright/test";
 import { clips } from "./property-helpers.ts";
-import { content, createProject, expect, pickScene, test } from "./support.ts";
+import { content, createProject, devPageOnly, expect, pickScene, test } from "./support.ts";
 import { execute } from "./undo-support.ts";
 
 /** The tools of the timeline in a window that gets narrow, with a clip that brings all of them. */
 
 test.use({ withProject: false, layout: "first" });
+
+devPageOnly("window.aqState and window.aqExecute");
 
 const bar = (page: Page) => content(page, "timeline").getByRole("toolbar", { name: "时间轴工具" });
 

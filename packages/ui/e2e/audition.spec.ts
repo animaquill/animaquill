@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { reopenForScenes } from "./scene-support.ts";
-import { content, expect, newAsset, resourcesIn, showTab, test } from "./support.ts";
+import { content, expect, needsDevPage, newAsset, resourcesIn, showTab, test } from "./support.ts";
 
 /** Seeing and hearing what a project has before it is used, and bringing files in. */
 
@@ -231,7 +231,8 @@ async function wordsInDetails(page: Page): Promise<string> {
   return (await Promise.all(words)).join(" ");
 }
 
-test("the details show a scene as it is once its code changed", async ({ page }) => {
+test("the details show a scene as it is once its code changed", async ({ page, devPage }) => {
+  test.skip(!devPage, needsDevPage("window.aqState and window.aqExecute"));
   await reopenForScenes(page);
   await newAsset(page, "场景");
   await item(page, "场景 1").click({ modifiers: ["ControlOrMeta"] });

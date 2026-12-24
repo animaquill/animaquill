@@ -1,9 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { field, goTo, keyButton, placeImage, typeInto } from "./property-helpers.ts";
-import { content, expect, showTab, test } from "./support.ts";
+import { content, devPageOnly, expect, showTab, test } from "./support.ts";
 import { execute } from "./undo-support.ts";
 
 /** What people move on the picture shows in the properties while they move it. */
+
+devPageOnly("window.aqState and window.aqExecute");
 
 interface Place {
   readonly x: number;

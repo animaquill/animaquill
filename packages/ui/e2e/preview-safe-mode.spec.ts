@@ -21,7 +21,7 @@ import {
   test,
 } from "./scene-support.ts";
 import { cardMenu } from "./start-support.ts";
-import { chooseFromMenu, editorReady, newAsset, showTab } from "./support.ts";
+import { chooseFromMenu, editorReady, needsDevPage, newAsset, showTab } from "./support.ts";
 
 /**
  * A project whose scenes take the page down opens the next time without them: the rest of the
@@ -109,8 +109,10 @@ const isFine = (page: Page) =>
 
 test("after a crash the editor opens without the scenes that ran, every time, until their code changes", async ({
   page,
+  devPage,
   context,
 }) => {
+  test.skip(!devPage, needsDevPage("window.aqExecute"));
   const address = await openHanging(page);
   await crash(page);
 
