@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { needsDevPage } from "./support.ts";
 
 /*
  * The parts every panel is made of (`src/parts`), on the page that shows them all
@@ -6,6 +7,11 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 const steps = (page: Page) => page.getByTestId("numbers");
+
+test.skip(
+  ({ baseURL }) => baseURL !== undefined && !baseURL.startsWith("http://localhost"),
+  needsDevPage("a page with the parts"),
+);
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });

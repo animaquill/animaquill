@@ -4,8 +4,9 @@ import { expect, it } from "vitest";
 
 /**
  * The browser tests run against the site too, after a release, and there is no `window.aqState` and
- * the like on it, which `dev/main.tsx` makes for tests. A file that uses one says which of its tests
- * need the development page (`devPageOnly`, `needsDevPage`), or they all fail there for no reason.
+ * the like on it, which `dev/main.tsx` makes for tests, nor the other pages of `dev`. A file that
+ * uses one says which of its tests need the development page (`devPageOnly`, `needsDevPage`), or
+ * they all fail there for no reason.
  */
 
 const UI = new URL("..", import.meta.url).pathname;
@@ -16,8 +17,12 @@ const withoutComments = (text: string) =>
   text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
 
 it("browser tests that need the development page say so", () => {
-  const made = [...read("dev/main.tsx").matchAll(/\baq[A-Z]\w+(?=:)/g)].map(([name]) => name);
-  expect(made).toContain("aqState");
+  const hooks = [...read("dev/main.tsx").matchAll(/\baq[A-Z]\w+(?=:)/g)].map(([name]) => name);
+  const pages = readdirSync(join(UI, "dev")).filter(
+    (name) => name.endsWith(".html") && !["index.html", "compositor.html"].includes(name),
+  );
+  const made = [...hooks, ...pages];
+  expect(made).toEqual(expect.arrayContaining(["aqState", "parts.html"]));
   const files = readdirSync(join(UI, "e2e")).filter((name) => name.endsWith(".ts"));
   /** What a test takes from another file that uses one of them, by the name it has there. */
   const helpers = files
