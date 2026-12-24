@@ -485,7 +485,8 @@ test.describe("a project that travels", () => {
     await expect.poll(() => isRed(page)).toBe(true);
 
     await chooseFrom(page, "文件", "关闭项目");
-    await expect(page.getByRole("listitem")).toHaveCount(2);
+    // The site has the examples there as well.
+    await expect(page.locator("li[data-project]")).toHaveCount(2);
     await page.getByRole("link", { name: /^原来的项目/ }).click();
     await expect(page.locator("footer").getByRole("button", { name: "原来的项目" })).toBeVisible();
     await showTab(page, "timeline");
@@ -734,6 +735,8 @@ test.describe("a folder with something wrong with it", () => {
     await buildProject(page);
     await exportProject(page);
     folder = await toDisk(page, "chosen/测试项目");
+    // The three files, and what is drawn of the video and of the sound, which is kept once it is made.
+    await expect.poll(async () => (await stored(page)).media).toBe(5);
   });
 
   /** The project that is open is the one from before, with all of it there. */
