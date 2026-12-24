@@ -267,6 +267,9 @@ test("the file plays right where it says that it is done", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
   await expect(exportButton(page)).toHaveAttribute("data-state", "done", { timeout: 90_000 });
   await exportButton(page).click();
+  // Of a place people picked the page knows only the name, which is said once.
+  await expect(dialog(page).getByText(/\.mp4$/u)).toHaveCount(1);
+  await expect(dialog(page).getByRole("button", { name: "复制位置" })).toHaveCount(0);
   await dialog(page).getByRole("button", { name: "播放", exact: true }).click();
   const player = dialog(page).locator("video");
   await expect
