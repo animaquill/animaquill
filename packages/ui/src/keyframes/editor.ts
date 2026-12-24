@@ -208,7 +208,10 @@ interface Inspected {
   readonly state: ProjectState | undefined;
   readonly frame: number;
   readonly changes: unknown;
-  readonly rows: Map<string, { box: ClipBox; held: unknown; inspected: InspectedProperty }>;
+  readonly rows: Map<
+    string,
+    { box: ClipBox; spec: PropertySpec; held: unknown; inspected: InspectedProperty }
+  >;
 }
 
 const RANGES: readonly ListRange[] = ["here", "all", "keyed"];
@@ -747,10 +750,11 @@ export class KeyframeEditor {
     // What people move on the picture reads as it is there, and only that is looked at again.
     const onPicture = this.#writer.getOnPicture();
     const held = onPicture.get(box.id)?.has(spec.path) ? onPicture : undefined;
-    if (known?.box === box && known.held === held) return known.inspected;
+    // A scene says what its properties are once it runs: until then they are guessed.
+    if (known?.box === box && known.spec === spec && known.held === held) return known.inspected;
     const view = { look: held ? lookWith(look, held) : look, comparing };
     const inspected = inspectProperty(state, model, box, spec, frame, view);
-    rows.set(id, { box, held, inspected });
+    rows.set(id, { box, spec, held, inspected });
     return inspected;
   }
 

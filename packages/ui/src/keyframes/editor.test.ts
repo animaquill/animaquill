@@ -3158,8 +3158,11 @@ describe("parts of a vector", () => {
   const whole = laneOf("c", P);
   const part = (index: number) => `${whole}#${index}`;
 
-  /** A scene with a ball at [0, 100] at 1 second and at [200, 50] at 3, all of it open. */
-  async function vector() {
+  /**
+   * A scene with a ball at [0, 100] at 1 second and at [200, 50] at 3, all of it open. `say` is what
+   * the scene says of it, which it has not before it runs.
+   */
+  async function vector({ said = true } = {}) {
     const registrations = new SceneRegistrations();
     const setting = await setup({ trying: false, registrations });
     const { store, addClip, edit, keyframes, panel, timeline } = setting;
@@ -3174,26 +3177,33 @@ describe("parts of a vector", () => {
     if (!added.ok) throw new Error(`${added.error.code}: ${JSON.stringify(added.error.params)}`);
     addClip("c", 0, 8, { source: { kind: "scene", scene: "s" } });
     const revision = sceneSourceOf(store.getState(), "s")?.revision as string;
-    registrations.note(revision, {
-      objects: [
-        {
-          id: "ball",
-          name: "球",
-          properties: [{ path: "pos", name: "位置", type: "vec2", unit: "world", default: [0, 0] }],
-        },
-      ],
-      elements: [],
-      complete: true,
-    });
+    const say = () =>
+      registrations.note(revision, {
+        objects: [
+          {
+            id: "ball",
+            name: "球",
+            properties: [
+              { path: "pos", name: "位置", type: "vec2", unit: "world", default: [0, 0] },
+            ],
+          },
+        ],
+        elements: [],
+        complete: true,
+      });
+    if (said) say();
     edit(
       { owner: { clip: "c" }, path: P, op: "setKey", time: "1", value: [0, 100] },
       { owner: { clip: "c" }, path: P, op: "setKey", time: "3", value: [200, 50] },
     );
-    for (let opening = true; opening;) {
-      const closed = panel.lanes.find((lane) => lane.canOpen && !lane.open);
-      if (closed) panel.toggleLane(closed);
-      opening = closed !== undefined;
-    }
+    const openAll = () => {
+      for (let opening = true; opening;) {
+        const closed = panel.lanes.find((lane) => lane.canOpen && !lane.open);
+        if (closed) panel.toggleLane(closed);
+        opening = closed !== undefined;
+      }
+    };
+    openAll();
     const key = (lane: string, seconds: number, extra: Partial<Pointer> = {}): Pointer => {
       const found = panel
         .visibleKeys(50)
@@ -3207,8 +3217,22 @@ describe("parts of a vector", () => {
       return (keyframes.shown(box.clip).properties?.[P] as Animation | undefined)?.keys ?? [];
     };
     const values = () => keysNow().map(({ time, value }) => [time, value]);
-    return { ...setting, key, keysNow, values };
+    return { ...setting, key, keysNow, values, say, openAll };
   }
+
+  it("is a vector as soon as the scene says so, without anything else changing", async () => {
+    const { panel, keyframes, say, openAll } = await vector({ said: false });
+    /** What its row is about, and what the fields in it are made from. */
+    const types = () => {
+      const row = panel.lanes.find(({ node }) => node.kind === "property" && node.spec.path === P);
+      if (!row?.box || row.node.kind !== "property") throw new Error("no row");
+      return [row.node.spec.type, keyframes.inspect(row.box, row.node.spec)?.row.spec.type];
+    };
+    expect(types()).toEqual(["numbers", "numbers"]);
+    say();
+    openAll();
+    expect(types()).toEqual(["vec2", "vec2"]);
+  });
 
   it("has a row for each part under the row of the vector, which has no curve of its own", async () => {
     const { panel, keyframes, lane } = await vector();
