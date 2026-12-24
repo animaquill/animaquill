@@ -4812,6 +4812,7 @@
       "contextFull": "上下文满了。",
       "cut": "{{service}} 答到一半断了。",
       "blocked": "{{service}} 不让网页直接连，在电脑上运行 AnimaQuill 就能用。",
+      "blockedPlain": "浏览器不让网页连这个 http:// 地址，在电脑上运行 AnimaQuill 就能用。",
       "offline": "断网了。",
       "networkAbroad": "连不上 {{service}}，先确认能访问国外。",
       "unseen": "连不上 {{service}}，多半是 key 不对。",

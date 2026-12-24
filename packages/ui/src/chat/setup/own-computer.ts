@@ -1,3 +1,4 @@
+import { isThisComputer } from "@animaquill/agent";
 import type { GuideSystem } from "../../local-ai/guide.ts";
 
 /** What starts the editor on people's own computer, from where every service can be reached. */
@@ -27,10 +28,6 @@ export function allowCommand(
       return `OLLAMA_ORIGINS="${origin}" ollama serve`;
   }
 }
-
-/** Whether a name is one of this very computer. */
-export const isThisComputer = (hostname: string): boolean =>
-  /^(?:localhost|.*\.localhost|127\.[\d.]+|\[::1\])$/.test(hostname);
 
 /**
  * Whether the browser will ask people before this page may talk to a program on this computer:

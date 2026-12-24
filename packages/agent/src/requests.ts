@@ -1,3 +1,5 @@
+import { isThisComputer } from "./nearby.ts";
+
 /**
  * What the libraries of the protocols say about themselves: who they are, how often they tried. No
  * service needs it, and some (Kimi, Fireworks) let a page send only the key and the type of what
@@ -36,7 +38,20 @@ export function withoutChatter(send: typeof fetch): typeof fetch {
   };
 }
 
+/**
+ * What a request over plain http needs besides from a page over https: saying that it goes to the
+ * local network (Local Network Access). The browser then asks people whether the page may, once;
+ * without it, a name such as `nas` is taken for one of the internet, and blocked.
+ */
+function nearby(input: RequestInfo | URL): object | undefined {
+  const page = globalThis.location;
+  if (page?.protocol !== "https:") return undefined;
+  const url = new URL(input instanceof Request ? input.url : input, page.href);
+  if (url.protocol !== "http:" || isThisComputer(url.hostname)) return undefined;
+  return { targetAddressSpace: "local" };
+}
+
 /** Requests straight from the page to the service. */
 export const plainFetch: typeof fetch = withoutChatter((input, init) =>
-  globalThis.fetch(input, init),
+  globalThis.fetch(input, { ...init, ...nearby(input) }),
 );

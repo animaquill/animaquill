@@ -1,4 +1,6 @@
 import {
+  isNearby,
+  isThisComputer,
   kindOf,
   timedOut,
   type FailureKind,
@@ -7,7 +9,6 @@ import {
 } from "@animaquill/agent";
 import type { TFunction } from "i18next";
 import { blocksBrowsers, relayTroubleIn } from "./reach.ts";
-import { isThisComputer } from "./setup/own-computer.ts";
 
 /** Where a sentence names the service it could not talk to, and the service has no name known. */
 const NO_NAME = "\uE000";
@@ -15,8 +16,8 @@ const NO_NAME = "\uE000";
 /**
  * Why a task failed, as the card of the failure tells it apart: the kinds of `ServiceFailure`, and
  * what a page that could not read an answer may have run into, each with a way out of its own:
- * this computer is offline; the service answers no page at all ("blocked"), or not when it refuses
- * a key ("unseen"); a program on this computer does not let the page in or is not there ("local");
+ * this computer is offline; no page gets an answer of the service at all ("blocked"), or not when
+ * it refuses a key ("unseen"); a program on this computer does not let the page in or is not there ("local");
  * the `npx animaquill` that this page is from is gone ("stopped"), or does not go through the proxy
  * program these people are online with ("proxy").
  */
@@ -61,13 +62,15 @@ export function firstSaid(message: string): string {
 }
 
 /** Whether an address is this very computer's. */
-const isHere = (baseUrl: string): boolean => {
-  try {
-    return isThisComputer(new URL(baseUrl).hostname);
-  } catch {
-    return false;
-  }
-};
+const isHere = (baseUrl: string): boolean =>
+  URL.canParse(baseUrl) && isThisComputer(new URL(baseUrl).hostname);
+
+/** Whether this page cannot get to an address, being of https: plain http beyond the local network. */
+function isTooPlain(baseUrl: string): boolean {
+  if (typeof location === "undefined" || location.protocol !== "https:") return false;
+  const url = URL.canParse(baseUrl) ? new URL(baseUrl) : undefined;
+  return url?.protocol === "http:" && !isNearby(url.hostname);
+}
 
 /** Whether a service, at its own address, is out of reach for people who cannot get abroad. */
 export function isAbroad(service: Pick<ServiceConfig, "kind" | "baseUrl"> | undefined): boolean {
@@ -86,7 +89,7 @@ function unreadOf(
   if (service && isHere(service.baseUrl)) return "local";
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
   if (!service || why !== undefined) return "network";
-  if (blocksBrowsers(service)) return "blocked";
+  if (blocksBrowsers(service) || isTooPlain(service.baseUrl)) return "blocked";
   const kind = kindOf(service.kind);
   // Refusing a key takes no time: one that never answered did not get to that.
   if (timedOut(failure)) return "network";
@@ -131,7 +134,9 @@ export function failureText(
       ? `${reason}Abroad`
       : reason === "notApi" && service?.kind === "openai-compatible"
         ? "notApiV1"
-        : reason;
+        : reason === "blocked" && service && isTooPlain(service.baseUrl)
+          ? "blockedPlain"
+          : reason;
   const advice =
     reason !== "other"
       ? say(`chat.failed.${sentence}`)

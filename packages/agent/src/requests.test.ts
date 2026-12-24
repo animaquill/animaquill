@@ -1,9 +1,35 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { askModel, type Endpoint } from "./pi.ts";
-import { withoutChatter } from "./requests.ts";
+import { plainFetch, withoutChatter } from "./requests.ts";
 import { failureOf } from "./services.ts";
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("requests to services", () => {
+  it("say that they go to the local network, from a page over https to plain http", async () => {
+    const spaces = async (page: string, address: string) => {
+      const send = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response());
+      vi.stubGlobal("fetch", send);
+      vi.stubGlobal("location", new URL(page));
+      await plainFetch(address, { method: "POST" });
+      await plainFetch(new Request(address), { method: "POST" });
+      expect(send.mock.calls.map(([, init]) => init?.method)).toEqual(["POST", "POST"]);
+      return send.mock.calls.map(
+        ([, init]) => (init as { targetAddressSpace?: string }).targetAddressSpace,
+      );
+    };
+    const web = "https://app.example/";
+    expect(await spaces(web, "http://192.168.1.5:3000/v1/models")).toEqual(["local", "local"]);
+    expect(await spaces(web, "http://nas:3000/v1/models")).toEqual(["local", "local"]);
+    // Said of any other, the browser would refuse it.
+    const none = [undefined, undefined];
+    expect(await spaces(web, "https://api.example/v1/models")).toEqual(none);
+    expect(await spaces(web, "http://localhost:11434/v1/models")).toEqual(none);
+    expect(await spaces(web, "http://127.0.0.1:1234/v1/models")).toEqual(none);
+    const here = "http://animaquill.localhost:7651/";
+    expect(await spaces(here, "http://192.168.1.5:3000/v1/models")).toEqual(none);
+  });
+
   it("leave out what the libraries say of themselves, and keep the rest", async () => {
     const send = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response());
     await withoutChatter(send)("https://api.x/v1", {

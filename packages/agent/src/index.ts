@@ -182,6 +182,7 @@ export {
   type ServiceGroup,
   type ServiceKind,
 } from "./services.ts";
+export { isNearby, isThisComputer } from "./nearby.ts";
 export { plainFetch, webPageAnswer, withoutChatter } from "./requests.ts";
 
 /** The models pi knows of for a kind of service, loading the library on the way. */

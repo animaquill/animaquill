@@ -1,5 +1,6 @@
 import { parseListedModels, type ListedModel } from "./model-discovery.ts";
 import { withoutKeys } from "./secrets.ts";
+import { isNearby } from "./nearby.ts";
 import { plainFetch, WEB_PAGE_SAID } from "./requests.ts";
 
 /**
@@ -377,10 +378,6 @@ export function checkBaseUrl(text: string): string | undefined {
   return url.href.replace(/\/+$/, "");
 }
 
-/** Names and addresses of this computer and of the network around it. */
-const NEARBY =
-  /^(?:localhost|.+\.(?:localhost|local|lan)|(?:127|10)\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+|\[(?:::1|f[cde][\da-f:]+)\])$/;
-
 /**
  * The address people mean by what they typed, as `checkBaseUrl` has it: without the https:// in
  * front it is put there, or http:// for this computer and the local network. Undefined for what is
@@ -396,7 +393,7 @@ export function completeBaseUrl(text: string): string | undefined {
   // One word is the name of a computer nearby where a port follows, and otherwise no address yet.
   const oneWord = !/[.:]/.test(hostname);
   if (oneWord && hostname !== "localhost" && port === "") return undefined;
-  return oneWord || NEARBY.test(hostname) ? checkBaseUrl(`http://${typed}`) : secure;
+  return isNearby(hostname) ? checkBaseUrl(`http://${typed}`) : secure;
 }
 
 /**

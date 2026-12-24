@@ -315,6 +315,27 @@ test("a gateway: its address as people paste it, and the key stays whatever goes
   quiet(problems);
 });
 
+test("a gateway on the local network, by its number or its name", async ({ page, problems }) => {
+  // What the policy of the page does not let through never gets as far as this.
+  await pretend(page, "http://192.168.1.5:3000", { siteBut: "/v1", models: ["m-1"] });
+  await pretend(page, "http://nas:3000", { siteBut: "/v1", models: ["m-2"] });
+  await setup(page).getByTestId("ai-setup-more").click();
+  const own = card(page, "openai-compatible");
+  await own.getByRole("button").first().click();
+  await own.getByTestId("ai-connect-address").fill("192.168.1.5:3000/v1");
+  await own.getByTestId("ai-connect-go").click();
+  await expect(own.getByTestId("ai-choose-model")).toHaveText(/m-1/);
+  await own.getByRole("button", { name: "返回" }).click();
+  await expect(own.getByTestId("ai-connect-address")).toHaveValue("http://192.168.1.5:3000/v1");
+  await own.getByTestId("ai-connect-address").fill("nas:3000/v1");
+  await own.getByTestId("ai-connect-go").click();
+  await own.getByTestId("ai-choose-model").click();
+  await own.getByTestId("ai-choose-use").click();
+  await expect(setup(page)).toBeHidden();
+  await expect(chat(page).getByTestId("chat-model-name")).toHaveText("m-2");
+  quiet(problems);
+});
+
 test("a service that never answers: people stop it, or it gives up, and the key stays", async ({
   page,
 }) => {

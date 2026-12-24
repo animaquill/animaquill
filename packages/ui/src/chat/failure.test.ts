@@ -37,6 +37,30 @@ describe("what people read when a service cannot be talked to", () => {
     expect(at("openai-compatible", "我的", "http://127.0.0.1:8080/v1")[0]).toBe("local");
   });
 
+  it("says of plain http beyond the local network that a page over https gets nothing there", async () => {
+    const { t } = await createI18n();
+    const failure = failureOf("TypeError: Failed to fetch");
+    const at = (baseUrl: string) => {
+      const service = { kind: "openai-compatible", name: "我的", baseUrl };
+      const { advice, reason } = failureText(t, failure, service);
+      return [reason, advice];
+    };
+    const far = ["http://203.0.113.5:3000/v1", "http://api.example/v1"];
+    const near = ["http://192.168.1.5:3000/v1", "http://nas:3000/v1", "http://nas.local/v1"];
+    vi.stubGlobal("location", new URL("https://app.example/"));
+    for (const address of far)
+      expect(at(address), address).toEqual([
+        "blocked",
+        "浏览器不让网页连这个 http:// 地址，在电脑上运行 AnimaQuill 就能用。",
+      ]);
+    for (const address of [...near, "https://api.example/v1"])
+      expect(at(address), address).toEqual(["network", "连不上 我的。"]);
+    // From this computer itself it is as any other.
+    vi.stubGlobal("location", new URL("http://animaquill.localhost:7651/"));
+    for (const address of [...far, ...near])
+      expect(at(address), address).toEqual(["network", "连不上 我的。"]);
+  });
+
   it("does not blame the key where no answer came in time", async () => {
     const { t } = await createI18n();
     const late = failureOf("timeout after 20001 ms Request was aborted.");

@@ -1,3 +1,4 @@
+import { isThisComputer } from "@animaquill/agent";
 import { RELAY_PORTS_KEY, RELAY_TRUST_KEY, scoped } from "@animaquill/host";
 import {
   BRIDGE_MAX_RESULT,
@@ -15,7 +16,6 @@ import {
   type PageProject,
   type ToPage,
 } from "@animaquill/tools";
-import { isThisComputer } from "../../chat/setup/own-computer.ts";
 import { Emitter } from "../../workbench/emitter.ts";
 import type { BridgeExecutor } from "./executor.ts";
 
