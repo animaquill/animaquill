@@ -327,7 +327,8 @@ test.describe("a scene that plays backwards", () => {
     const picture = await compositor(page);
     const middle = () =>
       picture.evaluate(() => {
-        const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+        const canvas = document.querySelector("canvas");
+        if (!canvas) return -1;
         const small = new OffscreenCanvas(640, 360);
         const context = small.getContext("2d") as OffscreenCanvasRenderingContext2D;
         context.drawImage(canvas, 0, 0, 640, 360);
