@@ -1,6 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress, constants } from "node:zlib";
 import { defineConfig, type Plugin, type UserConfig } from "vite";
 import { caddyfileOf } from "./src/caddyfile.ts";
 import { checkSites, sceneSites, type Sites } from "./src/sites.ts";
@@ -74,6 +76,35 @@ function mapsOutOfTheSite(): Plugin {
   };
 }
 
+/**
+ * Puts the files that get smaller next to themselves once more, compressed, for the server to send
+ * as they are (`precompressed` in the Caddyfile). Compressed anew for everybody, twenty people who
+ * open the editor at once took a server down that had 128 MB; and with this much time for it, they
+ * come out a quarter smaller too.
+ */
+function compressed(): Plugin {
+  const compress = promisify(brotliCompress);
+  return {
+    name: "animaquill-compressed",
+    apply: "build",
+    async closeBundle(error) {
+      if (error) return;
+      const files = filesIn(SITE).filter((file) =>
+        /\.(?:css|html|js|json|mjs|svg|ttf|txt|wasm|webmanifest)$/.test(file),
+      );
+      await Promise.all(
+        files.map(async (file) => {
+          const bytes = readFileSync(file);
+          const small = await compress(bytes, {
+            params: { [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length },
+          });
+          if (small.length < bytes.length) writeFileSync(`${file}.br`, small);
+        }),
+      );
+    },
+  };
+}
+
 const caddyfile = (sites: Sites): Plugin => ({
   name: "animaquill-caddyfile",
   apply: "build",
@@ -85,7 +116,12 @@ const caddyfile = (sites: Sites): Plugin => ({
 export default defineConfig((): UserConfig => {
   const sites = sitesFromEnvironment();
   return {
-    plugins: [webApp({ main: "src/site.ts", sites }), caddyfile(sites), mapsOutOfTheSite()],
+    plugins: [
+      webApp({ main: "src/site.ts", sites }),
+      caddyfile(sites),
+      mapsOutOfTheSite(),
+      compressed(),
+    ],
     define: { "import.meta.env.VITE_SITES": JSON.stringify(sites) },
     build: {
       outDir: SITE,

@@ -19,7 +19,8 @@ export function caddyfileOf(sites: Sites): string {
 	persist_config off
 }
 
-# The editor. The code goes compressed, which is less than a third of it.
+# The editor. The code goes compressed, which is less than a third of it: as the build has written
+# it, next to each file, for every browser there is, and anew only for what does not take that.
 :8080 {
 	root * /site
 	encode zstd gzip
@@ -43,7 +44,9 @@ ${lines({ "X-Content-Type-Options": "nosniff", ...headers.editor }, "\t\t")}
 	@editor path / /p/* /offline /offline/*
 	rewrite @editor /index.html
 
-	file_server
+	file_server {
+		precompressed br
+	}
 }
 
 # The compositor: only its page and its code. It runs with an opaque origin, so its modules need CORS.
@@ -59,7 +62,9 @@ ${lines({ "X-Content-Type-Options": "nosniff", ...headers.editor }, "\t\t")}
 		header {
 ${lines({ "X-Content-Type-Options": "nosniff", ...headers.compositor, "Cache-Control": CACHE.plain }, "\t\t\t")}
 		}
-		file_server
+		file_server {
+			precompressed br
+		}
 	}
 
 	handle {
