@@ -310,13 +310,15 @@ test.describe("the editor on this computer", () => {
       await expect(panel.getByRole("button", { name: /发送/ })).toHaveCount(0);
     });
 
-    test("talks to the AI services people set up, and to nothing else outside", async ({
+    test("talks to the AI services people set up, on the local network too, and shows nothing else from outside", async ({
       page,
       problems,
     }) => {
       // The services answer here in their place: the test of the connection says OK. What the
       // policy stops never gets this far.
-      await page.route(/^https:\/\/api\.anthropic\.com\/|^http:\/\/localhost:11434\//, (route) =>
+      const services =
+        /^https:\/\/api\.anthropic\.com\/|^http:\/\/(?:localhost:11434|192\.168\.1\.5:3000|nas:3000)\//;
+      await page.route(services, (route) =>
         route.request().method() === "POST"
           ? route.fulfill({
               status: 200,
@@ -388,7 +390,19 @@ test.describe("the editor on this computer", () => {
         );
       expect(await reach("https://api.anthropic.com/v1/models")).toBe("ok");
       expect(await reach("http://localhost:11434/api/tags")).toBe("ok");
-      expect(await reach(`${sitesOf(page).compositor}/compositor.html`)).toMatch(/^blocked: /);
+      // Neither has https, and the browser does not ask people, as it does on the web.
+      expect(await reach("http://192.168.1.5:3000/v1/models")).toBe("ok");
+      expect(await reach("http://nas:3000/v1/models")).toBe("ok");
+      expect(problems).toEqual([]);
+      const shown = await page.evaluate(async () => {
+        const picture = new Image();
+        picture.src = "https://pictures.example/a.png";
+        return picture.decode().then(
+          () => true,
+          () => false,
+        );
+      });
+      expect(shown).toBe(false);
       expect(problems.join()).toContain("Content Security Policy");
       problems.splice(0);
     });
