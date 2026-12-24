@@ -364,9 +364,8 @@ export const test = base.extend<{
         // Which resource, where the browser only says that one failed.
         problems.push(text.startsWith("Failed to load resource") && url ? `${text} ${url}` : text);
       });
-      // The console does not show every violation. This only finds something where the site sends
-      // a Content-Security-Policy, which the development server does not: run these tests against
-      // the deployed site to check it.
+      // The console does not show every violation. The build of the development page has the
+      // policies of the site (vite.config.ts); its server for development, `pnpm dev`, has none.
       await page.addInitScript(() => {
         document.addEventListener("securitypolicyviolation", (event) => {
           console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`);

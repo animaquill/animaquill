@@ -129,8 +129,8 @@ async function voices(page: Page) {
 /** The samples of the file of an asset, which has to be one channel in 24 bits. */
 async function samplesOf(page: Page, asset: string): Promise<Float32Array> {
   const text = await page.evaluate(async (id) => {
-    const { aqFileOf } = window as unknown as { aqFileOf(id: string): Promise<string> };
-    const bytes = new Uint8Array(await (await fetch(await aqFileOf(id))).arrayBuffer());
+    const { aqFileOf } = window as unknown as { aqFileOf(id: string): Promise<Blob> };
+    const bytes = new Uint8Array(await (await aqFileOf(id)).arrayBuffer());
     let binary = "";
     for (let at = 0; at < bytes.length; at += 32_768)
       binary += String.fromCharCode(...bytes.subarray(at, at + 32_768));

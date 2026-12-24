@@ -116,8 +116,9 @@ export const PACK_PICTURES = "https://raw.githubusercontent.com";
  * The policy of the editor's page. It runs only its own scripts, and shows only the compositor in a
  * frame. It talks to any https address, and to services on this computer, because the browser agent
  * talks to the AI services people set up themselves, and to the relay of AI tools on this computer
- * over a WebSocket (`animaquill mcp`). Pictures come only from the page and from the READMEs of
- * model packs (`PACK_PICTURES`).
+ * over a WebSocket (`animaquill mcp`). A picture dragged in from a page may be its whole address,
+ * `data:`, which is read like one of an https address and reaches nothing. Pictures come only from
+ * the page and from the READMEs of model packs (`PACK_PICTURES`).
  *
  * The code editor (Monaco) writes `<style>` elements and `style=""` attributes and does not work
  * without `'unsafe-inline'` for styles. A style can still reach nothing outside, because `img-src`
@@ -132,10 +133,11 @@ export const editorPolicy = (sites: Sites): string =>
     "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${PACK_PICTURES}`,
-    // The short videos of the examples; everything else that plays is in the compositor.
-    "media-src 'self'",
+    // The short videos of the examples, and a file that was just exported, played where it says that
+    // it is done. Everything else that plays is in the compositor.
+    "media-src 'self' blob:",
     "font-src 'self'",
-    "connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
+    "connect-src 'self' data: https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*",
     "manifest-src 'self'",
     `frame-src ${sites.compositor}`,
     "base-uri 'none'",

@@ -8,6 +8,7 @@ import { sceneKit } from "@animaquill/scene-kit/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, searchForWorkspaceRoot, type Connect, type Plugin } from "vite";
 import { fontFiles } from "@animaquill/fonts/vite";
+import { COMPOSITOR_PAGE, SCENE_SITES, compositorPolicy, editorPolicy } from "../web/src/sites.ts";
 
 const EDITOR = "http://localhost:5173";
 
@@ -18,8 +19,7 @@ const monaco = resolve(
 );
 
 /**
- * The page scenes run on, with the same policy as on a real site. The other sites have none here, so
- * a policy of theirs that is wrong only shows on a deployment. The same on the server of a build,
+ * The page scenes run on, with the same policy as on a real site. The same on the server of a build,
  * which the browser tests use.
  */
 function scenePageOnEveryHost(): Plugin {
@@ -36,6 +36,34 @@ function scenePageOnEveryHost(): Plugin {
     });
   };
   return { name: "animaquill-scene-page", configureServer: serve, configurePreviewServer: serve };
+}
+
+/**
+ * The build of this page, which the browser tests use, has the policies of the real sites, so that
+ * what they forbid fails a test first: up to 1.0.1, a video just exported did not play on the site.
+ * The server for development has none: what puts changes on the page is a script in the page.
+ */
+function policiesOfTheSites(): Plugin {
+  return {
+    name: "animaquill-site-policies",
+    configurePreviewServer({ middlewares }) {
+      middlewares.use((request, response, next) => {
+        // The compositor is on the site of the editor here, and only its sandbox keeps it apart.
+        const { origin, port } = new URL(`http://${request.headers.host}`);
+        const scenes = Array.from(
+          { length: SCENE_SITES },
+          (_, index) => `http://scene-${index}.localhost:${port}`,
+        );
+        const isCompositor = request.url?.split("?")[0] === COMPOSITOR_PAGE;
+        const policy = isCompositor ? compositorPolicy : editorPolicy;
+        response.setHeader(
+          "Content-Security-Policy",
+          policy({ editor: origin, compositor: origin, scenes }),
+        );
+        next();
+      });
+    },
+  };
 }
 
 const page = (name: string) => fileURLToPath(new URL(`dev/${name}`, import.meta.url));
@@ -60,6 +88,7 @@ export default defineConfig({
     sceneRuntime({ minify: false }),
     sceneKit(),
     scenePageOnEveryHost(),
+    policiesOfTheSites(),
     fontFiles(),
   ],
   // Found only once a file opens, which would make the server reload every page it serves.

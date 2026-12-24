@@ -14,7 +14,7 @@ import {
 } from "./ai-support.ts";
 import { clips, colorAt, expectColor, goTo, near, row, type Color } from "./property-helpers.ts";
 import { chooseFolder } from "./scene-support.ts";
-import { content, expect, resourcesIn, showTab, tab, test } from "./support.ts";
+import { content, expect, needsDevPage, resourcesIn, showTab, tab, test } from "./support.ts";
 
 /**
  * Pictures other than photos: drawings (SVG), which are sharp at any size and cannot do anything,
@@ -27,6 +27,17 @@ const GREEN: Color = [0, 255, 0];
 const BLUE: Color = [0, 0, 255];
 /** AVIF and video are not exact. */
 const LOSSY = 24;
+
+/**
+ * A drawing is read by a parser, into a document that shows nowhere and has the policy of the page:
+ * the browser says in the console what of it does not work there, its styles too. What people see is
+ * an image made of it, where they do.
+ */
+const quietAboutReading = (problems: string[]) => {
+  const inline =
+    /^(?:Applying inline style|Executing inline event handler) violates|^CSP violation: \S+ inline$/;
+  problems.splice(0, problems.length, ...problems.filter((text) => !inline.test(text)));
+};
 
 const TYPES: Readonly<Record<string, string>> = {
   avif: "image/avif",
@@ -221,7 +232,8 @@ async function exportedColors(page: Page, folder: string): Promise<string> {
 }
 
 test.describe("bringing them in", () => {
-  test("takes all that this browser can decode, with their size", async ({ page }) => {
+  test("takes all that this browser can decode, with their size", async ({ page, devPage }) => {
+    test.skip(!devPage, needsDevPage("window.aqState"));
     const sizes: Readonly<Record<string, string>> = {
       "moving.avif": "64×36",
       "moving.gif": "64×36",
@@ -266,6 +278,7 @@ test.describe("bringing them in", () => {
 
   test("takes drawings copied out of a page, and tells them by what is in them", async ({
     page,
+    problems,
   }) => {
     // Neither namespace is there: HTML does without.
     const copied = `<svg viewBox="0 0 16 9"><defs><rect id="a" width="16" height="9" fill="#00ff00"/></defs>
@@ -285,6 +298,7 @@ test.describe("bringing them in", () => {
     await expect(clips(page)).toHaveCount(2);
     await showTab(page, "problems");
     await expect(content(page, "problems")).toContainText("这张 SVG 里有动画，当图片用时不会动");
+    quietAboutReading(problems);
   });
 
   test("says what to do with those that no browser decodes", async ({ page }) => {
@@ -311,7 +325,9 @@ test.describe("bringing them in", () => {
 test.describe("images that move", () => {
   test("play on the timeline as long as they are, and go round when they are made longer", async ({
     page,
+    devPage,
   }) => {
+    test.skip(!devPage, needsDevPage("window.aqState"));
     await importFiles(page, [fixture("moving.gif")]);
     const card = item(page, "moving.gif");
     // Its frames stand still on the card, and it plays under the pointer.
@@ -392,7 +408,11 @@ test.describe("images that move", () => {
       }
     });
 
-    test("can be trimmed at both edges while it is longer than its file", async ({ page }) => {
+    test("can be trimmed at both edges while it is longer than its file", async ({
+      page,
+      devPage,
+    }) => {
+      test.skip(!devPage, needsDevPage("window.aqState"));
       await openProject(
         page,
         project([{ file: "moving.gif", start: "0", duration: "4", more: { loop: true } }]),
@@ -487,6 +507,7 @@ test.describe("drawings", () => {
 
   test("run nothing and load nothing, and can be exported whatever is in them", async ({
     page,
+    problems,
   }) => {
     const asked: string[] = [];
     page.on("request", (request) => {
@@ -510,6 +531,7 @@ test.describe("drawings", () => {
     await expect(content(page, "problems")).toContainText("要用字体“没有这个字体”，这台电脑上没有");
     await expect(content(page, "problems")).toContainText("引用了别的图片文件，画面里不显示");
     await expect(content(page, "problems")).toContainText("这张 SVG 里有动画，当图片用时不会动");
+    quietAboutReading(problems);
   });
 
   test("and images that move are what AI sees", async ({ page }) => {

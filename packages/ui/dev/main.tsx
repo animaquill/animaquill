@@ -158,8 +158,11 @@ if (root)
         aqStretchLab: () => import("./stretch-lab.ts"),
         // For keeping a project folder in step in the browser tests, without the editor around it.
         aqFolders: async () => ({ host, ...(await import("./folder-lab.ts")) }),
-        // The address of the file of an asset, for comparing it with what went in.
-        aqFileOf: (asset: string) => workbench.media.urlOf(asset),
+        // The file of an asset, for comparing it with what went in.
+        aqFileOf: (asset: string) => {
+          const hash = workbench.session.store?.getState().assets?.[asset]?.hash;
+          return hash === undefined ? undefined : workbench.media.fileOf(hash);
+        },
         // How the proxies of the open project are, by the hash of each video, for the browser tests.
         aqProxies: () => {
           const snapshot = workbench.proxies?.getSnapshot();

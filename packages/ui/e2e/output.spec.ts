@@ -252,6 +252,29 @@ test("two presses make the file, and what the dialog said of it is so", async ({
   await expect(exportButton(page)).toHaveAttribute("data-state", "idle");
 });
 
+test("the file plays right where it says that it is done", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Where the dialog for saving would put it: a test cannot answer that one.
+  await page.addInitScript(() => {
+    const pick = async ({ suggestedName }: { suggestedName: string }) =>
+      (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true });
+    Object.assign(window, { showSaveFilePicker: pick });
+  });
+  await page.reload();
+  await open(page, projectFolder(1));
+  await page.keyboard.press("Control+m");
+  await dialog(page).getByLabel("存到").selectOption({ label: "每次选位置" });
+  await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
+  await expect(exportButton(page)).toHaveAttribute("data-state", "done", { timeout: 90_000 });
+  await exportButton(page).click();
+  await dialog(page).getByRole("button", { name: "播放", exact: true }).click();
+  const player = dialog(page).locator("video");
+  await expect
+    .poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime))
+    .toBeGreaterThan(0.2);
+  await shoot(page, "output-plays");
+});
+
 test("another shape shows what becomes of the picture, and is exported so", async ({ page }) => {
   test.setTimeout(180_000);
   await open(page, projectFolder(1));
