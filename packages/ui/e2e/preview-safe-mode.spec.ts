@@ -190,7 +190,8 @@ test("scenes that open one by one get the playhead, wherever they are", async ({
   );
   const address = page.url();
   await goTo(page, "0:09");
-  await expect.poll(() => recorded(page)).toEqual(["b"]);
+  // Making the picture of the project may run the other one for a moment.
+  await expect.poll(() => recorded(page)).toContain("b");
   await goTo(page, "0:21");
   await expect.poll(() => recorded(page)).toEqual(["b", "c"]);
   await crash(page);
@@ -225,14 +226,23 @@ test("another tab with the project open, or one that closed, holds nothing back"
   page,
   context,
 }) => {
+  // As from far away: windows close while pictures of the scenes for the timeline are being made.
+  await context.route(/\/(?:compositor|scene)\.html/, async (route) => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 2000);
+    });
+    await route.continue().catch(() => {});
+  });
+  const someRun = (each: Page) =>
+    expect.poll(() => sceneFrames(each).length, { timeout: 20_000 }).toBeGreaterThan(0);
   const address = await openHanging(page);
   const second = await openAgain(context, address);
-  await expect.poll(() => sceneFrames(second).length).toBeGreaterThan(0);
+  await someRun(second);
   await expect(held(second)).toHaveCount(0);
   await second.close();
   await page.goto("about:blank");
   const third = await openAgain(context, address);
-  await expect.poll(() => sceneFrames(third).length).toBeGreaterThan(0);
+  await someRun(third);
   await expect(held(third)).toHaveCount(0);
 });
 

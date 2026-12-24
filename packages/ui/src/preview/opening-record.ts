@@ -81,6 +81,8 @@ export class OpeningRecord {
   /** Resolves to whether this window holds its lock. */
   #lock: Promise<boolean> | undefined;
   #locked = false;
+  /** The page went away, and its window is gone a moment later. */
+  #left = false;
   #project: string | undefined;
   /** The scenes in the record, and when time last moved over each. */
   readonly #running = new Map<string, number>();
@@ -115,7 +117,7 @@ export class OpeningRecord {
    * compositor. While something plays this is every frame, so storage only hears of new ones.
    */
   starting(scenes: Iterable<string>): void {
-    if (!this.#locked) return;
+    if (!this.#locked || this.#left) return;
     let changed = false;
     for (const scene of scenes) {
       changed ||= !this.#running.has(scene);
@@ -142,6 +144,21 @@ export class OpeningRecord {
     if (this.#running.size === 0) return;
     this.#running.clear();
     this.#write();
+  }
+
+  /**
+   * The page goes away as pages do. Pictures of scenes on the timeline are still made one after the
+   * other: one more that starts now would be in the record of a window that is gone, as if it had
+   * taken the page down.
+   */
+  leave(): void {
+    this.gone();
+    this.#left = true;
+  }
+
+  /** The browser kept the page, and people went back to it. */
+  comeBack(): void {
+    this.#left = false;
   }
 
   /** People run these again. Should that go wrong, the record of this window has them. */
@@ -262,6 +279,7 @@ export function pageOpeningRecord(): OpeningRecord | undefined {
     window: crypto.getRandomValues(new Uint32Array(4)).join("-"),
     discarded: (document as { wasDiscarded?: boolean }).wasDiscarded === true,
   });
-  addEventListener("pagehide", () => record.gone());
+  addEventListener("pagehide", () => record.leave());
+  addEventListener("pageshow", () => record.comeBack());
   return record;
 }

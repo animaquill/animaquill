@@ -57,7 +57,7 @@ class Browser {
     });
     const crash = () => void this.held.delete(mine ?? "");
     const leave = () => {
-      record.gone();
+      record.leave();
       crash();
     };
     return { record, crash, leave };
@@ -109,6 +109,28 @@ describe("the record of an opening", () => {
     leave();
     expect(browser.kept.size).toBe(0);
     expect(await browser.tab().record.open("p")).toEqual([]);
+  });
+
+  it("is not written any more by a page that goes away, whatever still starts in there", async () => {
+    const { record, crash } = browser.tab();
+    await record.open("p");
+    record.starting(["a@1"]);
+    record.leave();
+    // The next picture for the timeline, in the moment the page has left.
+    record.starting(["b@1"]);
+    crash();
+    expect(browser.kept.size).toBe(0);
+    expect(await browser.tab().record.open("p")).toEqual([]);
+  });
+
+  it("is written again where people go back to a page that the browser kept", async () => {
+    const { record, crash } = browser.tab();
+    await record.open("p");
+    record.leave();
+    record.comeBack();
+    record.starting(["a@1"]);
+    crash();
+    expect(await browser.tab().record.open("p")).toEqual(["a@1"]);
   });
 
   it("goes once the compositor went on answering, for each scene by itself", async () => {
