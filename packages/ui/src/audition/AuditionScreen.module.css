@@ -1,3 +1,8 @@
+/* Not there for the layout: the frame in it is where it would be without it. */
+.holder {
+  display: contents;
+}
+
 /* Scenes only get drawn in a frame that is on the screen: this one is, though not to be seen yet. */
 .screen {
   position: absolute;

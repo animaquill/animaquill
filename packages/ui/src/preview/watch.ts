@@ -27,6 +27,7 @@ export class CompositorWatch {
   readonly #timer: ReturnType<typeof setInterval>;
   /** The page the compositor is in, which can be a window of its own, on the screen or not. */
   readonly #page: () => Document;
+  #isOver = false;
 
   constructor(
     ping: (nonce: number) => void,
@@ -42,7 +43,20 @@ export class CompositorWatch {
   }
 
   dispose(): void {
+    this.#isOver = true;
     clearInterval(this.#timer);
+  }
+
+  /**
+   * Another compositor of this page hangs, see `CompositorProcess`. This one hangs along with it
+   * where it is quiet by now, and where it did not say hello yet it is not going to: no need to wait
+   * for a limit of its own. One that answers is somewhere else, and goes on.
+   */
+  othersHang(): void {
+    if (this.#isOver || (this.#dog.phase !== "hello" && !this.#dog.isQuiet)) return;
+    this.dispose();
+    // Not `hello`, which would mean that nobody can get there.
+    this.#silent("running");
   }
 
   /** It said hello. */

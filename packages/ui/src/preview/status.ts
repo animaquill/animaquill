@@ -3,6 +3,7 @@ import { Strikes, WATCHDOG_RULES } from "@animaquill/scene";
 import { hungKey, isHung, type SceneStatus } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
 import type { OpeningRecord } from "./opening-record.ts";
+import { CompositorProcess } from "./process.ts";
 
 /** How long opening scenes one by one waits for the first picture of one before the next. */
 const ONE_AT_MOST_MS = 20_000;
@@ -75,6 +76,8 @@ const isWorthSaying = ({ state }: SceneStatus) => state !== "ready" && state !==
  * mean something when something remembers them.
  */
 export class PreviewStatus {
+  /** What the compositor of the preview shares with all others of the page. */
+  readonly process = new CompositorProcess();
   readonly #emitter = new Emitter();
   readonly #messages: PreviewMessages;
   readonly #record: OpeningRecord | undefined;
@@ -204,6 +207,13 @@ export class PreviewStatus {
 
   /** It stopped answering. A new one gets all scenes to start over, so it knows nothing of them. */
   hung(phase: ScenePhase = "running"): void {
+    this.#noteHung(phase);
+    // Those that nobody sees gave way by now, for what they do to be done again. Now everything else
+    // in there goes too, before the page gets a new one.
+    if (phase !== "hello") this.process.hangs();
+  }
+
+  #noteHung(phase: ScenePhase): void {
     const { generation, trying, skip } = this.#snapshot;
     if (trying && phase !== "hello") {
       // Known to be the one, so the others need not suffer for it.

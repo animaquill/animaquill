@@ -75,6 +75,17 @@ describe("a compositor that hangs", () => {
     expect(restarted).toHaveBeenCalledTimes(1);
   });
 
+  it("takes all others in its process along, once those that give way did", () => {
+    const { status, emitted } = setup();
+    const others = vi.fn(() => expect(emitted).toHaveBeenCalled());
+    status.process.onHang(others);
+    status.hung();
+    expect(others).toHaveBeenCalledTimes(1);
+    // One that never came up says nothing of the others: it may be the network.
+    status.hung("hello");
+    expect(others).toHaveBeenCalledTimes(1);
+  });
+
   it("is fine again when it answers", () => {
     const { status } = setup();
     status.hung();

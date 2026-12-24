@@ -30,6 +30,8 @@ import {
   type Asset,
 } from "@animaquill/schema";
 import { Emitter } from "../workbench/emitter.ts";
+import type { CompositorProcess } from "../preview/process.ts";
+import { NoHiddenCompositor } from "./hidden-compositor.ts";
 import { encodeStrip, stripCount, StripMaker } from "./strips.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
 import type { FolderAssets } from "../folder/assets.ts";
@@ -245,9 +247,11 @@ export class MediaLibrary {
      * much for it: resolves to whether they come in, wherever the project is by then.
      */
     mayImport: (files: readonly File[]) => Promise<boolean> = () => Promise.resolve(true),
+    /** What the compositor that reads videos for their frames shares with the preview. */
+    process?: CompositorProcess,
   ) {
     this.#mayImport = mayImport;
-    this.#stripMaker = new StripMaker(compositorUrl);
+    this.#stripMaker = new StripMaker(compositorUrl, process);
     this.#session = session;
     this.#projects = projects;
     this.#messages = messages;
@@ -316,6 +320,8 @@ export class MediaLibrary {
     } catch (error) {
       // Pictures on clips are a help. The preview says so when a video cannot be read.
       console.warn("No frames for this video", error);
+      // Nothing is wrong with the video, and the next time it shows there may be a compositor.
+      if (error instanceof NoHiddenCompositor && store === this.#store) this.#strips.delete(hash);
     }
   }
 

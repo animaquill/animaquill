@@ -1,7 +1,15 @@
 import type { Download, Locator, Page } from "@playwright/test";
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { importClips } from "./project-files.ts";
-import { content, expect, findCompositor, tabScrolls, test, showTab } from "./support.ts";
+import {
+  compositor,
+  content,
+  expect,
+  findCompositor,
+  tabScrolls,
+  test,
+  showTab,
+} from "./support.ts";
 
 /**
  * Effects: the effects tab, what it puts on clips, the list of a clip in the properties tab, and
@@ -497,11 +505,10 @@ test.describe("in the properties tab", () => {
     ]);
     await page.mouse.click(...xy(await onClip(page, 0)));
     await showTab(page, "properties");
-    const compositor = await findCompositor(page);
-    if (!compositor) throw new Error("No compositor");
+    const picture = await compositor(page);
     /** The red of the preview at its left edge and in its middle. */
     const edgeAndMiddle = () =>
-      compositor.evaluate(() => {
+      picture.evaluate(() => {
         const canvas = document.querySelector("canvas");
         if (!canvas) return [0, 0] as const;
         const context = canvas.getContext("2d");

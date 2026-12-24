@@ -1,7 +1,15 @@
 import { readFile } from "node:fs/promises";
-import type { Frame, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { goTo } from "./scene-support.ts";
-import { chooseFromMenu, content, devPageOnly, expect, showTab, test } from "./support.ts";
+import {
+  chooseFromMenu,
+  content,
+  devPageOnly,
+  expect,
+  showTab,
+  test,
+  compositor,
+} from "./support.ts";
 
 /**
  * The characters of a text coming and going one after another: what the preview shows at a moment is
@@ -52,13 +60,6 @@ const addText = (page: Page, track: string, id: string, start: number, more: obj
     ...more,
   });
 
-async function compositor(page: Page): Promise<Frame> {
-  const element = await content(page, "preview").locator("iframe").elementHandle();
-  const frame = await element?.contentFrame();
-  if (!frame) throw new Error("No compositor");
-  return frame;
-}
-
 interface Seen {
   /** A number that is another one for another picture. */
   readonly sum: number;
@@ -79,7 +80,8 @@ const look = async (page: Page, png?: Buffer): Promise<Seen> =>
       frame.close();
       return pixels;
     };
-    const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+    const canvas = document.querySelector("canvas");
+    if (!canvas) return { sum: 0, light: 0, middle: 0, difference: 255 };
     const shown = await pixelsOf(canvas);
     let [sum, light, weighed] = [0, 0, 0];
     for (let index = 0; index < shown.length; index += 4) {

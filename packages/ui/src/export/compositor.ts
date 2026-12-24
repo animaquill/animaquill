@@ -24,6 +24,7 @@ import type { SceneProblem } from "@animaquill/scene";
 import { sceneContent } from "../preview/content.ts";
 import { ForeignMessages } from "../preview/foreign.ts";
 import { KeyboardKeeper } from "../preview/keyboard.ts";
+import type { CompositorProcess } from "../preview/process.ts";
 import type { PreviewStatus } from "../preview/status.ts";
 import { CompositorWatch } from "../preview/watch.ts";
 import { fontFileOf, usesFont } from "../preview/scene-fonts.ts";
@@ -43,6 +44,8 @@ export interface ExportCompositorOptions {
   readonly media: (hash: string) => Promise<Blob | undefined>;
   /** Scenes must stay away from there, also in the preview. */
   readonly onRetired?: (origin: string) => void;
+  /** What it shares with all other compositors of the page. */
+  readonly process?: CompositorProcess;
   /**
    * Nobody may see it at all, as for the cover of a project: it is as transparent as can be, but
    * stays on the screen in its corner, where scenes in it get drawn. `data-compositor` says what it
@@ -193,6 +196,7 @@ export class ExportCompositor {
   #onWrong: ((what: string) => void) | undefined;
   /** What the compositor said hello with, if anything. */
   #port: MessagePort | undefined;
+  #stopProcess: (() => void) | undefined;
 
   constructor(options: ExportCompositorOptions) {
     this.#options = options;
@@ -233,20 +237,31 @@ export class ExportCompositor {
       (request) => this.#send({ type: "focus-taken", request }),
       mount,
     );
+    const { process } = options;
     this.#watch = new CompositorWatch(
       (nonce) => this.#send({ type: "ping", nonce }),
-      () => this.#stop(stoppedAnswering()),
+      (phase) => {
+        this.#stop(stoppedAnswering());
+        if (phase !== "hello") process?.hangs();
+      },
       undefined,
       () => mount,
     );
+    this.#stopProcess = process?.onHang(() => this.#watch.othersHang());
     // A window of its own goes away with everything in it when people close it.
     view.addEventListener("pagehide", this.#onGone);
     // Nobody is waiting yet when it stops answering while it starts.
     this.#ready.promise.catch(() => {});
-    // It says hello once it has loaded, so this has to listen first.
-    view.addEventListener("message", this.#onMessage);
-    frame.src = url;
-    mount.body.append(frame);
+    const begin = () => {
+      if (this.#stopped !== undefined) return;
+      // It says hello once it has loaded, so this has to listen first.
+      view.addEventListener("message", this.#onMessage);
+      frame.src = url;
+      mount.body.append(frame);
+    };
+    const rest = process?.restMs ?? 0;
+    if (rest > 0) setTimeout(begin, rest);
+    else begin();
   }
 
   /**
@@ -333,6 +348,7 @@ export class ExportCompositor {
     this.#window.removeEventListener("pagehide", this.#onGone);
     this.#onChunk = undefined;
     this.#onWrong = undefined;
+    this.#stopProcess?.();
     this.#watch.dispose();
     this.#keyboard.dispose();
     this.#window.removeEventListener("message", this.#onMessage);
@@ -519,6 +535,7 @@ export function exportCompositorOptions(
     state,
     media: (hash) => media.get(hash),
     onRetired: (origin) => preview.noteRetired(origin),
+    process: preview.process,
   };
 }
 

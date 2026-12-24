@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
-import { chooseFolder, expect, tab, test } from "./scene-support.ts";
+import { chooseFolder, compositor, expect, tab, test } from "./scene-support.ts";
 
 const FORMAT = { id: "small", name: "小屏", width: 640, height: 360, fps: "30" };
 const clipFile = readFileSync(new URL("./fixtures/clip.mp4", import.meta.url));
@@ -304,17 +304,16 @@ test("a clip that is drawn while it gets ready leaves no decoder behind", async 
   await page.reload();
   await chooseFolder(page, projectWithVideo("1/30", "7/30"));
   await expect(tab(page, "preview")).toBeVisible();
+  const frame = await compositor(page);
   // Onto the clip while it opens, and then past it, where nothing reads it any more.
   for (const time of ["0:00/05", "0:01/27"]) {
     await page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" }).click();
     await page.getByRole("textbox", { name: "当前时间" }).fill(time);
     await page.keyboard.press("Enter");
   }
-  const element = await page.locator('[data-panel="preview"] iframe').elementHandle();
-  const frame = await element?.contentFrame();
   await expect
     .poll(() =>
-      frame?.evaluate(() => (globalThis as unknown as { liveDecoders(): number }).liveDecoders()),
+      frame.evaluate(() => (globalThis as unknown as { liveDecoders(): number }).liveDecoders()),
     )
     .toBe(0);
 });

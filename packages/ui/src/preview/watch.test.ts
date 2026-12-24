@@ -78,6 +78,38 @@ describe("watching the compositor", () => {
     watch.dispose();
   });
 
+  describe("next to another one that hangs", () => {
+    it("has the same said of it where it is quiet too, long before its own limit", () => {
+      const { watch, silent } = setup();
+      watch.ready();
+      vi.advanceTimersByTime(4000);
+      watch.othersHang();
+      expect(silent).toHaveBeenCalledTimes(1);
+      expect(silent).toHaveBeenCalledWith("running");
+      watch.othersHang();
+      vi.advanceTimersByTime(60000);
+      expect(silent).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes where it did not say hello yet, which it is not going to", () => {
+      const { watch, silent } = setup();
+      watch.othersHang();
+      expect(silent).toHaveBeenCalledWith("running");
+    });
+
+    it("goes on where it answers: it is somewhere else", () => {
+      const { watch, pings, silent } = setup();
+      watch.ready();
+      for (let round = 0; round < 50; round += 1) {
+        vi.advanceTimersByTime(200);
+        for (const nonce of pings.splice(0)) watch.pong(nonce);
+      }
+      watch.othersHang();
+      expect(silent).not.toHaveBeenCalled();
+      watch.dispose();
+    });
+  });
+
   it("stops when it is told to", () => {
     const { watch, silent } = setup();
     watch.dispose();

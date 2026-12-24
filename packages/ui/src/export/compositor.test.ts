@@ -6,6 +6,7 @@ import {
   type ToCompositor,
 } from "@animaquill/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CompositorProcess, REST_AFTER_HANG_MS } from "../preview/process.ts";
 import {
   ExportCompositor,
   MAX_DESCRIPTION_BYTES,
@@ -423,6 +424,66 @@ describe("an export compositor that waits", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("in the process of all others", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("goes as soon as another one is found to hang, where it does not answer either", async () => {
+      const process = new CompositorProcess();
+      const compositor = open({ process });
+      say({ type: "ready" });
+      const still = compositor.still(1).catch((reason: unknown) => reason);
+      await pass(4000, false);
+      process.hangs();
+      expect(frame.remove).toHaveBeenCalled();
+      expect(((await still) as StillFailed).failure).toEqual({ reason: "compositor" });
+    });
+
+    it("goes where it did not come up yet, or it would keep the process", () => {
+      const process = new CompositorProcess();
+      open({ process });
+      process.hangs();
+      expect(frame.remove).toHaveBeenCalled();
+    });
+
+    it("goes on where it answers", async () => {
+      const process = new CompositorProcess();
+      const compositor = open({ process });
+      say({ type: "ready" });
+      await pass(4000, true);
+      process.hangs();
+      expect(frame.remove).not.toHaveBeenCalled();
+      compositor.dispose();
+    });
+
+    it("says so when it is the first one found to hang, and not when it is taken away", async () => {
+      const process = new CompositorProcess();
+      const hangs = vi.fn();
+      process.onHang(hangs);
+      open({ process }).dispose();
+      expect(hangs).not.toHaveBeenCalled();
+      open({ process });
+      say({ type: "ready" });
+      await pass(10_000, false);
+      expect(frame.remove).toHaveBeenCalled();
+      expect(hangs).toHaveBeenCalled();
+    });
+
+    it("only starts once what hung is gone", async () => {
+      const process = new CompositorProcess();
+      process.hangs();
+      const compositor = open({ process });
+      expect(appended).toEqual([]);
+      await vi.advanceTimersByTimeAsync(REST_AFTER_HANG_MS);
+      expect(appended).toEqual([frame]);
+      compositor.dispose();
+      process.hangs();
+      open({ process }).dispose();
+      await vi.advanceTimersByTimeAsync(REST_AFTER_HANG_MS);
+      expect(appended).toEqual([frame]);
+    });
   });
 
   it("counts no time while its page is not on the screen, however long that is", async () => {

@@ -794,6 +794,7 @@ export class Workbench {
       compositorUrl,
       () => this.projectFolders?.assets(),
       (files) => this.#mayImport(files),
+      this.preview.process,
     );
     const soundMaker = new SoundMaker({
       url: compositorUrl,
@@ -804,6 +805,7 @@ export class Workbench {
         run: false,
       }),
       onRetired: (origin) => this.preview.noteRetired(origin),
+      process: this.preview.process,
     });
     this.sounds = new MadeSounds({
       session: this.session,
@@ -2872,6 +2874,7 @@ export class Workbench {
         this.timeline.getSnapshot().playing ||
         this.videos.busy ||
         this.dialogs.getSnapshot() !== undefined ||
+        this.preview.getSnapshot().compositor !== "running" ||
         isHidden(),
       mayLeave: () => !this.videos.busy && !isHidden(),
     });

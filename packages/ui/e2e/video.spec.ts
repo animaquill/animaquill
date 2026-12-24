@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createProject, writeProject, type SoundManifest } from "@animaquill/schema";
-import type { Page } from "@playwright/test";
+import type { Frame, Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { png } from "./property-helpers.ts";
 import {
@@ -899,13 +899,14 @@ test.describe("a long export", () => {
       await content(page, "preview").locator("iframe").elementHandle()
     )?.contentFrame();
     // In the window of the export, which is a page of its own here.
-    const exporting = page
-      .context()
-      .pages()
-      .flatMap((each) => each.frames())
-      .find((frame) => frame.url().includes("compositor.html") && frame !== shown);
-    if (!exporting) throw new Error("No compositor");
-    const box = await page.context().newCDPSession(exporting);
+    const findExporting = () =>
+      page
+        .context()
+        .pages()
+        .flatMap((each) => each.frames())
+        .find((frame) => frame.url().includes("compositor.html") && frame !== shown);
+    await expect.poll(() => findExporting() !== undefined).toBe(true);
+    const box = await page.context().newCDPSession(findExporting() as Frame);
     /**
      * Until the export is this far, for as long as it gets further: an export that stands still
      * for a minute is what is wrong, not one that takes its time.
@@ -1685,7 +1686,7 @@ test.describe("the window of an export", () => {
     await startExport(page);
     await expect.poll(() => windowText(page)).toContain("第 ");
     expect(await windowText(page)).toContain("关掉这个小窗会暂停导出");
-    expect(compositorsHere(page)).toBe(1);
+    await expect.poll(() => compositorsHere(page)).toBe(1);
     await exported(page);
     console.log(
       `in a window: ${(300 / ((Date.now() - started) / 1000)).toFixed(1)} frames a second`,

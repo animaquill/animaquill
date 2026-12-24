@@ -1,8 +1,12 @@
 import type { FromCompositor, ToCompositor } from "@animaquill/render";
-import { openHiddenCompositor, type HiddenCompositor } from "./hidden-compositor.ts";
+import type { CompositorProcess } from "../preview/process.ts";
+import { HiddenCompositor, type HiddenFrame } from "./hidden-compositor.ts";
 
 /** Long enough for a large file on a slow computer. Without it a stuck frame would block all others. */
 const TIMEOUT_MS = 60_000;
+
+/** How often a video is asked for again after the compositor went: it may be the one to blame. */
+const MOST_ROUNDS = 3;
 
 export const STRIP_HEIGHT = 54;
 
@@ -15,28 +19,44 @@ export const stripCount = (seconds: number | undefined): number =>
  * preview panel may not be open, so this one lives hidden and starts when it is first needed.
  */
 export class StripMaker {
-  readonly #url: string;
-  #compositor: HiddenCompositor | undefined;
+  readonly #compositor: HiddenCompositor;
   #nextRequest = 0;
 
-  constructor(url: string) {
-    this.#url = url;
+  constructor(url: string, process?: CompositorProcess) {
+    this.#compositor = new HiddenCompositor({ url, ...(process && { process }) });
   }
 
-  /** Resolves to undefined when the video cannot be read here. */
+  /**
+   * Resolves to undefined when the video cannot be read here, and rejects when there is nothing to
+   * read it with now, which says nothing of the video.
+   */
   async make(file: Blob, count: number): Promise<ImageBitmap | undefined> {
-    this.#compositor ??= openHiddenCompositor(this.#url);
-    const { frame, ready } = this.#compositor;
-    await ready;
+    for (let round = 0; round < MOST_ROUNDS; round += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- once more, where the compositor had to go
+      const answer = await this.#ask(await this.#compositor.open(), file, count);
+      if (answer !== "gone") return answer;
+    }
+    return undefined;
+  }
+
+  #ask(there: HiddenFrame, file: Blob, count: number): Promise<ImageBitmap | "gone" | undefined> {
+    const { frame, gone } = there;
     this.#nextRequest += 1;
     const request = this.#nextRequest;
     return new Promise((resolve) => {
-      const finish = (image: ImageBitmap | undefined) => {
+      const finish = (answer: ImageBitmap | "gone" | undefined) => {
         clearTimeout(timer);
         removeEventListener("message", onMessage);
-        resolve(image);
+        gone.removeEventListener("abort", onGone);
+        resolve(answer);
       };
-      const timer = setTimeout(() => finish(undefined), TIMEOUT_MS);
+      const onGone = () => finish("gone");
+      gone.addEventListener("abort", onGone);
+      const timer = setTimeout(() => {
+        finish(undefined);
+        // What holds it up may do so for good. The next video gets a new one.
+        this.#compositor.drop(there);
+      }, TIMEOUT_MS);
       const onMessage = (event: MessageEvent<FromCompositor>) => {
         if (event.source !== frame.contentWindow) return;
         const { data } = event;

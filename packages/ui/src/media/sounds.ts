@@ -24,7 +24,8 @@ import {
 } from "@animaquill/scene";
 import { Emitter } from "../workbench/emitter.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
-import { openHiddenCompositor, type HiddenCompositor } from "./hidden-compositor.ts";
+import type { CompositorProcess } from "../preview/process.ts";
+import { HiddenCompositor, type HiddenFrame } from "./hidden-compositor.ts";
 import { cleanSoundCache, type SoundCacheRules } from "./sound-cache.ts";
 
 /** How long code gets to make a sound. It runs next to everything else, and costs a core. */
@@ -78,7 +79,12 @@ export interface SoundMakerOptions {
   readonly url: string;
   readonly setup: () => SceneSetup;
   readonly onRetired: (origin: string) => void;
+  /** What its compositor shares with all others of the page. */
+  readonly process?: CompositorProcess;
 }
+
+/** How often a sound is started over after the compositor went: its code may be to blame. */
+const MOST_ROUNDS = 2;
 
 /**
  * Asks a compositor of its own to run the code of a sound. Code only ever runs in a sandbox, and the
@@ -87,23 +93,17 @@ export interface SoundMakerOptions {
  */
 export class SoundMaker {
   readonly #options: SoundMakerOptions;
-  #compositor: HiddenCompositor | undefined;
-  #started: Promise<void> | undefined;
+  readonly #compositor: HiddenCompositor;
   #nextRequest = 0;
 
   constructor(options: SoundMakerOptions) {
     this.#options = options;
-  }
-
-  #start(): { readonly frame: HTMLIFrameElement; readonly started: Promise<void> } {
-    if (!this.#compositor || !this.#started) {
-      const compositor = openHiddenCompositor(this.#options.url);
-      this.#compositor = compositor;
-      this.#started = compositor.ready.then(() =>
-        this.#post(compositor.frame, { type: "setup", ...this.#options.setup() }),
-      );
-    }
-    return { frame: this.#compositor.frame, started: this.#started };
+    const { url, process, setup } = options;
+    this.#compositor = new HiddenCompositor({
+      url,
+      ...(process && { process }),
+      onReady: (frame) => this.#post(frame, { type: "setup", ...setup() }),
+    });
   }
 
   #post(frame: HTMLIFrameElement, message: ToCompositor): void {
@@ -112,34 +112,23 @@ export class SoundMaker {
     frame.contentWindow?.postMessage(message, "*");
   }
 
-  #stop(frame: HTMLIFrameElement): void {
-    frame.remove();
-    if (this.#compositor?.frame !== frame) return;
-    this.#compositor = undefined;
-    this.#started = undefined;
-  }
-
   run: SoundRunner = (load, onProblem) => {
-    const { frame, started } = this.#start();
     this.#nextRequest += 1;
     const request = this.#nextRequest;
     const { promise: outcome, resolve } = Promise.withResolvers<SoundOutcome | undefined>();
+    const over = new AbortController();
+    const { signal } = over;
+    /** Where it is being made. */
+    let there: HiddenFrame | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (result: SoundOutcome | undefined) => {
       clearTimeout(timer);
-      removeEventListener("message", onMessage);
+      over.abort();
       resolve(result);
     };
-    // It says so itself long before this, as long as it does anything at all.
-    const timer = setTimeout(
-      () => {
-        this.#stop(frame);
-        finish({ ok: false, reason: "silent" });
-      },
-      load.limitMs + SOUND_START_LIMIT_MS * 3,
-    );
     /** Anything can write to this page, and reading `data` is what builds a message. */
     const onMessage = (event: MessageEvent<FromCompositor>) => {
-      if (event.source !== frame.contentWindow) return;
+      if (!there || event.source !== there.frame.contentWindow) return;
       const { data } = event;
       if (data.type === "origin-retired") this.#options.onRetired(data.origin);
       else if (data.type === "sound-problem" && data.request === request) onProblem(data.problem);
@@ -151,15 +140,41 @@ export class SoundMaker {
         finish(samples ? { ok: true, ...samples } : { ok: false, reason: "bad-result" });
       }
     };
-    addEventListener("message", onMessage);
-    void started.then(() => this.#post(frame, { type: "sound-make", request, load }));
+    addEventListener("message", onMessage, { signal });
+    const start = async (round: number) => {
+      const opened =
+        round > MOST_ROUNDS ? undefined : await this.#compositor.open().catch(() => undefined);
+      if (signal.aborted) return;
+      there = opened;
+      if (!opened) {
+        finish({ ok: false, reason: "silent" });
+        return;
+      }
+      // It says so itself long before this, as long as it does anything at all.
+      timer = setTimeout(
+        () => {
+          finish({ ok: false, reason: "silent" });
+          this.#compositor.drop(opened);
+        },
+        load.limitMs + SOUND_START_LIMIT_MS * 3,
+      );
+      const again = () => {
+        clearTimeout(timer);
+        void start(round + 1);
+      };
+      opened.gone.addEventListener("abort", again, { once: true, signal });
+      this.#post(opened.frame, { type: "sound-make", request, load });
+    };
+    void start(1);
     return {
       outcome,
       cancel: () => {
-        this.#post(frame, { type: "sound-cancel", request });
+        if (there) this.#post(there.frame, { type: "sound-cancel", request });
         finish(undefined);
       },
-      release: () => this.#post(frame, { type: "sound-release", request }),
+      release: () => {
+        if (there) this.#post(there.frame, { type: "sound-release", request });
+      },
     };
   };
 }

@@ -358,6 +358,7 @@ export class PreviewLink {
       (nonce) => this.#send({ type: "ping", nonce }),
       (phase) => status.hung(phase),
     );
+    const stopProcess = status.process.onHang(() => this.#watch.othersHang());
     this.#painted = frameRate.attach();
     this.#quality = quality;
     addEventListener("message", this.#onMessage);
@@ -384,6 +385,7 @@ export class PreviewLink {
     const stopStandIns = standIns?.subscribe(this.#followStandIns);
     const stopQualityChoice = quality.subscribe(this.#followStandIns);
     this.#stop = () => {
+      stopProcess();
       stopStatus();
       status.noteGone();
       stopStandIns?.();

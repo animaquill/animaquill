@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { Frame, Page } from "@playwright/test";
 import {
   clickFirstClip,
@@ -13,7 +14,7 @@ import {
   sceneFrames,
   test,
 } from "./scene-support.ts";
-import { newAsset } from "./support.ts";
+import { newAsset, resourcesIn, showTab } from "./support.ts";
 
 // A trace waits for every frame after every step, so with a frame that stands still it would hold
 // the test up along with it. What runs here does not care for traces anyway.
@@ -460,6 +461,38 @@ test.describe("a compositor that hangs", () => {
       .poll(async () => [undefined, before].includes(await findCompositor(page)))
       .toBe(false);
     await expect.poll(() => sceneFrames(page).length, { timeout: 10000 }).toBe(1);
+    await expectEditorWorks(page);
+    problems.splice(0);
+  });
+
+  test("comes back with all that is in the same process: what reads videos, and what plays on a card", async ({
+    page,
+    problems,
+  }) => {
+    await openOne(page, FINE);
+    await showTab(page, "assets");
+    const assets = content(page, "assets");
+    const bringIn = async (name: string) => {
+      const chooser = page.waitForEvent("filechooser");
+      await assets.getByRole("button", { name: "导入" }).click();
+      await (await chooser).setFiles(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)));
+    };
+    const reading = page.locator("iframe[hidden]");
+    const playing = page.locator('iframe[data-compositor="audition"][data-shown]');
+    await bringIn("red-blue.webm");
+    await expect(reading).toHaveCount(1);
+    const card = resourcesIn(page, "assets").filter({ hasText: "red-blue" });
+    await card.hover();
+    await card.getByRole("button", { name: "播放", exact: true }).click();
+    await expect(playing).toHaveCount(1);
+    await hang(page);
+    await expect(page.getByText("预览没有响应，已经重新启动")).toBeVisible({ timeout: 15000 });
+    // With one of them left in there, the new preview would never say hello.
+    await expect.poll(() => sceneFrames(page).length, { timeout: 10000 }).toBe(1);
+    await expect(reading).toHaveCount(0);
+    await expect(playing).toHaveCount(1);
+    await bringIn("red.webm");
+    await expect(reading).toHaveCount(1);
     await expectEditorWorks(page);
     problems.splice(0);
   });

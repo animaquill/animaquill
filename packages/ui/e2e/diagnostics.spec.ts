@@ -101,6 +101,11 @@ test("playing from one clip into the next needs no decoder to start", async ({ p
   await goTo("0:02/00");
   await list.nth(1).dblclick();
   await goTo("0:00/00");
+  // What starts before there is any picture is not what this is about.
+  const picture = await compositor(page);
+  await expect
+    .poll(() => picture.evaluate(() => document.querySelector("canvas") !== null))
+    .toBe(true);
   await page.waitForTimeout(500);
 
   await openPanel(page);
