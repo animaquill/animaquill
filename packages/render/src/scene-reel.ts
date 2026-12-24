@@ -5,6 +5,10 @@ import type { HeldPicture } from "./scenes.ts";
 const MOST_PICTURES = 60;
 
 export interface SceneReelOptions {
+  /** Time goes on while nothing is there to show, unlike in an export, which waits for each frame. */
+  readonly isLive: boolean;
+  /** What `late` was the last time. */
+  readonly late: number;
   /** Sends the scene to a frame. Gives whether it got there. */
   seek(frame: number): Promise<boolean>;
   /** The picture of the frame that was asked for is here. */
@@ -17,11 +21,22 @@ export interface SceneReelOptions {
   join(bytes: number, changed: () => void): FrameShare;
 }
 
+/** Frames of the scene that are being made, the first one first. */
+interface Stretch {
+  readonly frames: ReadonlySet<number>;
+  /** What was to come when it was started. */
+  readonly coming: readonly number[];
+}
+
 /**
  * Shows a scene backwards whose code keeps count from frame to frame. Such a scene cannot go back:
  * it has to start over and run up to the frame. So it does that once for many frames: it runs up to
  * the first one of a stretch and goes on to the last, the pictures of all of them are kept, and
  * they show from the end. While one stretch shows, the one before it gets made.
+ *
+ * Time goes on meanwhile. Where starting over takes long, a stretch from where time is now would be
+ * over before there is any picture of it, and so would the next one. So each leaves out as many
+ * frames as went by while the last one was made.
  */
 export class SceneReel {
   readonly #options: SceneReelOptions;
@@ -29,16 +44,23 @@ export class SceneReel {
   readonly #kept = new Map<number, HeldPicture>();
   /** What shows from now on, in the order it shows in: later frames of the scene first. */
   #coming: readonly number[] = [];
-  /** The frames being made, and nothing when none are. */
-  #making: ReadonlySet<number> | undefined;
+  /** What is being made, and nothing when nothing is. */
+  #making: Stretch | undefined;
+  #late: number;
   #closed = false;
 
   constructor(options: SceneReelOptions) {
     this.#options = options;
+    this.#late = options.late;
   }
 
-  /** How many frames ahead it is worth knowing about. */
-  static readonly ahead = MOST_PICTURES;
+  /** How many frames ahead it is worth knowing about: a stretch, and what goes by before it. */
+  static readonly ahead = MOST_PICTURES * 2;
+
+  /** How many frames go by while a stretch is made. */
+  get late(): number {
+    return this.#late;
+  }
 
   /** The frame that shows now, and those after it, each earlier in the scene than the last. */
   want(coming: readonly number[]): void {
@@ -48,9 +70,26 @@ export class SceneReel {
     const needed = new Set(coming);
     for (const [frame, picture] of this.#kept) if (!needed.has(frame)) this.#drop(frame, picture);
     const picture = this.#kept.get(now);
-    if (picture) this.#options.show(picture);
-    if (!picture && !this.#making?.has(now)) this.#make(coming.slice(0, this.#room));
-    else if (!this.#making) this.#makeMore();
+    if (picture) {
+      this.#options.show(picture);
+      if (!this.#making) this.#makeMore();
+    } else if (!this.#isOnItsWay(now)) {
+      if (this.#options.isLive) this.#makeMore();
+      // An export waits for this very frame.
+      else this.#make(coming.slice(0, this.#room));
+    }
+  }
+
+  /** Whether what is being made has this frame, or what comes after it. */
+  #isOnItsWay(now: number): boolean {
+    const making = this.#making;
+    if (!making) return false;
+    if (making.frames.has(now)) return true;
+    if (!this.#options.isLive) return false;
+    // When all of it went by, how long it takes is only known to be longer than that.
+    const isOver = [...making.frames].every((frame) => frame > now);
+    if (isOver) this.#late = Math.max(this.#late, passed(making, now));
+    return !isOver && [...making.frames].every((frame) => frame < now);
   }
 
   /** A picture came from the scene. */
@@ -81,22 +120,31 @@ export class SceneReel {
     return Math.min(this.#share?.room ?? MOST_PICTURES / 2, MOST_PICTURES);
   }
 
-  /** Makes the stretch before the ones there are, once half of the room is free. */
+  /**
+   * Makes the stretch before the ones there are, once half of the room is free: of what is not over
+   * by the time it is made.
+   */
   #makeMore(): void {
     const left = this.#coming.filter((frame) => !this.#kept.has(frame));
     const free = this.#room - this.#kept.size;
     if (left.length === 0 || free < Math.max(Math.floor(this.#room / 2), 1)) return;
-    this.#make(left.slice(0, free));
+    // The last frame stays when the clip is over, so that one is always worth it.
+    const over = this.#options.isLive
+      ? Math.min(Math.max(this.#late - this.#kept.size, 0), left.length - 1)
+      : 0;
+    this.#make(left.slice(over, over + free));
   }
 
   #make(frames: readonly number[]): void {
-    const making = new Set(frames.toReversed());
+    const making = { frames: new Set(frames.toReversed()), coming: this.#coming };
     this.#making = making;
     void this.#run(making);
   }
 
-  async #run(making: ReadonlySet<number>): Promise<void> {
-    for (const frame of making) {
+  async #run(making: Stretch): Promise<void> {
+    for (const frame of making.frames) {
+      // This one and those after it went by while the others were made.
+      if (frame > (this.#coming[0] ?? frame)) break;
       const reached = await this.#options.seek(frame);
       // Another stretch, or none: this one is not wanted any more.
       if (this.#making !== making) return;
@@ -104,7 +152,9 @@ export class SceneReel {
     }
     this.#making = undefined;
     const [now] = this.#coming;
-    if (now !== undefined && making.has(now) && !this.#kept.has(now)) this.#options.failed();
+    if (now === undefined) return;
+    this.#late = passed(making, now);
+    if (making.frames.has(now) && !this.#kept.has(now)) this.#options.failed();
   }
 
   /** What shows last goes first when there is less room, and the one that shows now never goes. */
@@ -125,4 +175,10 @@ export class SceneReel {
     if (!this.#options.shows(picture)) picture.replace();
     picture.release();
   }
+}
+
+/** How many frames went by since a stretch was started. */
+function passed({ coming }: Stretch, now: number): number {
+  const at = coming.findIndex((frame) => frame <= now);
+  return at < 0 ? coming.length : at;
 }

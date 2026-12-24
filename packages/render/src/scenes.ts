@@ -210,6 +210,8 @@ interface Entry {
   exact: ExactWait | undefined;
   /** Pictures of its current run for playing it backwards, where it cannot go back by itself. */
   reel: SceneReel | undefined;
+  /** See `SceneReel.late`. Pausing ends a reel, and the next one is no faster. */
+  late: number;
 }
 
 /** What failed for good, which stays out until it changes or somebody asks, wherever people go. */
@@ -857,6 +859,7 @@ export class SceneLayers {
       reached: undefined,
       exact: undefined,
       reel: undefined,
+      late: 0,
     };
     this.#entries.set(layer.id, entry);
     this.#options.send({ type: "scene-status", layer: layer.id, status: entry.status });
@@ -1097,6 +1100,8 @@ export class SceneLayers {
 
   #reelOf(entry: Entry, run: Run): SceneReel {
     const reel: SceneReel = new SceneReel({
+      isLive: this.#base !== undefined,
+      late: entry.late,
       seek: (frame) => run.host.seek(frame),
       show: (picture) => entry.reel === reel && this.#showPicture(entry, picture),
       shows: (picture) => entry.picture === picture,
@@ -1116,6 +1121,7 @@ export class SceneLayers {
     const { reel, current } = entry;
     if (!reel) return;
     entry.reel = undefined;
+    entry.late = reel.late;
     reel.close();
     if (current) current.frame = undefined;
   }

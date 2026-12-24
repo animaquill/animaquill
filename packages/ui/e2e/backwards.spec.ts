@@ -317,7 +317,12 @@ test.describe("a scene that plays backwards", () => {
       );
       expect(Math.max(...off), `frame ${frame}`).toBeLessThan(1.5);
     }
-    // While it plays, too: the preview goes on, one frame of it after the other.
+  });
+
+  test("goes on while it plays, one frame of it after the other", async ({ page }) => {
+    // On a busy machine it takes seconds until there are any, and then they come.
+    const clips = made.clips.map((each) => ({ ...each, duration: "5" }));
+    await open(page, folderOf({ ...made, clips, commands: [reverse("scene")] }), true);
     await goTo(page, "0:00/00");
     const picture = await compositor(page);
     const middle = () =>
@@ -332,8 +337,8 @@ test.describe("a scene that plays backwards", () => {
     await expect.poll(middle).toBeGreaterThan(200);
     const seen = new Set<number>();
     await page.keyboard.press("Space");
-    const until = Date.now() + 1900;
-    while (Date.now() < until) seen.add(await middle());
+    const until = Date.now() + 4900;
+    while (Date.now() < until && seen.size < 30) seen.add(await middle());
     await page.keyboard.press("Space");
     expect(seen.size).toBeGreaterThan(10);
   });
