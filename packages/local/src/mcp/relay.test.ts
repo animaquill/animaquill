@@ -26,7 +26,7 @@ afterEach(async () => {
   cleanUp();
 });
 
-let nextPorts = 48_100 + (process.pid % 40) * 10;
+let nextPorts = 22_100 + (process.pid % 40) * 10;
 const portsOfTest = () => {
   nextPorts += 10;
   return { first: nextPorts, count: 3 };

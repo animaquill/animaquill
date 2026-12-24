@@ -108,8 +108,11 @@ async function connect(
 const textOf = (result: unknown) =>
   ((result as { content: { text: string }[] }).content.at(-1)?.text ?? "") as string;
 
-/** A range of ports of its own for each test, which nothing else here uses. */
-let nextPorts = 47_600 + (process.pid % 40) * 10;
+/**
+ * A range of ports of its own for each test, which nothing else here uses. Below 32768: from there
+ * on Linux gives ports to whatever connects somewhere, and one of those may be taken for a moment.
+ */
+let nextPorts = 21_600 + (process.pid % 40) * 10;
 const portsOfTest = () => {
   nextPorts += 10;
   return { first: nextPorts, count: 3 };
@@ -505,7 +508,7 @@ describe.concurrent("animaquill mcp", { timeout: 120_000 }, () => {
   });
 
   it("says what to do where --project names no project", async () => {
-    const env = { ANIMAQUILL_HOME: tempFolder(), ANIMAQUILL_RELAY_PORTS: "47590:2" };
+    const env = { ANIMAQUILL_HOME: tempFolder(), ANIMAQUILL_RELAY_PORTS: "21590:2" };
     const client = await connect(tempFolder(), env, ["--project", tempFolder()]);
     const result = await client.callTool({ name: "aq_project_status", arguments: {} });
     expect(result.isError).toBe(true);
