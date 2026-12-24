@@ -147,7 +147,8 @@ async function previewPixels(page: Page): Promise<number[]> {
   const frame = await element?.contentFrame();
   if (!frame) return [];
   return frame.evaluate(async () => {
-    const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+    const canvas = document.querySelector("canvas");
+    if (!canvas) return [];
     const small = new OffscreenCanvas(64, 36);
     small.getContext("2d")?.drawImage(canvas, 0, 0, 64, 36);
     const read = new VideoFrame(small, { timestamp: 0 });

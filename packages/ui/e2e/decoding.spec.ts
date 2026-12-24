@@ -132,14 +132,19 @@ test("standing still on a video decodes nothing more, also when drawn again", as
   const picture = content(page, "preview").locator("iframe");
   // Half a second into the first clip, with the start of the video coming up next.
   const seconds = 0.5;
-  await picture.evaluate((element: HTMLIFrameElement, wanted) => {
-    element.contentWindow?.postMessage({ type: "seek", seconds: wanted, jump: true }, "*");
-  }, seconds);
-  // Until the frame is there and the next clip is ready: nothing gets decoded for a while.
+  const drawAgain = (jump: boolean) =>
+    picture.evaluate(
+      (element: HTMLIFrameElement, message) => element.contentWindow?.postMessage(message, "*"),
+      { type: "seek", seconds, jump },
+    );
+  await drawAgain(true);
+  // Until the frame is there and the next clip is ready: nothing gets decoded for a while. What
+  // comes next is looked at while drawing, so it draws again, also where the files came in late.
   let last = await decodingIn(frame);
   await expect
     .poll(
       async () => {
+        await drawAgain(false);
         const now = await decodingIn(frame);
         const still = now.frames > 0 && now.frames === last.frames;
         last = now;
@@ -150,9 +155,7 @@ test("standing still on a video decodes nothing more, also when drawn again", as
     .toBe(true);
   const before = await decodingIn(frame);
   for (let time = 0; time < 10; time += 1) {
-    await picture.evaluate((element: HTMLIFrameElement, wanted) => {
-      element.contentWindow?.postMessage({ type: "seek", seconds: wanted, jump: false }, "*");
-    }, seconds);
+    await drawAgain(false);
     await page.waitForTimeout(300);
   }
   const after = await decodingIn(frame);

@@ -502,7 +502,8 @@ test.describe("in the properties tab", () => {
     /** The red of the preview at its left edge and in its middle. */
     const edgeAndMiddle = () =>
       compositor.evaluate(() => {
-        const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+        const canvas = document.querySelector("canvas");
+        if (!canvas) return [0, 0] as const;
         const context = canvas.getContext("2d");
         const at = (x: number) => context?.getImageData(x, canvas.height >> 1, 1, 1).data[0] ?? 0;
         return [at(0), at(canvas.width >> 1)] as const;

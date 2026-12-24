@@ -131,7 +131,8 @@ test("a large video of a fixed size is as large backwards, in the preview and in
   const litInPreview = async () =>
     litIn(
       await picture.evaluate((places) => {
-        const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+        const canvas = document.querySelector("canvas");
+        if (!canvas) return [];
         const small = new OffscreenCanvas(640, 360);
         const context = small.getContext("2d") as OffscreenCanvasRenderingContext2D;
         context.drawImage(canvas, 0, 0, 640, 360);

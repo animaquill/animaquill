@@ -463,7 +463,7 @@ test("the status bar says how many frames the preview really shows", async ({ pa
   await expect(status).toHaveCount(0);
   await button(page, "播放").click();
   // A number only comes from frames that reached the canvas, so a preview that draws nothing shows 0.
-  await expect(status).toHaveText(/^预览 [1-9]\d*\/30 帧$/, { timeout: 5000 });
+  await expect(status).toHaveText(/^预览 [1-9]\d*\/30 帧$/);
   await status.hover();
   await expect(
     page.getByText(/最近 1 秒实际画出 \d+ 帧，项目帧率 30 帧，丢了 \d+ 帧。点击修改画质。$/),
