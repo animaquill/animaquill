@@ -21,6 +21,9 @@ const NONE = {
   marginTop: "0px",
   marginRight: "0px",
   marginBottom: "0px",
+  contain: "none",
+  contentVisibility: "visible",
+  containerType: "normal",
 };
 
 /** Only what a matrix is asked here, for the few that these tests have. */
@@ -48,6 +51,7 @@ describe("what the body does to itself", () => {
       blend: "source-over",
       any: false,
       off: false,
+      contained: false,
     });
   });
 
@@ -97,9 +101,25 @@ describe("what the body does to itself", () => {
     expect(bodyEffects(withStyle(style, size)).off).toBe(false);
   });
 
+  it.each([
+    { contain: "paint" },
+    { contentVisibility: "auto" },
+    { containerType: "size" },
+    { containerType: "inline-size" },
+  ])("leaves its background to it with $0", (style) => {
+    expect(bodyEffects(withStyle(style)).contained).toBe(true);
+    expect(rootEffects(withStyle(style)).background).toBe(true);
+  });
+
+  it("does not for a container that has no containment", () => {
+    const style = withStyle({ containerType: "scroll-state" });
+    expect(bodyEffects(style).contained).toBe(false);
+  });
+
   it("is nothing for one that code took out of the page", () => {
     const style = Object.fromEntries(Object.keys(NONE).map((name) => [name, ""]));
-    expect(bodyEffects(withStyle(style, [0, 0]))).toMatchObject({ opacity: 1, any: false });
+    const effects = bodyEffects(withStyle(style, [0, 0]));
+    expect(effects).toMatchObject({ opacity: 1, any: false, contained: false });
   });
 
   it("has nothing left of what is too faint to see", () => {

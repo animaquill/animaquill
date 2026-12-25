@@ -146,8 +146,9 @@ export function startCapture(
     const whole = canvases.length > 0 && (onBody.opacity < 1 || onBody.blend !== "source-over");
     const hasBack = back.length > 0;
     const out = hasBack || whole;
-    lay(stage, onRoot.background, out);
-    if (onRoot.background) {
+    const isRoots = onRoot.background || onBody.contained;
+    lay(stage, isRoots, out);
+    if (isRoots) {
       const own = part(stage, hasBack ? "body" : undefined, out) ? behind : undefined;
       return { back, front, under: out ? ground : undefined, own, onBody, onRoot, whole };
     }

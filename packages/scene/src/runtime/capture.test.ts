@@ -68,7 +68,14 @@ function setup({
       layers,
       lay,
       part,
-      bodyOf: () => ({ opacity: 1, blend: "source-over", any: false, off: false, ...onBody }),
+      bodyOf: () => ({
+        opacity: 1,
+        blend: "source-over",
+        any: false,
+        off: false,
+        contained: false,
+        ...onBody,
+      }),
       rootOf: () => ({
         background: false,
         opacity: 1,
@@ -234,10 +241,13 @@ describe("taking a picture", () => {
     expect(drawn).toEqual([page]);
   });
 
-  it("leaves the background to the body when <html> has another one", async () => {
+  it.each([
+    ["<html> has another one", { background: true }, {}],
+    ["it has any containment", {}, { contained: true }],
+  ])("leaves the background to the body when %s", async (_, onRoot, more) => {
     const { capture, page, drawn, lay, part, paint } = setup({
-      onRoot: { background: true },
-      onBody: { opacity: 0.5, any: true, off: true },
+      onRoot,
+      onBody: { opacity: 0.5, any: true, off: true, ...more },
     });
     const taking = capture?.take(7);
     expect(lay).toHaveBeenCalledWith(expect.anything(), true, false);

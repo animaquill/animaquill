@@ -12,11 +12,16 @@ export interface BodyEffects {
    * because of where it was put. A browser has the background of the page there as well.
    */
   readonly off: boolean;
+  /** It has any containment. A browser then leaves its background to it, also if <html> has none. */
+  readonly contained: boolean;
 }
 
 /** What <html> does to itself and to all of the page. A picture of the page has none of it. */
 export interface RootEffects {
-  /** It has a background, which is then that of the whole page. */
+  /**
+   * The background of the page is its own, and not that of the body: it has one, or it has any
+   * containment, and then the page has none.
+   */
   readonly background: boolean;
   readonly opacity: number;
   /** For a picture that has this many pixels to one of the page. */
@@ -65,6 +70,10 @@ function isOff(body: HTMLElement, style: CSSStyleDeclaration): boolean {
   return across.isAsLong && down.isAsLong && !(across.covers && down.covers);
 }
 
+/** Whether something has any containment, whatever it has that from. */
+const isContained = ({ contain, contentVisibility, containerType }: CSSStyleDeclaration) =>
+  isSet(contain) || isSet(contentVisibility, "visible") || containerType.includes("size");
+
 export function bodyEffects(body: HTMLElement): BodyEffects {
   const style = getComputedStyle(body);
   const opacity = opacityOf(style);
@@ -83,6 +92,7 @@ export function bodyEffects(body: HTMLElement): BodyEffects {
       isClipped(style) ||
       isSet(style.maskImage),
     off: isOff(body, style),
+    contained: isContained(style),
   };
 }
 
@@ -92,7 +102,7 @@ export function rootEffects(root: Element): RootEffects {
   // A filter that is somewhere in the page is nothing a canvas can find.
   const known = isFiltered(style) && !filter.includes("url(");
   return {
-    background: hasBackground(style),
+    background: hasBackground(style) || isContained(style),
     opacity: opacityOf(style),
     filter: known
       ? (scale) =>

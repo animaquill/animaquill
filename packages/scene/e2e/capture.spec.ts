@@ -531,6 +531,8 @@ test.describe("capture", () => {
         ["body{background:#c33;position:static}", LOW],
         ["body{background:#c33;margin:12px;box-shadow:inset 0 0 40px #000}", LOW],
         ["body{background:#c33;opacity:.5}", LOW],
+        // As in many a reset.
+        ["*{isolation:auto}body{background:#c33}", LOW],
         ["body{box-shadow:inset 0 0 40px #000}", LOW],
         ["html{background:#ee8}", LOW],
         // The background of the body is only its own then, and goes over all of that.
@@ -543,6 +545,27 @@ test.describe("capture", () => {
         ["html{background:#ee8}", LOWEST + LOW + PAINT],
       ];
       for (const [style, content] of looks) await expectAsInBrowser(page, style, content);
+    });
+
+    test("a body with containment has its background to itself, as in a browser", async ({
+      page,
+    }) => {
+      test.slow();
+      const LOW = `<div style="position:absolute;inset:20% 40% 40% 10%;background:#00f;z-index:-1"></div>
+        <div style="position:absolute;inset:50% 10% 10% 40%;background:#0a0"></div>`;
+      const looks: readonly (readonly [string, string])[] = [
+        ["body{contain:paint;scale:.5}", LOW],
+        ["body{contain:layout;margin:12px;opacity:.5}", LOW],
+        ["body{content-visibility:auto;margin:12px}", LOW],
+        ["body{container-type:size;scale:.5;opacity:.5}", LOW],
+        ["body{container-type:inline-size;margin:12px}", LOW],
+        ["html{contain:paint}body{scale:.5}", LOW],
+        ["body{contain:paint;margin:12px;opacity:.5}", BACK + LOW + PAINT],
+        ["html{container-type:size}body{margin:12px}", BACK + LOW + PAINT],
+      ];
+      for (const [style, content] of looks) {
+        await expectAsInBrowser(page, `body{background:#c33}${style}`, content);
+      }
     });
 
     test("fades over time, from CSS and from code", async ({ page }) => {

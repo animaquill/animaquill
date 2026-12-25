@@ -27,7 +27,7 @@ const SHADOW_STYLE =
   // The background of the page is below all that is in it, also below what has a negative `z-index`.
   // While the body paints it, nothing of that may pass by the body. Once it is apart from that, it
   // has the lowest place there is.
-  `canvas[data-on-body]:not([data-parted])>.page>slot::slotted(body){isolation:isolate}` +
+  `canvas[data-on-body]:not([data-parted])>.page>slot::slotted(body){isolation:isolate!important}` +
   `.within{z-index:-2147483648}` +
   // The body then paints no background, while its code and its transitions still find the one it has:
   // what scrolls along with it is never where its border is.
@@ -148,13 +148,13 @@ function wear(element: HTMLElement, name: string, value: string): void {
 }
 
 /**
- * Takes the background of <html> out of the page, or puts it back. Where <html> `has` none, that of
- * the body is the one of the page. Else it is only its own, and what has a negative `z-index` goes
- * below it.
+ * Takes the background of <html> out of the page, or puts it back. If the one of the page `isRoots`,
+ * the body has its background only for itself, and what has a negative `z-index` goes below that.
+ * Else that of the body is the one of the page.
  */
-export function partGround({ canvas, body }: Stage, has: boolean, apart: boolean): void {
-  canvas.toggleAttribute("data-ground", has && apart);
-  canvas.toggleAttribute("data-on-body", !has && hasBackground(getComputedStyle(body)));
+export function partGround({ canvas, body }: Stage, isRoots: boolean, apart: boolean): void {
+  canvas.toggleAttribute("data-ground", isRoots && apart);
+  canvas.toggleAttribute("data-on-body", !isRoots && hasBackground(getComputedStyle(body)));
 }
 
 /**
