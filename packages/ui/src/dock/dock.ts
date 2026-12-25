@@ -14,6 +14,7 @@ import {
   type PanelDefinition,
   type PanelRegistry,
 } from "../workbench/panels.ts";
+import { keyboardInUse } from "../parts/in-use.ts";
 import { placePanel, type Placement, type PlacementGroup } from "./placement.ts";
 import { SIDE_WIDTH, parseLooks, type TabStrips } from "./strips.ts";
 import {
@@ -154,15 +155,18 @@ export function createDock(
 
   /**
    * Puts the keyboard in a panel: in what it marks with `data-panel-focus`, such as the box of the
-   * chat, or else in the panel itself. A new panel is on the page a frame or two later.
+   * chat, or else in the panel itself. A new panel is on the page a frame or two later, and on a busy
+   * page those take long enough to open a menu: with `yielding`, for what nobody asked for just now,
+   * the keyboard stays where people are using it by then.
    */
-  const focus = (type: string, tries = 10) => {
+  const focus = (type: string, yielding: boolean, tries = 10) => {
     requestAnimationFrame(() => {
       const content = document.querySelector<HTMLElement>(`[data-panel="${type}"]`);
       if (!content) {
-        if (tries > 0) focus(type, tries - 1);
+        if (tries > 0) focus(type, yielding, tries - 1);
         return;
       }
+      if (yielding && keyboardInUse()) return;
       const target = content.querySelector<HTMLElement>("[data-panel-focus]") ?? content;
       target.focus({ preventScroll: true });
     });
@@ -262,7 +266,7 @@ export function createDock(
         const group = api.getPanel(type)?.group;
         if (group) strips.expand(group);
       } else return;
-      if (focusing) focus(type);
+      if (focusing) focus(type, focusing === "unlessInUse");
     },
     swap(type, beside) {
       const panel = api.getPanel(type);
@@ -279,7 +283,7 @@ export function createDock(
       if (!panel?.api.isVisible) return;
       // Now, not once the keyboard is there: see `LayoutController.focusPanel`.
       panel.api.setActive();
-      focus(type);
+      focus(type, true);
     },
     add(type, neighbours) {
       const definition = panels.get(type);

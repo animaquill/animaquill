@@ -59,12 +59,18 @@ export interface PanelNeighbours {
   readonly after: readonly string[];
 }
 
+/**
+ * Whether a panel that opens gets the keyboard: `true` when people ask for it right now, as from the
+ * view menu, and `"unlessInUse"` when it comes later than what they did, as with a project that
+ * opens, where they may be in a menu or typing by then.
+ */
+export type PanelFocus = boolean | "unlessInUse";
+
 /** What opening a panel needs to know besides the panel. */
 export interface PanelOpening {
   /** When people last switched to a panel in this window; undefined when they have not. */
   readonly used: (type: string) => number | undefined;
-  /** Puts the keyboard in it, as when people ask for it from the view menu. */
-  readonly focus: boolean;
+  readonly focus: PanelFocus;
 }
 
 /** All that the workbench asks of the docking library. */
@@ -85,7 +91,7 @@ export interface Dock {
    * showed before; nothing where nothing changed.
    */
   swap(type: string, beside: string): string | undefined;
-  /** Puts the keyboard in a panel that shows. */
+  /** Puts the keyboard in a panel that shows, unless people are using it somewhere by then. */
   focus(type: string): void;
   /** Adds a panel next to the first of its neighbours that is there, without showing it. */
   add(type: string, neighbours: PanelNeighbours): void;
@@ -456,17 +462,18 @@ export class LayoutController {
    * belongs. With `focus`, the keyboard goes there too, as when people ask for it themselves.
    * Before the panels are there, as while a project opens, the last one asked for opens with them.
    */
-  openPanel(type: string, how: { focus?: boolean } = {}): void {
+  openPanel(type: string, how: { focus?: PanelFocus } = {}): void {
     const { focus = false } = how;
     if (this.#dock) {
       const used = (panel: string) => this.#used[panel];
       this.#dock.open(type, { used, focus });
-    } else this.#next = () => this.openPanel(type, how);
+    } else this.#next = () => this.openPanel(type, { focus: focus && "unlessInUse" });
   }
 
   /**
-   * Puts the keyboard in a panel, where it shows: at once, or as soon as the panels are there. That
-   * is not people arranging anything: it saves nothing by itself.
+   * Puts the keyboard in a panel, where it shows: at once, or as soon as the panels are there. Not
+   * away from a menu, a dialog or words being typed, as nobody asked for it. It is not people
+   * arranging anything either: it saves nothing by itself.
    */
   focusPanel(type: string): void {
     if (!this.#dock) {

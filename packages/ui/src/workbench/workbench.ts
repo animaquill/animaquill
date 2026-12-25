@@ -2750,7 +2750,7 @@ export class Workbench {
     if (model && this.ai.serviceOf(model.service)?.enabled.includes(model.model))
       chat.chooseModel(model);
     chat.setPlanFirst(true);
-    this.layout.openPanel("chat", { focus: true });
+    this.layout.openPanel("chat", { focus: "unlessInUse" });
     return async (send) => {
       const files = asked.files.filter((file) => !isScript(file));
       const ids = await this.media.importFiles(files);

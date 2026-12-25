@@ -755,7 +755,11 @@ describe("opening a panel", () => {
     layout.attach(dock);
     expect(dock.focus).not.toHaveBeenCalled();
     expect(dock.open).toHaveBeenCalledTimes(1);
-    expect(dock.open).toHaveBeenCalledWith("keyframes", expect.objectContaining({ focus: true }));
+    // People may be in a menu by now: the keyboard only comes along where they are not using it.
+    expect(dock.open).toHaveBeenCalledWith(
+      "keyframes",
+      expect.objectContaining({ focus: "unlessInUse" }),
+    );
     await layout.detach();
     layout.attach(dock);
     expect(dock.open).toHaveBeenCalledTimes(1);

@@ -30,6 +30,7 @@ import {
 import styles from "./ResourceBrowser.module.css";
 import { IconButton } from "../parts/Button.tsx";
 import type { ClipKind } from "../parts/Chip.tsx";
+import { keyboardInUse } from "../parts/in-use.ts";
 import { TextField } from "../parts/TextField.tsx";
 import { ResourceCard, type CardHandlers } from "./ResourceCard.tsx";
 import { useStable } from "./stable.ts";
@@ -162,9 +163,6 @@ interface Entry<T> {
 }
 
 const NONE: readonly string[] = [];
-
-/** Where the keyboard stays although a resource is shown from elsewhere. */
-const BUSY = '[role="menu"], [role="dialog"], input, textarea, [contenteditable="true"]';
 
 const SHAKE: Keyframe[] = [
   { transform: "translateX(0)" },
@@ -334,7 +332,7 @@ export function ResourceBrowser<T>(props: ResourceBrowserProps<T>) {
     revealing.current = false;
     option.scrollIntoView?.({ block: "nearest" });
     // Not away from a menu, a question or words on their way, which people are in meanwhile.
-    if (!document.activeElement?.closest(BUSY)) option.focus({ preventScroll: true });
+    if (!keyboardInUse()) option.focus({ preventScroll: true });
   });
 
   const isPicked = (resource: Resource<T>) => picked?.has(resource.id) === true;
