@@ -1,6 +1,6 @@
 import { type SceneLoad, type SceneView } from "../protocol.ts";
 import type { Place } from "./canvas-box.ts";
-import { hasBackground } from "./layers.ts";
+import { hasBackground, isIn, type PageMoves, type Pseudo } from "./layers.ts";
 
 /**
  * What holds the canvas that the scene gets captured from. The canvas is in a closed shadow root: a
@@ -110,6 +110,9 @@ const BOX_LOOK = [
   "outline-offset",
 ] as const;
 
+/** What of these is the outline, and what that goes around. */
+const OUTLINE = BOX_LOOK.filter((name) => /^(?:outline-|border-radius|corner-shape)/.test(name));
+
 /**
  * How the background of the body looks once it is apart from it, see `partBackground`:
  * - `box`: as the body has it, with its corners and all, but without what the body does to itself.
@@ -148,8 +151,12 @@ export function describeDocument({ language, format }: SceneView): void {
  * themselves, see `startCapture`, and should not show twice.
  */
 export interface Cover {
-  /** Puts it over all of these, until it is lifted. */
-  drop(canvases: readonly Element[]): void;
+  /**
+   * Puts it over all of these, until it is lifted. Of those that should `stay`, it only covers the
+   * pixels, and says for which of them it did. Each comes with what has to move then, see
+   * `movesFor`.
+   */
+  drop(canvases: readonly Element[], stay: ReadonlyMap<Element, PageMoves>): ReadonlySet<Element>;
   /** Takes it away, so that the page has the `visibility` that the scene gave it. */
   lift(): void;
 }
@@ -181,6 +188,57 @@ export function keepCoversUnseen(): void {
 /** Along two edges and back: nothing is in it, and it is still as large as what it is on. */
 const NOTHING = "polygon(0px 0px, 100% 0px, 0px 0px, 0px 100%)";
 
+/** Over all that has no `z-index`, see `movesFor`. */
+const UP = ["1", "1"];
+
+/** One that is `static` and not in a flex box or a grid needs a position for that, where it is. */
+const upwards = (element: Element) => {
+  const isFree =
+    getComputedStyle(element).position === "static" && !isIn(element.parentElement as Element);
+  if (!isFree) return { zIndex: UP };
+  return { zIndex: UP, position: ["relative", "relative"], inset: ["auto", "auto"] };
+};
+
+/** A background that shows nothing. One as large as a picture takes the browser as long as that. */
+const NO_PICTURE = {
+  backgroundImage: "linear-gradient(transparent, transparent)",
+  backgroundSize: "1px 1px",
+  backgroundRepeat: "no-repeat",
+};
+
+/**
+ * Has the browser draw the box of a canvas, and not its pixels. That also keeps the browser from
+ * sizing the box by them, so it is told how many there are and what shape that makes. In a flex box
+ * that is not enough, and there the box is `fixed` to the size it has.
+ *
+ * It leaves a background that is only a color to the layer that has the pixels, and that is not
+ * there then. One that has a picture as well is never left out.
+ */
+const onlyBox = (canvas: Element, style: CSSStyleDeclaration, fixed: boolean) => {
+  const { aspectRatio, backgroundImage } = style;
+  // Sizes come in steps of 1/64, and the browser says them with three digits. It would cut that off.
+  const exact = (size: string) => `${Math.round(Number.parseFloat(size) * 64) / 64}px`;
+  const [across, down] = [exact(style.width), exact(style.height)];
+  const { width, height } = canvas as HTMLCanvasElement;
+  const keyframes = {
+    contentVisibility: "hidden",
+    containIntrinsicSize: `${width}px ${height}px`,
+    ...(aspectRatio === "auto" && { aspectRatio: `${width} / ${height}` }),
+    ...(fixed && { width: across, minWidth: across, maxWidth: across }),
+    ...(fixed && { height: down, minHeight: down, maxHeight: down }),
+    ...(backgroundImage === "none" && NO_PICTURE),
+  };
+  return Object.fromEntries(
+    Object.entries(keyframes).map(([name, value]) => [name, [value, value]]),
+  );
+};
+
+/** Where an element is, and what is next to it or has its size from it. */
+const placesAround = (element: Element) =>
+  [element, element.parentElement, element.previousElementSibling, element.nextElementSibling].map(
+    (one) => one?.getBoundingClientRect(),
+  );
+
 /**
  * Nothing costs the browser less than a canvas with `visibility: hidden`: it does not even ask for
  * its pixels. But that is also what a scene can say itself. So it is only there from when a picture
@@ -189,36 +247,113 @@ const NOTHING = "polygon(0px 0px, 100% 0px, 0px 0px, 0px 100%)";
  *
  * Only `!important` is stronger. Such a canvas gets a `clip-path` with nothing in it. It is as large
  * as the canvas for an `IntersectionObserver`: some scenes only draw while that says they are seen.
+ *
+ * One that stays only has its pixels covered, see `onlyBox`. If the page looks any different for
+ * that, it does not stay.
  */
 export function makeCover(): Cover {
-  const known = new WeakMap<Element, Animation>();
-  const make = (canvas: Element) => {
-    // Without a timeline the clock of the scene has nothing to do with it.
-    const animation = new RealAnimation(null, null);
-    animation.currentTime = 0;
-    covers.add(animation);
-    known.set(canvas, animation);
+  const make = () => new WeakMap<Element, Animation>();
+  const known = { all: make(), "::before": make(), "::after": make() };
+  const putOn = (
+    element: Element,
+    effect: KeyframeEffect,
+    side: Pseudo["side"] | "all" = "all",
+  ) => {
+    let animation = known[side].get(element);
+    if (!animation) {
+      // Without a timeline the clock of the scene has nothing to do with it.
+      animation = new RealAnimation(null, null);
+      animation.currentTime = 0;
+      covers.add(animation);
+      known[side].set(element, animation);
+    }
+    animation.effect = effect;
     return animation;
   };
-  const effectOn = (canvas: Element, keyframes: PropertyIndexedKeyframes) =>
-    new RealEffect(canvas, keyframes, { duration: 1, fill: "both" });
+  const cover = (element: Element, keyframes: PropertyIndexedKeyframes, side?: Pseudo["side"]) => {
+    const timing = { duration: 1, fill: "both", pseudoElement: side ?? null } as const;
+    return putOn(element, new RealEffect(element, keyframes, timing), side);
+  };
+  /** Most canvases only ever get this. To make it for each picture takes longer than to read them. */
+  const hiding = new WeakMap<Element, KeyframeEffect>();
+  const hide = (canvas: Element) => {
+    const effect =
+      hiding.get(canvas) ??
+      new RealEffect(canvas, { visibility: ["hidden", "hidden"] }, { duration: 1, fill: "both" });
+    hiding.set(canvas, effect);
+    return putOn(canvas, effect);
+  };
   let covered: readonly Animation[] = [];
+  let targets: readonly { readonly element: Element; readonly side?: Pseudo["side"] }[] = [];
+  /** Those that only look the same with a size that is fixed. */
+  const sized = new WeakSet<Element>();
   return {
-    drop: (canvases) => {
+    drop: (canvases, stay) => {
+      const looks = new Map(
+        [...stay.keys()].map((canvas) => {
+          const style = getComputedStyle(canvas);
+          const zIndex = stay.get(canvas)?.up.has(canvas) && { zIndex: UP };
+          const [free, fixed] = [false, true].map((is) => ({
+            ...onlyBox(canvas, style, is),
+            ...zIndex,
+          })) as [PropertyIndexedKeyframes, PropertyIndexedKeyframes];
+          return [canvas, { free, fixed, places: placesAround(canvas) }] as const;
+        }),
+      );
+      targets = canvases.map((element) => ({ element }));
       covered = canvases.map((canvas) => {
-        const animation = known.get(canvas) ?? make(canvas);
-        animation.effect = effectOn(canvas, { visibility: ["hidden", "hidden"] });
-        return animation;
+        const look = looks.get(canvas);
+        if (!look) return hide(canvas);
+        return cover(canvas, sized.has(canvas) ? look.fixed : look.free);
       });
-      for (const [index, canvas] of canvases.entries()) {
-        if (getComputedStyle(canvas).visibility !== "visible") continue;
-        const clipped = effectOn(canvas, { clipPath: [NOTHING, NOTHING] });
-        (covered[index] as Animation).effect = clipped;
+      const isThere = (canvas: Element) => {
+        const before = looks.get(canvas)?.places;
+        const { contentVisibility, backgroundImage } = getComputedStyle(canvas);
+        if (contentVisibility !== "hidden" || backgroundImage === "none") return false;
+        return placesAround(canvas).every((now, index) =>
+          (["left", "top", "width", "height"] as const).every(
+            (side) => Math.abs((before?.[index]?.[side] ?? 0) - (now?.[side] ?? 0)) < 0.01,
+          ),
+        );
+      };
+      for (const [canvas, look] of looks) {
+        if (isThere(canvas)) continue;
+        // What it was on the last picture may be wrong for this one.
+        const isFixed = !sized.delete(canvas);
+        if (isFixed) sized.add(canvas);
+        cover(canvas, isFixed ? look.fixed : look.free);
       }
+      const stayed = new Set([...stay.keys()].filter(isThere));
+      for (const canvas of canvases) {
+        if (stayed.has(canvas)) continue;
+        if (stay.has(canvas)) {
+          sized.delete(canvas);
+          hide(canvas);
+        }
+        if (getComputedStyle(canvas).visibility !== "visible") continue;
+        cover(canvas, { clipPath: [NOTHING, NOTHING] });
+      }
+      // They all come with the same.
+      const moves = [...stayed].map((canvas) => stay.get(canvas))[0];
+      if (!moves) return stayed;
+      const { lifted, up, pseudos } = moves;
+      const moved = [...new Set([...lifted, ...up])].filter((element) => !stay.has(element));
+      const isolation = ["isolate", "isolate"];
+      covered = [
+        ...covered,
+        ...moved.map((one) => cover(one, { isolation, ...(up.has(one) && upwards(one)) })),
+        ...pseudos.map(({ element, side }) => cover(element, { zIndex: UP }, side)),
+      ];
+      targets = [...targets, ...moved.map((element) => ({ element })), ...pseudos];
+      return stayed;
     },
     lift: () => {
       for (const animation of covered) animation.effect = null;
+      // Else the browser compares what the scene does next with the cover, and starts no transition
+      // to something that is as hidden as that.
+      for (const { element, side } of targets) void getComputedStyle(element, side).visibility;
       covered = [];
+      targets = [];
     },
   };
 }
@@ -297,6 +432,13 @@ export function partBackground(
   return true;
 }
 
+/** What to draw for a canvas: its box, or only the outline of that, or only the rest. */
+export interface WantedBox {
+  readonly canvas: Element;
+  readonly place: Place;
+  readonly part: "all" | "outline" | "rest";
+}
+
 /**
  * Makes the boxes of these canvases without their pixels, each to be drawn by itself, and in the
  * same order. The browser draws them, so they have all that a box can have. This has to be done
@@ -304,7 +446,7 @@ export function partBackground(
  */
 export function makeBoxes(
   { canvas, boxes }: Stage,
-  wanted: readonly { readonly canvas: Element; readonly place: Place }[],
+  wanted: readonly WantedBox[],
 ): readonly Element[] {
   while (boxes.length < wanted.length) {
     const layer = document.createElement("div");
@@ -324,7 +466,12 @@ export function makeBoxes(
     const box = layer.firstElementChild as HTMLElement;
     const { left, top, width, height, scaleX, scaleY, moved } = one.place;
     const style = getComputedStyle(one.canvas);
-    for (const name of BOX_LOOK) wear(box, name, style.getPropertyValue(name));
+    const { part } = one;
+    for (const name of BOX_LOOK) {
+      const isWorn = part === "all" || (part === "outline") === OUTLINE.includes(name);
+      const isShared = name === "border-radius" || name === "corner-shape";
+      wear(box, name, isWorn || isShared ? style.getPropertyValue(name) : "");
+    }
     wear(box, "width", `${width}px`);
     wear(box, "height", `${height}px`);
     // The browser puts a box on whole pixels, but not what a transform does to it.

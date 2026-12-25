@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeCanvases, type Painted } from "./layers.ts";
+import { movesFor, placeCanvases, type Painted } from "./layers.ts";
 
 interface Named extends Painted {
   readonly name: string;
@@ -111,5 +111,106 @@ describe("where a canvas goes", () => {
   it("puts several in the order they are painted in", () => {
     const page = [part("canvas a", { z: 2 }), part("canvas b", { z: 1 }), part("title", { z: 3 })];
     expect(placed(page).map(({ canvas }) => canvas)).toEqual(["canvas b", "canvas a"]);
+  });
+});
+
+describe("what has to move for canvases that are stacking contexts", () => {
+  const moves = (elements: readonly Named[], covers: readonly string[], apart = "") => {
+    const named = (name: string) => elements.find((one) => one.name === name) as Named;
+    const canvases = elements.filter(({ name }) => name.startsWith("canvas"));
+    const found = movesFor(
+      new Map(canvases.map((canvas) => [canvas, covers.map(named)])),
+      elements,
+      (one, other) => ![one.name, other.name].includes(apart),
+    );
+    const names = (those: ReadonlySet<Named>) => [...those].map(({ name }) => name);
+    return found && { lifted: names(found.lifted), up: names(found.up) };
+  };
+  const none = { lifted: [], up: [] };
+  const movable = { ...positioned, movable: true } as const;
+
+  it("is nothing when the order stays the same", () => {
+    expect(moves([part("canvas", positioned), part("title", positioned)], ["title"])).toEqual(none);
+    expect(moves([part("canvas"), part("title", positioned)], ["title"])).toEqual(none);
+    expect(moves([part("title", { z: 1 }), part("canvas")], ["title"])).toEqual(none);
+  });
+
+  it("is what is in the flow after it", () => {
+    const page = [part("card"), part("canvas"), part("title"), part("footer")];
+    expect(moves(page, ["title"], "footer")).toEqual({ lifted: ["title"], up: [] });
+  });
+
+  it("is a title as a whole, and not each letter of it", () => {
+    const title = part("title", { shows: false });
+    const letters = ["a", "b", "c"].map((name) => part(name, { parent: title }));
+    const page = [part("canvas"), title, ...letters];
+    expect(moves(page, ["a", "b", "c"])).toEqual({ lifted: ["title"], up: [] });
+    const word = part("word", { ...positioned, parent: title });
+    expect(moves([...page, word], ["a", "word"])).toEqual({ lifted: ["title"], up: [] });
+  });
+
+  it("is only a part of that when the rest was below something else", () => {
+    const text = part("text", { shows: false });
+    const first = part("first", { parent: text });
+    const page = [part("badge", positioned), part("canvas"), text, first];
+    expect(moves(page, ["first"], "badge")).toEqual({ lifted: ["text"], up: [] });
+    expect(moves(page, ["first"])).toBeUndefined();
+  });
+
+  it("goes up when it comes before the canvas, with all that was over it", () => {
+    const [title, badge] = [part("title", movable), part("badge", movable)];
+    expect(moves([title, part("canvas")], ["title"])).toEqual({ lifted: [], up: ["title"] });
+    expect(moves([title, part("canvas"), badge], ["title"])).toEqual({
+      lifted: [],
+      up: ["title", "badge"],
+    });
+    expect(moves([title, part("canvas"), badge], ["title"], "badge")?.up).toEqual(["title"]);
+    expect(moves([badge, part("canvas"), part("title")], ["title"])).toEqual({
+      lifted: ["title"],
+      up: ["badge"],
+    });
+    const inside = part("inside", { parent: title });
+    expect(moves([title, inside, part("canvas")], ["inside"])?.up).toEqual(["title"]);
+  });
+
+  it("keeps canvases in order", () => {
+    const page = [part("canvas a", movable), part("canvas b"), part("title", movable)];
+    expect(moves(page, ["title"])).toEqual({ lifted: [], up: ["canvas a", "title"] });
+  });
+
+  it("goes by what is a stacking context on this frame", () => {
+    const page = [part("canvas"), part("title", { fades: true })];
+    expect(moves(page, ["title"])).toEqual(none);
+    expect(moves([part("canvas", { fades: true }), part("title")], ["title"])).toEqual(none);
+  });
+
+  it("is not possible without another order", () => {
+    const badge = part("badge", positioned);
+    expect(moves([badge, part("canvas"), part("title")], ["title"])).toBeUndefined();
+    const title = part("title");
+    const page = [part("canvas"), title, part("badge", { parent: title, z: -1 })];
+    expect(moves(page, ["title"])).toBeUndefined();
+    expect(moves([part("canvas"), part("title", { blends: true })], ["title"])).toBeUndefined();
+  });
+
+  it("does not look at each letter of a title for each other one", () => {
+    let looks = 0;
+    const title = part("title", { shows: false });
+    const letters = Array.from({ length: 400 }, (_, index) => ({
+      ...part(`letter ${index}`),
+      get parent() {
+        looks += 1;
+        return title;
+      },
+    }));
+    const page = [part("canvas"), title, ...letters];
+    let compared = 0;
+    const found = movesFor(new Map([[page[0] as Named, letters]]), page, () => {
+      compared += 1;
+      return true;
+    });
+    expect([...(found?.lifted ?? [])]).toEqual([title]);
+    expect(looks).toBeLessThan(400 * 30);
+    expect(compared).toBeLessThan(400 * 5);
   });
 });

@@ -576,6 +576,7 @@ function useStage(): void {
     },
     report: (code, target) =>
       problems.report({ kind: "api", code, ...(target !== undefined && { target }) }),
+    animations: () => animations.current,
     sleep,
     onScreenFrame: (run) => real.requestFrame(run),
   });

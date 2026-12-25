@@ -51,6 +51,7 @@ const REGISTERED: Readonly<Record<RegistrationProblemCode | HandleProblemCode, t
 };
 
 const OTHERS = [
+  "canvas-background",
   "canvas-hidden",
   "canvas-layer",
   "canvas-style",

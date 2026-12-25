@@ -311,11 +311,61 @@ test.describe("capture", () => {
    * A picture has to look like what the browser shows of the same page by itself. The edges of what
    * is round or between two pixels may be one pixel off with `near`, and no more than that.
    */
+  /** How far any pixel of a picture is from the same one, or one that is `near`, in another. */
+  const farthest = (page: Page, both: readonly string[], near = false) =>
+    page.evaluate(
+      async ({ pictures, reach }) => {
+        const widths: number[] = [];
+        const [one, other] = (await Promise.all(
+          pictures.map(async (data) => {
+            const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+            const image = await createImageBitmap(new Blob([bytes]));
+            widths.push(image.width);
+            const painter = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+            // Where a page has nothing, the browser shows the white of what is around it.
+            painter.fillStyle = "#fff";
+            painter.fillRect(0, 0, image.width, image.height);
+            painter.drawImage(image, 0, 0);
+            return painter.getImageData(0, 0, image.width, image.height).data;
+          }),
+        )) as [Uint8ClampedArray, Uint8ClampedArray];
+        const width = widths[0]!;
+        let most = 0;
+        for (let at = 0; at < one.length; at += 1) {
+          const pixel = Math.floor(at / 4);
+          const x = pixel % width;
+          let [low, high] = [255, 0];
+          for (let down = -reach; down <= reach; down += 1) {
+            for (let across = -reach; across <= reach; across += 1) {
+              if (x + across < 0 || x + across >= width) continue;
+              const part = other[at + (down * width + across) * 4];
+              if (part === undefined) continue;
+              low = Math.min(low, part);
+              high = Math.max(high, part);
+            }
+          }
+          most = Math.max(most, low - one[at]!, one[at]! - high);
+        }
+        return most;
+      },
+      { pictures: both, reach: near ? 1 : 0 },
+    );
+
   const expectAsInBrowser = async (
     page: Page,
     style: string,
     content: string,
-    { near = false, name = style, frames = [1] } = {},
+    {
+      near = false,
+      name = style,
+      frames = [1],
+      says = [],
+    }: {
+      near?: boolean;
+      name?: string;
+      frames?: readonly number[];
+      says?: readonly string[];
+    } = {},
   ) => {
     const html = `<!doctype html><style>${GIVEN}${style}</style>${content}`;
     const view = { width: 320, height: 180 };
@@ -326,46 +376,15 @@ test.describe("capture", () => {
     };
     const scene = await show("canvas");
     const picture = await scene.call<string>("picture");
-    expect(await scene.problems(), name).toEqual([]);
+    expect(
+      (await scene.problems()).map(({ code }) => code),
+      name,
+    ).toEqual(says);
     await scene.call("close");
     const plain = await show("plain");
     const compare = async () => {
       const shown = await page.screenshot({ clip: { x: 0, y: 0, ...view } });
-      return page.evaluate(
-        async ({ pictures, reach }) => {
-          const [one = [], other = []] = await Promise.all(
-            pictures.map(async (data) => {
-              const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
-              const image = await createImageBitmap(new Blob([bytes]));
-              const painter = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
-              // Where a page has nothing, the browser shows the white of what is around it.
-              painter.fillStyle = "#fff";
-              painter.fillRect(0, 0, image.width, image.height);
-              painter.drawImage(image, 0, 0);
-              return [...painter.getImageData(0, 0, image.width, image.height).data];
-            }),
-          );
-          const width = 320;
-          let most = 0;
-          for (let at = 0; at < one.length; at += 1) {
-            const pixel = Math.floor(at / 4);
-            const x = pixel % width;
-            let [low, high] = [255, 0];
-            for (let down = -reach; down <= reach; down += 1) {
-              for (let across = -reach; across <= reach; across += 1) {
-                if (x + across < 0 || x + across >= width) continue;
-                const part = other[at + (down * width + across) * 4];
-                if (part === undefined) continue;
-                low = Math.min(low, part);
-                high = Math.max(high, part);
-              }
-            }
-            most = Math.max(most, low - one[at]!, one[at]! - high);
-          }
-          return most;
-        },
-        { pictures: [picture, shown.toString("base64")], reach: near ? 1 : 0 },
-      );
+      return farthest(page, [picture, shown.toString("base64")], near);
     };
     // The page may take a moment to be on the screen.
     await expect.poll(compare, { message: name }).toBeLessThanOrEqual(near ? 6 : 3);
@@ -844,6 +863,9 @@ test.describe("capture", () => {
       `<div style="${around}"><canvas width="8" height="6" style="${AT};${SIZE};${style}"></canvas></div>${PAINT}
       <script>for (let at = 0; at < 6; at += 1)
         document.querySelector("canvas").getContext("2d").fillRect(at, at, 1, 1);</script>`;
+    const SEEN_THROUGH = `${ALL};border-radius:0;box-shadow:0 0 0 9px #408;opacity:.5`;
+    /** Of these pixels, some are outside of the box, and nothing there cuts them off. */
+    const FITTED = `left:0;top:0;${SIZE};object-fit:cover;overflow:visible`;
     const inDrawing = (style = "", size = 'width="140" height="100"') =>
       `<foreignObject x="10" y="6" ${size}><canvas width="120" height="80" style="display:block;${style}"></canvas></foreignObject>`;
     const drawing = (attributes: string, content: string, style = "") =>
@@ -858,16 +880,28 @@ test.describe("capture", () => {
         [framed("overflow:auto;scrollbar-width:none")],
         [framed("contain:paint")],
         [framed("overflow-x:clip")],
+        [framed("overflow-y:hidden")],
+        [framed("overflow:hidden auto;scrollbar-width:none")],
+        [framed("overflow:hidden", FITTED), true],
+        [framed("overflow:hidden", `${FITTED};object-fit:fill;object-position:30px 20px`), true],
+      ],
+      // The whole page has it then.
+      "is not cut off by a body that gives its `overflow` to the page": [
+        [`<style>html{overflow:visible}body{height:50px}</style>${alone("")}`],
+        [`<style>html{overflow:visible}body{height:50px;contain:layout}</style>${alone("")}`],
       ],
       "is cut off by round corners around it": [
         [framed("overflow:hidden;border-radius:30px"), true],
         [framed("overflow:hidden;border-radius:50%"), true],
         [framed("overflow:hidden;border-radius:10px 40px 0 200px / 20px 30px 5px 90px"), true],
         [framed("overflow:hidden;border:9px solid #408;border-radius:30px"), true],
+        [framed("overflow:hidden auto;scrollbar-width:none;border-radius:30px"), true],
+        [framed("overflow:hidden;border-radius:min(50%,40px) max(5%,20px)"), true],
       ],
       "has its own round corners": [
         [alone("border-radius:24px"), true],
         [alone("border-radius:50%"), true],
+        [alone("border-radius:clamp(5px,10%,30px) calc(2 * (5% + 3px))"), true],
         [alone("border-radius:20px;border:8px solid #408;padding:5px"), true],
       ],
       "has its border around the pixels": [
@@ -897,11 +931,19 @@ test.describe("capture", () => {
         [alone(`${SIZE};object-fit:contain;object-position:left`), true],
         [alone(`${SIZE};object-fit:none;object-position:right 10px bottom 20%`), true],
         [alone(`${ALL};object-fit:cover;border-radius:30px;object-position:50% 0`), true],
+        // Without another `object-fit` as well.
+        [alone("object-position:20px 10px")],
+        [alone(`${SIZE};background:#0cc;object-position:right 30px bottom 20px`)],
+        [alone(`${ALL};object-position:calc(100% - 9px) 80%`)],
       ],
       "casts its shadow and has its outline": [
         [alone("box-shadow:6px 8px 0 2px #408")],
         [alone("box-shadow:0 6px 18px #000;border-radius:14px"), true],
         [alone("outline:5px solid #408;outline-offset:3px")],
+        // One that is inside goes over the pixels.
+        [alone("outline:6px solid #408;outline-offset:-16px")],
+        [alone(`${ALL};outline:6px solid #4088;outline-offset:-26px;opacity:.5`)],
+        [alone("border-radius:30px;outline:4px solid #fff;outline-offset:-10px"), true],
         [framed("overflow:hidden", "left:20px;top:20px;width:170px;box-shadow:0 0 0 30px #408")],
       ],
       "has all of that while it is moved, larger or see-through": [
@@ -910,6 +952,12 @@ test.describe("capture", () => {
         [alone(`${ALL};border-radius:20px;transform:translate(20px,-10px) scale(.75)`), true],
         [alone(`${ALL};border-radius:20px;scale:1.2 .8;opacity:.7`, "opacity:.6"), true],
         [alone(ALL, "translate:10.5px 3.25px"), true],
+        [alone(`${ALL};scale:1 1e-7`)],
+        [alone(`${SEEN_THROUGH};left:-30px;top:120px`)],
+        // More than fit next to each other, and over each other.
+        [
+          `${[10, 60, 110].map((at) => alone(`${SEEN_THROUGH};left:${at}px;top:${at / 3}px`)).join("")}`,
+        ],
         [alone(`${ALL};left:60.4px;top:30.6px;border-radius:9px`), true],
         [alone(`${ALL};border-radius:20px`, "zoom:.8"), true],
         [framed("overflow:hidden;border-radius:30px;transform:scale(.8)"), true],
@@ -935,6 +983,13 @@ test.describe("capture", () => {
         [framed("position:static;overflow:hidden;translate:9px", "left:10px;top:20px")],
         [framed("overflow:hidden", "position:fixed;left:10px;top:20px")],
         [framed("overflow:hidden;will-change:transform", "position:fixed;left:10px;top:20px")],
+        [framed("overflow:hidden;will-change:contain", "position:fixed;left:10px;top:20px")],
+        [
+          framed(
+            `overflow:hidden;left:0;top:0;offset:path('M160,90L300,90') 0 0deg`,
+            "position:fixed;left:10px;top:20px",
+          ),
+        ],
       ],
       "is not cut off by what has no box of its own": [
         [inFlow("span", CUT)],
@@ -1099,6 +1154,308 @@ test.describe("capture", () => {
       });
     }
 
+    /** In what is empty in the middle of the pixels, or anywhere else. */
+    const over = (style = "left:145px;top:75px;width:20px;height:8px", inner = "") =>
+      `<b style="position:absolute;background:#000;${style}">${inner}</b>`;
+    const inPlace = (style: string) =>
+      `<canvas width="120" height="80" style="display:block;${SIZE};background:#0cc;${style}"></canvas>`;
+    const text = (style: string) =>
+      `<p style="width:30px;height:9px;margin:0;font:9px/9px monospace;overflow:hidden;${style}">HHH</p>`;
+    const BELOW = `<div style="position:absolute;inset:10px 90px 90px 10px;background:#fc0"></div>`;
+
+    for (const [where, rules] of Object.entries({
+      "a page": "body{background:#eee}",
+      "a page that fades": "html{background:#ffd}body{opacity:.6}",
+    }))
+      test(`has its box below what is over it in ${where}`, async ({ page }) => {
+        test.slow();
+        const layer = ["canvas-layer"];
+        const kinds = {
+          webgl: `const gl = nested.getContext("webgl"); gl.clearColor(1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);`,
+          opaque: `const it = nested.getContext("2d", { alpha: false }); it.fillStyle = "#0a0"; it.fillRect(9, 9, 60, 40);`,
+          bitmap: `const from = new OffscreenCanvas(120, 80); from.getContext("2d").fillRect(9, 9, 60, 40);
+          nested.getContext("bitmaprenderer").transferFromImageBitmap(from.transferToImageBitmap());`,
+        };
+        const pages: (readonly [string, readonly string[], boolean?])[] = [
+          [BELOW + alone(ALL) + over(), layer],
+          [BELOW + alone(`${SIZE};background:#0cc8`) + over(), layer, true],
+          [BELOW + alone(ALL, "scale:.9") + over(), layer, true],
+          [BELOW + alone(`${ALL};border-radius:30px`) + over(), layer, true],
+          [
+            BELOW +
+              alone(`${SIZE};object-fit:contain;background:#0cc`) +
+              over("left:62px;top:50px;width:9px;height:60px"),
+            layer,
+            true,
+          ],
+          [
+            BELOW +
+              framed(CUT, "background:#0cc") +
+              over("left:150px;top:80px;width:9px;height:9px"),
+            layer,
+            true,
+          ],
+          // Only over what is around the pixels.
+          [
+            BELOW +
+              alone("box-shadow:0 0 0 300px #111") +
+              over("left:5px;top:5px;width:30px;height:15px"),
+            [],
+          ],
+          [
+            BELOW +
+              alone("outline:20px solid #408") +
+              over("left:45px;top:15px;width:30px;height:9px"),
+            [],
+          ],
+          [
+            BELOW +
+              alone(SEEN.replace("opacity:.5;", "")) +
+              over("left:56px;top:20px;width:40px;height:9px"),
+            [],
+          ],
+          [
+            BELOW +
+              alone("border:12px solid #408;outline:4px solid #fff;outline-offset:-20px") +
+              over("left:62px;top:32px;width:7px;height:7px"),
+            layer,
+          ],
+          // Whether it, or what is over it, is positioned or not.
+          ...[
+            `<div style="height:60px;background:#fc0"></div>${inPlace("margin-top:-30px")}${text("margin:-66px 0 0 85px")}`,
+            `<div style="display:grid;background:#fc0">${inPlace("grid-area:1/1")}${text("grid-area:1/1;margin:44px 0 0 85px;background:#fff;color:#fff")}</div>`,
+            `<div style="position:relative;background:#fc0">${inPlace("")}${text("position:absolute;left:85px;top:44px")}</div>`,
+            `${text("position:absolute;left:85px;top:44px;z-index:2")}<div style="background:#fc0">${inPlace("")}</div>`,
+          ].map((content) => [content + PAINT, layer, true] as const),
+          ...Object.values(kinds).map(
+            (paint) =>
+              [
+                `${BELOW}<canvas width="120" height="80" style="${AT};padding:20px;border:5px solid #408;background:#0cc"></canvas>
+              ${over("left:67px;top:40px;width:30px;height:12px")}
+              <script>for (const nested of document.querySelectorAll("canvas")) { ${paint} }</script>`,
+                layer,
+              ] as const,
+          ),
+        ];
+        // Cards, shades and words of all kinds, wherever they are written.
+        const hue = "width:30px;height:9px;background:#408";
+        const label = (style: string) =>
+          `<div style="${hue};${style}"><i style="display:block;width:9px;height:5px;background:#fff"></i></div>`;
+        const grid = (inner: string) =>
+          `<div style="display:grid;background:#fc0">${inPlace("grid-area:1/1")}${inner}</div>`;
+        const shade = (which: string, style: string) =>
+          `<style>.of::${which}{content:"";position:absolute;left:85px;top:44px;${hue};${style}}</style>
+        <div class="of" style="position:relative;background:#fc0">${inPlace("")}</div>`;
+        const at = "grid-area:1/1;margin:44px 0 0 85px";
+        /** Without a pixel in it. */
+        const empty = (style: string) =>
+          `<canvas class="empty" width="120" height="80" style="${style}"></canvas>`;
+        const onCard = (inner: string) => `<div style="background:#fc0">${inner}</div>`;
+        const wipe = `<script>for (const one of document.querySelectorAll(".empty")) one.width = 120;</script>`;
+        const flowing = "display:block;background:#0cc;border:5px solid #080";
+        const raised = `${AT};left:90px;top:50px;background:#c4f;border:4px solid #000`;
+        pages.push(
+          ...[
+            grid(label(at)),
+            grid(`<div style="grid-area:1/1">${label("margin:44px 0 0 85px")}</div>`),
+            `<div style="display:flex;background:#fc0">${inPlace("flex:none")}${label("flex:none;margin:44px 0 0 -115px")}</div>`,
+            `<div style="background:#fc0">${inPlace("display:inline-block")}${label("display:inline-block;margin-left:-115px;vertical-align:60px")}</div>`,
+            shade("after", ""),
+            shade("before", ""),
+            shade("before", "z-index:1"),
+            shade("before", "z-index:0;mix-blend-mode:multiply"),
+            grid(
+              `<div style="${at};font:9px/9px monospace">H<i style="position:relative;top:2px">H</i>H</div>`,
+            ),
+            `<div style="position:relative;background:#fc0">${label("position:absolute;left:85px;top:44px")}${inPlace("")}</div>`,
+          ].map((content) => [content + PAINT, layer, true] as const),
+          // Two of them over each other, and one with an outline that goes over its pixels.
+          [onCard(empty("display:block;width:200px;background:#0cc") + over() + wipe), layer],
+          [onCard(empty(raised) + empty(flowing) + over() + wipe), layer],
+          [onCard(empty(flowing) + empty(raised) + over() + wipe), layer],
+          [
+            onCard(
+              empty(`${raised};opacity:.5;outline:6px solid #fc0;outline-offset:-12px`) +
+                over() +
+                wipe,
+            ),
+            layer,
+          ],
+        );
+        for (const [content, says, near = false] of pages) {
+          await expectAsInBrowser(page, rules, content, { near, name: content, says });
+        }
+      });
+
+    test("has its box where it is among blocks, cards and flex boxes", async ({ page }) => {
+      test.slow();
+      const layer = ["canvas-layer"];
+      const spot = `<script>
+        const { width, height } = document.querySelector("canvas");
+        const painter = document.querySelector("canvas").getContext("2d");
+        painter.fillRect(width * 0.6, height * 0.4, width * 0.2, height * 0.2);
+      </script>`;
+      const word = (style: string, inner = "") =>
+        `<div style="width:40px;height:9px;background:#408;${style}">${inner}</div>`;
+      /** An outer box with a word in it, before or after the canvas. */
+      const card = (style: string, before: string, after = "") =>
+        `<div style="position:relative;width:200px;padding:10px;background:#fff">${before}${inPlace(style)}${after}</div>`;
+      const large = (style: string, around: string, after: string) =>
+        `<div style="width:300px;background:#fff;${around}"><canvas width="1600" height="800" style="background:#0cc;${style}"></canvas>${after}</div>
+        <b style="position:absolute;left:9px;top:9px;width:20px;height:9px;background:#000"></b>`;
+      const side = `<div style="width:60px;height:20px;background:#00f"></div>`;
+      const strip = "margin-top:-20px;height:16px;background:#a0a";
+      const shadow = "box-shadow:0 8px 30px #000";
+      const pages: (readonly [string, readonly string[]])[] = [
+        // Words before it that are positioned.
+        ...["", "opacity:.9;", "transform:translateX(20px);", "z-index:0;"].map(
+          (style) =>
+            [card("", word(`position:absolute;left:20px;top:16px;${style}`)), layer] as const,
+        ),
+        [card("", word("position:relative;z-index:0;margin-bottom:-9px")), layer],
+        // One that goes out over an element with no height.
+        [card("", `<div style="position:relative;height:0">${word("")}</div>`), layer],
+        [
+          card(
+            "",
+            "",
+            `${word("height:20px")}<b style="position:absolute;right:20px;top:16px;width:9px;height:9px;background:#f00"></b>`,
+          ),
+          layer,
+        ],
+        [
+          card(
+            "background:none;border:14px solid #0cc",
+            word("position:absolute;left:16px;top:12px"),
+          ),
+          layer,
+        ],
+        // A word in something without a box.
+        [
+          `<div style="width:200px;background:#fff">${inPlace("")}<div style="margin-top:-90px"><span style="display:contents;font:bold 20px sans-serif">HHH</span></div></div>`,
+          layer,
+        ],
+        // What nobody sees does not have to be over it.
+        ...["visibility:hidden", "opacity:0"].map(
+          (style) =>
+            [
+              `<div style="display:grid;width:200px;background:#fff">${inPlace("grid-area:1/1;border-radius:12px")}
+              ${word("grid-area:1/1")}${word(`grid-area:1/1;align-self:end;${style}`, "Later")}</div>`,
+              layer,
+            ] as const,
+        ),
+        // The background of a block after it goes over the box, and below the pixels.
+        [`${inPlace(shadow)}<div style="margin-top:6px;height:50px;background:#fff"></div>`, []],
+        ...[shadow, "border:5px solid #080", "border-radius:20px"].map(
+          (style) => [inPlace(style) + word(strip), []] as const,
+        ),
+        // The shadow goes over what is before it, but not over a title.
+        [`${word("margin:20px 0 0 20px")}${inPlace(shadow)}`, []],
+        [`${word("margin:20px 0 0 20px;left:40px;top:20px")}${inPlace(shadow)}`, []],
+        // As large as the space it gets, whatever its attributes say.
+        [large("width:100%", "display:flex", side), layer],
+        [large("max-width:100%", "display:flex", side), layer],
+        [large("flex:1", "display:flex;height:140px", side), layer],
+        [
+          large("flex:1;width:100%", "display:flex;flex-direction:column;height:160px", side),
+          layer,
+        ],
+        [
+          large("width:100%;height:100%", "display:flex;flex-direction:column;height:160px", side),
+          layer,
+        ],
+        [
+          large(
+            "width:100%;padding:9px;border:3px solid #408;box-sizing:border-box",
+            "display:flex",
+            side,
+          ),
+          layer,
+        ],
+      ];
+      for (const [content, says] of pages) {
+        const options = { near: true, name: content, says };
+        await expectAsInBrowser(page, "body{background:#eee}", content + spot, options);
+      }
+    });
+
+    test("fades with the card that it is on", async ({ page }) => {
+      const cards = [
+        `<div style="opacity:.4;width:200px;padding:12px;border-radius:20px;background:#fff">${inPlace("background:#fff;border-radius:12px")}</div>`,
+        `<div style="opacity:.4;width:200px;padding:12px;background:#fff"><section style="opacity:.8">${inPlace("border:5px solid #408")}</section></div>`,
+        `<div style="opacity:.4">${inPlace("")}</div>`,
+      ];
+      // Without a pixel: those are drawn over the box, and are as see-through as that.
+      const wipe = `<script>document.querySelector("canvas").width = 120;</script>`;
+      for (const content of cards) {
+        const options = { near: true, name: content };
+        await expectAsInBrowser(page, "body{background:#123}", content + wipe, options);
+      }
+    });
+
+    test("is not there in something with `content-visibility: hidden`", async ({ page }) => {
+      const content = `<div style="content-visibility:hidden;width:200px;height:100px;background:#fc0">${inPlace("")}</div>`;
+      await expectAsInBrowser(page, "body{background:#eee}", content + PAINT);
+    });
+
+    test("has only its pixels where the box would cover what belongs over it", async ({ page }) => {
+      const many = `<p style="margin:0">${"<i></i>".repeat(2001)}</p>`;
+      const pages = {
+        // It would go along with the title, if that got a position.
+        "a title with something in it that has its place from the page": (style: string) =>
+          `<div style="margin:12px 0 0 9px;width:90px;font:9px/9px monospace">HHH
+          <i style="position:absolute;left:250px;top:9px;width:9px;height:9px;background:#080"></i></div>
+          ${inPlace(style)}`,
+        "too much to look at": (style: string) =>
+          `<div style="position:relative;background:#fc0">${inPlace(style)}${over()}</div>${many}`,
+      };
+      for (const [name, content] of Object.entries(pages)) {
+        const pictures: string[] = [];
+        for (const style of [
+          "box-shadow:0 0 0 9px #408;outline:3px solid #080",
+          "background:none",
+        ]) {
+          const scene = await pageScene(
+            page,
+            `<!doctype html><style>body{background:#eee}</style>${content(style)}${PAINT}`,
+          );
+          await scene.seek(1);
+          pictures.push(await scene.call<string>("picture"));
+          await scene.call("close");
+        }
+        expect(pictures[0], name).toBe(pictures[1]);
+      }
+    });
+
+    test("looks the same when something comes to be over it, or goes", async ({ page }) => {
+      test.slow();
+      const all = [
+        ALL,
+        `${ALL};border-radius:20px;left:60.4px;top:30.6px`,
+        "box-shadow:6px 8px 9px 2px #408;outline:3px dashed #080;border-radius:12px",
+        `${ALL};border-radius:9px;scale:.83;translate:3.3px 1.7px`,
+        "outline:6px solid #408;outline-offset:-16px;border:3px dotted #000",
+        `${ALL};object-fit:cover;overflow:visible`,
+      ];
+      for (const style of all) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>body{background:#eee}</style>${BELOW}${alone(style)}
+          ${over("left:80px;top:50px;color:transparent;background:none", "text")}<script>
+          aq.frame((at) => (document.querySelector("b").style.left = at < 0.4 ? "80px" : "900px"))</script>`,
+        );
+        const pictures: string[] = [];
+        for (const frame of [10, 50, 11]) {
+          await scene.seek(frame);
+          pictures.push(await scene.call<string>("picture"));
+        }
+        expect(pictures[2], style).toBe(pictures[0]);
+        // The browser rounds what is between two pixels in another way for each.
+        expect(await farthest(page, [pictures[0]!, pictures[1]!]), style).toBeLessThanOrEqual(6);
+        await scene.call("close");
+      }
+    });
+
     test("has all of that in a page that fades or is blended", async ({ page }) => {
       test.slow();
       const back = `<canvas width="120" height="80" style="${AT};${ALL};opacity:.6"></canvas>
@@ -1109,6 +1466,399 @@ test.describe("capture", () => {
           await expectAsInBrowser(page, `html{background:#ffd}body{${style}}`, content);
         }
       }
+    });
+
+    /** One scene that goes through these frames, each as the browser has it then. */
+    const expectWalk = async (
+      page: Page,
+      html: string,
+      frames: readonly number[],
+      name: string,
+      near = false,
+    ) => {
+      const view = { width: 320, height: 180 };
+      const pictures: string[] = [];
+      const scene = await pageScene(page, html, { stage: "canvas", view });
+      for (const frame of frames) {
+        await scene.seek(frame);
+        pictures.push(await scene.call<string>("picture"));
+      }
+      await scene.call("close");
+      const plain = await pageScene(page, html, { stage: "plain", view });
+      for (const [index, frame] of frames.entries()) {
+        await plain.seek(frame);
+        const compare = async () => {
+          const shown = await page.screenshot({ clip: { x: 0, y: 0, ...view } });
+          return farthest(page, [pictures[index]!, shown.toString("base64")], near);
+        };
+        await expect
+          .poll(compare, { message: `${name} ${frame}` })
+          .toBeLessThanOrEqual(near ? 6 : 3);
+      }
+      await plain.call("close");
+    };
+
+    /** How much there is of the red title and of the teal of the canvas, in pixels. */
+    const shownOf = (page: Page, picture: string) =>
+      page.evaluate(async (data) => {
+        const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([bytes]));
+        const painter = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+        painter.drawImage(image, 0, 0);
+        const found = painter.getImageData(0, 0, image.width, image.height).data;
+        const count = { title: 0, box: 0 };
+        for (let at = 0; at < found.length; at += 4) {
+          const [red = 0, green = 0, blue = 0] = found.slice(at, at + 3);
+          if (red > 200 && green < 60 && blue < 60) count.title += 1;
+          if (red < 12 && Math.abs(green - 204) < 6 && Math.abs(blue - 204) < 6) count.box += 1;
+        }
+        return count;
+      }, picture);
+
+    const TITLE = `margin:0;padding:20px;font:bold 40px/50px sans-serif;color:#f00`;
+    const COVER = `position:absolute;left:0;top:0;background:#0cc`;
+    const view = { width: 320, height: 180 };
+
+    /**
+     * What makes a title a stacking context, and what may look like that and does not. The browser
+     * says which is which. An `opacity` does too, and is left out: where a canvas goes should not
+     * depend on that, see `Painted.fades`.
+     */
+    const listed = (names: string) => names.trim().split(/\s*\|\s*/);
+    /** Each on something of its own, and on a part of a line. */
+    const alsoInLine = (rules: readonly string[]) =>
+      rules.flatMap((rule) => [rule, `${rule};display:inline`]);
+    const contexts = {
+      "what is said to change": [
+        ...alsoInLine(
+          listed(`transform | opacity | filter | clip-path | mask | isolation | contain | position |
+            perspective | transform-style | offset-path | view-transition-name | translate |
+            backdrop-filter | mix-blend-mode | mask-image | -webkit-box-reflect`).map(
+            (name) => `will-change:${name}`,
+          ),
+        ),
+        ...listed(`rotate | scale | z-index | contents | scroll-position | top | color | zoom |
+          content-visibility | mask-border | -webkit-mask-box-image | -webkit-transform | auto |
+          mask-size | background-color, transform | -webkit-filter | will-change`).map(
+          (name) => `will-change:${name}`,
+        ),
+      ],
+      "what it is": [
+        ...alsoInLine(
+          listed(`contain:paint | contain:layout | contain:content | backdrop-filter:blur(6px) |
+            filter:blur(0px) | clip-path:inset(0) | rotate:0deg | perspective:100px |
+            transform:translate(1px) | transform-style:preserve-3d | view-transition-name:a |
+            isolation:isolate | content-visibility:auto`),
+        ),
+        ...listed(`contain:paint;display:inline-block | contain:size;height:60px | contain:style |
+          contain:inline-size | contain:layout style | mix-blend-mode:multiply | scale:1 |
+          mask:linear-gradient(#000,#000) | -webkit-box-reflect:below 0px | translate:1px |
+          offset-position:10px 10px | container-type:inline-size | zoom:1.1 | z-index:1 |
+          container-type:size;height:60px | container-type:scroll-state | overflow:hidden |
+          overflow:auto | column-count:2 | backface-visibility:hidden | touch-action:none |
+          position:relative | position:sticky | position:relative;z-index:-1 | anchor-name:--a |
+          -webkit-mask-box-image:linear-gradient(#000,#000) | scroll-snap-type:x mandatory |
+          mask-border-source:linear-gradient(#000,#000) | corner-shape:squircle`),
+      ],
+    };
+
+    for (const [what, rules] of Object.entries(contexts))
+      test(`goes under a title that is a stacking context by ${what}`, async ({ page }) => {
+        test.slow();
+        const html = `<!doctype html><style>${GIVEN}body{background:#eee}</style>
+          <canvas width="320" height="180" style="${COVER}"></canvas>
+          <h1 id="title" style="${TITLE}">Title</h1><script>
+          const all = ${JSON.stringify(rules)};
+          const title = document.querySelector("#title");
+          const given = title.style.cssText;
+          aq.frame((at) => (title.style.cssText = given + ";" + (all[Math.round(at * 60)] ?? "")));
+          </script>`;
+        const plain = await pageScene(page, html, { stage: "plain", view });
+        const isOver: boolean[] = [];
+        for (const frame of rules.keys()) {
+          await plain.seek(frame);
+          isOver.push(
+            await plain.read(() => {
+              const words = document.createRange();
+              words.selectNodeContents(document.querySelector("#title")!);
+              const { left, top, height } = words.getBoundingClientRect();
+              const all = document.elementsFromPoint(left + 8, top + height / 2);
+              return all[0]?.id === "title";
+            }),
+          );
+        }
+        await plain.call("close");
+        // Else this compares nothing.
+        expect(isOver.filter(Boolean).length).toBeGreaterThan(15);
+        expect(isOver.filter((one) => !one).length).toBeGreaterThan(15);
+        const scene = await pageScene(page, html, { stage: "canvas", view });
+        const wrong: string[] = [];
+        for (const [frame, rule] of rules.entries()) {
+          await scene.seek(frame);
+          const { title, box } = await shownOf(page, await scene.call<string>("picture"));
+          // Where the title is not over it, there is no box, so that the title shows all the same.
+          if (title < 400 && !/opacity|blend/.test(rule)) wrong.push(`${rule}: no title`);
+          if (box > 10_000 !== isOver[frame]) wrong.push(`${rule}: ${box}, ${isOver[frame]}`);
+        }
+        expect(wrong).toEqual([]);
+      });
+
+    test("goes under a title that stays where an animation left it", async ({ page }) => {
+      test.slow();
+      const keyframes = `@keyframes fade{from{opacity:0}}@keyframes rise{from{transform:translateY(40px)}}
+        @keyframes sharpen{from{filter:blur(6px)}}@keyframes open{from{clip-path:inset(0 100% 0 0)}}`;
+      const animate = (from: string, options: string) =>
+        `<script>document.querySelector("h1").animate([${from}], { duration: 500, ${options} })</script>`;
+      const pages: (readonly [string, string?])[] = [
+        ["animation:fade .5s both"],
+        ["animation:fade .5s forwards"],
+        ["animation:rise .5s both"],
+        ["animation:sharpen .5s both"],
+        ["animation:open .5s both"],
+        ["animation:fade .3s .1s both,rise .5s both"],
+        ["animation:rise 2s infinite alternate"],
+        ["display:inline;animation:fade .5s both"],
+        ["", animate("{ opacity: 0 }, { opacity: 1 }", `fill: "forwards"`)],
+        ["", animate("{ transform: 'translateY(20px)' }, { transform: 'none' }", `fill: "both"`)],
+      ];
+      for (const [style, script = ""] of pages) {
+        const canvases = [
+          (title: string) => `<canvas width="320" height="180" style="${COVER}"></canvas>${title}`,
+          (title: string) =>
+            `${title}<canvas width="300" height="120" style="background:#0cc;display:block;margin-top:-70px"></canvas>`,
+        ];
+        for (const [index, put] of canvases.entries()) {
+          await expectWalk(
+            page,
+            `<!doctype html><style>${GIVEN}body{background:#eee}${keyframes}</style>
+              ${put(`<h1 style="${TITLE};${style}">Title</h1>`)}${script}${PAINT.replace("fillRect(", "fillRect(200, 100, 9, 9);(()=>{})(")}`,
+            [3, 20, 60],
+            `${style}${script} ${index}`,
+            true,
+          );
+        }
+      }
+    });
+
+    test("never has its background over a title that people could see before", async ({ page }) => {
+      test.slow();
+      const title = (style = "") => `<h1 style="${TITLE};${style}">Title</h1>`;
+      const cover = (style = "", tag = "") =>
+        `<canvas ${tag} width="320" height="180" style="${COVER};${style}"></canvas>`;
+      const said = async (content: string, frame = 1) => {
+        const html = `<!doctype html><style>${GIVEN}body{background:#eee}</style>${content}`;
+        const scene = await pageScene(page, html, { stage: "canvas", view });
+        await scene.seek(frame);
+        const shown = await shownOf(page, await scene.call<string>("picture"));
+        const codes = (await scene.problems()).map(({ code }) => code);
+        await scene.call("close");
+        return { title: shown.title > 400, box: shown.box > 5000, codes };
+      };
+      const kept = { title: true, box: false, codes: ["canvas-background"] };
+      const photo = (style: string) =>
+        `<svg style="position:absolute;left:20px;top:20px;width:80px;height:80px;${style}"><rect width="80" height="80" fill="#f00"/></svg>`;
+      const pages = {
+        "right before it": title() + cover(),
+        "in a flex box": `<div style="display:flex">${title()}${cover()}</div>`,
+        "with a lower z-index": title("position:relative") + cover("z-index:1"),
+        "both positioned": title("position:absolute") + cover(),
+        "see-through": title() + cover("background:linear-gradient(#0cc9,#0cc9)"),
+        "with a border": title() + cover("box-sizing:border-box;border:4px solid #0cc"),
+        "a pseudo-element":
+          `<style>#of::before{content:"Title";${TITLE};position:absolute}</style><p id="of"></p>` +
+          cover(),
+        "a part of a title": `<h1 style="${TITLE}"><span>Ti</span><span>tle</span></h1>${cover()}`,
+        "a picture": photo("") + cover(),
+        "without a box": `<div style="display:contents;position:relative;z-index:2">${title()}</div>${cover()}`,
+      };
+      for (const [name, content] of Object.entries(pages)) {
+        expect(await said(content), name).toEqual(kept);
+      }
+      const drawn = { title: false, box: true, codes: [] };
+      const nothing = {
+        "for screen readers":
+          title("position:absolute;width:1px;height:1px;padding:0;overflow:hidden") + cover(),
+        "nobody sees it": title("visibility:hidden") + cover(),
+        "gone for good": `<style>h1{opacity:0}</style>${title()}${cover()}`,
+        "a slide before this one": `<div style="position:absolute;inset:0">${title()}</div>
+          <div style="position:absolute;inset:0;background:#fff">${cover()}</div>`,
+        "a slide that comes in over it": `<div style="position:absolute;inset:0">${title()}</div>
+          <div style="position:absolute;inset:0;background:#0cc;opacity:.999">${cover()}</div>`,
+        "a slide that is gone": `<div style="position:absolute;inset:0;opacity:0;transition:opacity .3s">${title()}</div>
+          <div style="position:absolute;inset:0;transition:opacity .3s">${cover()}</div>`,
+        "a photo around it": `<svg style="position:absolute;inset:0" width="320" height="180"><rect width="320" height="180" fill="#123"/></svg>
+          <canvas width="200" height="100" style="${COVER};left:40px;top:40px"></canvas>`,
+        "a box around it": `<div style="background:#123;padding:20px"><canvas width="200" height="100" style="background:#0cc"></canvas></div>`,
+      };
+      for (const [name, content] of Object.entries(nothing)) {
+        expect(await said(content), name).toEqual(drawn);
+      }
+      const apart = { title: true, box: true, codes: [] };
+      const beside = {
+        "next to it": title("height:100px") + cover("left:180px;width:140px"),
+        "right below it, with lines closer than letters":
+          title("padding:0 20px;line-height:36px") + cover("top:36px"),
+      };
+      for (const [name, content] of Object.entries(beside)) {
+        expect(await said(content), name).toEqual(apart);
+      }
+    });
+
+    test("does not come and go with a title that fades", async ({ page }) => {
+      test.slow();
+      const script = (rule: string) =>
+        `<script>const title = document.querySelector("h1"); aq.frame((at) => { ${rule} })</script>`;
+      const pages = {
+        code: ["", script("title.style.opacity = Math.min(1, Math.max(0, at * 2 - 0.4))")],
+        keyframes: ["animation:fade .4s .2s backwards", ""],
+        "keyframes that move it": ["animation:rise .4s .2s backwards", ""],
+      };
+      for (const [name, [style, more]] of Object.entries(pages)) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>${GIVEN}body{background:#eee}@keyframes fade{from{opacity:0}}
+          @keyframes rise{from{opacity:0;transform:translateY(9px)}}</style>
+          <h1 style="${TITLE};${style}">Title</h1>
+          <canvas width="320" height="180" style="${COVER}"></canvas>${more}`,
+          { stage: "canvas", view },
+        );
+        const boxes: boolean[] = [];
+        for (const frame of [0, 6, 13, 20, 30, 50, 6]) {
+          await scene.seek(frame);
+          boxes.push((await shownOf(page, await scene.call<string>("picture"))).box > 5000);
+        }
+        expect(boxes, name).toEqual(boxes.map(() => false));
+        await scene.call("close");
+      }
+    });
+
+    test("does not go by what something without a box says", async ({ page }) => {
+      const pages = [
+        `<div style="display:contents;position:relative"><canvas width="300" height="110" style="background:#ddd"></canvas></div>
+          <div style="margin-top:-25px"></div><svg width="66" height="39"><rect width="40" height="20" fill="#234"/></svg>`,
+        `<div style="position:relative;width:90px;height:20px;background:#000"></div>
+          <div style="display:contents;position:relative;z-index:3;opacity:.5;transform:scale(1)">
+          <canvas width="300" height="110" style="background:#0cc;margin-top:-20px"></canvas></div>`,
+      ];
+      for (const content of pages) {
+        await expectAsInBrowser(page, "body{background:#eee}", content, {
+          near: true,
+          name: content,
+          says: [],
+        });
+      }
+    });
+
+    test("finds the styles that matter wherever a page has them", async ({ page }) => {
+      test.slow();
+      const run = (code: string) => `<script>${code}</script>`;
+      const up = "will-change:transform";
+      /** Each has a title over the canvas, which would be below it without this style. */
+      const titles = {
+        "a rule in layers and conditions": `<style>@layer a{@media all{@supports (top:0){h1{${up}}}}}</style>`,
+        "a rule in a rule": `<style>.on{color:#000;& h1{${up}}}</style>`,
+        "declarations after a rule in a rule": `<style>h1{&:hover{top:0}${up}}</style>`,
+        "a scope": `<style>@scope (.on){:scope h1{${up}}}</style>`,
+        "a sheet from code": run(
+          `const sheet = new CSSStyleSheet(); sheet.replaceSync("h1{${up}}"); document.adoptedStyleSheets = [sheet];`,
+        ),
+        "a rule from code, later on": `<style id="own"></style>${run(`let done; aq.frame(() => { done ??= document.querySelector("#own").sheet.insertRule("h1{${up}}"); })`)}`,
+        "a rule that code changes": `<style id="own">h1{top:0}</style>${run(`aq.frame(() => document.querySelector("#own").sheet.cssRules[0].style.setProperty("will-change", "transform"));`)}`,
+        "a sheet in a sheet": `<style>@import "more.css";</style>`,
+        "its own style": run(
+          `aq.frame(() => { document.querySelector("h1").style.willChange = "transform"; });`,
+        ),
+        "more rules than anybody wants to look at": `<style>${"i{top:0}".repeat(300)}h1{${up}}</style>`,
+      };
+      for (const [name, more] of Object.entries(titles)) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>${GIVEN}body{background:#eee}</style><div class="on">
+          <canvas width="320" height="180" style="${COVER}"></canvas><h1 style="${TITLE}">Title</h1></div>${more}`,
+          { stage: "canvas", view, files: { "scenes/test/more.css": `h1{${up}}` } },
+        );
+        for (const frame of [0, 1, 2]) await scene.seek(frame);
+        const { title, box } = await shownOf(page, await scene.call<string>("picture"));
+        expect({ title: title > 400, box: box > 10_000 }, name).toEqual({ title: true, box: true });
+        await scene.call("close");
+      }
+      const label = `content:"";position:absolute;left:85px;top:44px;width:30px;height:9px;background:#408`;
+      const labels = {
+        "a rule in a rule": `.of{&::after{${label}}}`,
+        "a rule for everything": `*,*::after{box-sizing:border-box}div::after{${label}}`,
+        "a rule for no element": `.no::after,.of:not(.no)::after{${label}}`,
+        "a rule in a pseudo-element": `.of::after{@media all{${label}}}`,
+      };
+      for (const [name, rules] of Object.entries(labels)) {
+        await expectAsInBrowser(
+          page,
+          `body{background:#eee}${rules}`,
+          `<div class="of" style="position:relative;background:#fc0">${inPlace("")}</div>${PAINT}`,
+          { near: true, name, says: ["canvas-layer"] },
+        );
+      }
+    });
+
+    test("has nothing of its background where a style of the page takes that away", async ({
+      page,
+    }) => {
+      test.slow();
+      const canvas = (style = "") =>
+        `<canvas width="200" height="100" style="position:absolute;left:40px;top:30px;background:#222;${style}"></canvas>`;
+      const pages = {
+        "a wipe": canvas("clip-path:inset(0 60% 0 0)"),
+        "a wipe of what it is in": `<div style="position:absolute;inset:0;clip-path:inset(0 60% 0 0)">${canvas()}</div>`,
+        "a circle": canvas("clip-path:circle(30px)"),
+        "a mask": canvas("mask-image:linear-gradient(90deg,#000 50%,transparent 50%)"),
+        "a blur": canvas("filter:blur(8px)"),
+        "an animation": `<style>@keyframes open{from{clip-path:inset(0 100% 0 0)}}</style>${canvas("animation:open 4s linear both")}`,
+      };
+      // Whether it is painted first, before something next to it, or below something.
+      const label = (at: string) =>
+        `<b style="position:absolute;width:9px;height:9px;background:#0cc;${at}"></b>`;
+      const [aside, across] = [label("left:4px;top:4px"), label("left:50px;top:40px")];
+      for (const [name, body] of Object.entries(pages)) {
+        for (const all of [body, body + aside, aside + body, aside + body + across]) {
+          await expectAsInBrowser(page, "body{background:#eee}", all, {
+            near: true,
+            name: `${name}: ${all.length}`,
+            says: all.endsWith(across) ? ["canvas-style", "canvas-layer"] : ["canvas-style"],
+          });
+        }
+      }
+    });
+
+    test("fades out for as long as it is hidden with a transition", async ({ page }) => {
+      test.slow();
+      const rules = [
+        "canvas{transition:opacity .4s linear,visibility .4s}.off canvas{opacity:0;visibility:hidden}",
+        "canvas{transition:all .4s linear}.off canvas{opacity:0;visibility:hidden}",
+        "canvas{transition:visibility 0s linear .2s}.off canvas{visibility:hidden}",
+        "canvas{background:#0cc;transition:all .4s linear}.off canvas{opacity:0;visibility:hidden}",
+      ];
+      for (const rule of rules) {
+        const html = `<!doctype html><style>${GIVEN}body{background:#eee}${rule}</style>${BELOW}${alone("")}
+          <script>aq.frame((at) => document.body.classList.toggle("off", at >= 0.2))</script>`;
+        await expectWalk(page, html, [0, 11, 12, 16, 20, 30, 40], rule);
+      }
+    });
+
+    test("keeps its box while the space for it changes by parts of a pixel", async ({ page }) => {
+      test.slow();
+      const html = `<!doctype html><style>body{margin:0;background:#eee}</style>
+        <div id="row" style="display:flex;position:relative;background:#fc0">
+          <canvas width="600" height="300" style="background:#0cc;width:100%"></canvas>
+          <p style="margin:0;flex:none;width:60px;background:#a0a"></p>
+          <b style="position:absolute;left:12px;top:12px;width:40px;height:14px;background:#000"></b>
+        </div>
+        <script>aq.frame((at) => (document.querySelector("#row").style.width = 150 + at * 200 + "px"))</script>`;
+      await expectWalk(
+        page,
+        html,
+        Array.from({ length: 24 }, (_, at) => at * 2 + 1),
+        "row",
+        true,
+      );
     });
 
     test("changes with the frames, and leaves nothing behind", async ({ page }) => {
@@ -1134,6 +1884,22 @@ test.describe("capture", () => {
       expect(pictures[0]).toBe(await still.call<string>("picture"));
       await plain.seek(30);
       expect(pictures[1]).toBe(await plain.call<string>("picture"));
+    });
+
+    test("fades with its background the same way every time", async ({ page }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><style>body{background:#eee}
+        @keyframes fade{from{width:100px}50%{opacity:.4}to{width:300px;height:180px}}
+        canvas{${ALL};border-radius:20px;animation:fade 1s linear both}</style>${alone("")}`,
+      );
+      const pictures: string[] = [];
+      for (const frame of [30, 50, 30]) {
+        await scene.seek(frame);
+        pictures.push(await scene.call<string>("picture"));
+      }
+      expect(pictures[2]).toBe(pictures[0]);
+      expect(pictures[1]).not.toBe(pictures[0]);
     });
 
     test("comes and goes with the frames", async ({ page }) => {
@@ -1348,6 +2114,8 @@ test.describe("capture", () => {
       expect(await said(alone("transform:scaleY(-1)"))).toEqual(["canvas-style"]);
       expect(await said(alone("rotate:20deg;border-radius:20px"))).toEqual(["canvas-style"]);
       expect(await said(alone("border-radius:20px;corner-shape:bevel"))).toEqual(["canvas-style"]);
+      expect(await said(alone("border-radius:round(5%,3px)"))).toEqual(["canvas-style"]);
+      expect(await said(alone("scale:1 1e-7;border-radius:20px"))).toEqual([]);
       expect(await said(framed("overflow:clip;overflow-clip-margin:9px"))).toEqual([
         "canvas-style",
       ]);

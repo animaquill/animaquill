@@ -1,4 +1,5 @@
-import { hasBackground, isClipped, isFiltered, isSet } from "./layers.ts";
+import { hasBackground, isClipped, isContained, isFiltered } from "./layers.ts";
+import { isSet } from "./page-style.ts";
 
 /** What the body does to itself. All of it is in a picture of the page, but not on its canvases. */
 export interface BodyEffects {
@@ -69,10 +70,6 @@ function isOff(body: HTMLElement, style: CSSStyleDeclaration): boolean {
   const down = along(marginTop, marginBottom, top, body.offsetHeight, innerHeight);
   return across.isAsLong && down.isAsLong && !(across.covers && down.covers);
 }
-
-/** Whether something has any containment, whatever it has that from. */
-const isContained = ({ contain, contentVisibility, containerType }: CSSStyleDeclaration) =>
-  isSet(contain) || isSet(contentVisibility, "visible") || containerType.includes("size");
 
 export function bodyEffects(body: HTMLElement): BodyEffects {
   const style = getComputedStyle(body);

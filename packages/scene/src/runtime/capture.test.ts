@@ -54,15 +54,18 @@ function setup({
   const layers = vi.fn<typeof layersIn>((_, canvases) => ({
     back: canvases.filter((one) => below.has(one)),
     front: canvases.filter((one) => !below.has(one)),
+    bare: new Set(),
+    covered: new Map(),
   }));
   const lay = vi.fn<typeof partGround>();
   const part = vi.fn<typeof partBackground>((_, how) => how !== undefined);
-  const cover = { lift: vi.fn<Cover["lift"]>(), drop: vi.fn<Cover["drop"]>() };
+  const cover = { lift: vi.fn<Cover["lift"]>(), drop: vi.fn<Cover["drop"]>(() => new Set()) };
   const capture = startCapture(
     { canvas, body, ground, behind, page, resize, boxes: [] } as unknown as Stage,
     {
       send: (picture) => sent.push(picture),
       report: (code) => reported.push(code),
+      animations: () => [],
       sleep: () => new Promise((resolve) => wake.push(resolve)),
       onScreenFrame: (run) => screen.push(run),
     },
@@ -288,6 +291,7 @@ describe("taking a picture", () => {
       width: 100,
       height: 100,
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100, ...box }),
+      checkVisibility: () => true,
       ...more,
     });
 
@@ -327,7 +331,7 @@ describe("taking a picture", () => {
       nested.push(shown, gone);
       const taking = capture?.take(7);
       expect(cover.lift).toHaveBeenCalledTimes(1);
-      expect(cover.drop).toHaveBeenCalledWith([shown]);
+      expect(cover.drop).toHaveBeenCalledWith([shown], new Map());
       expect(nested).toContain(canvas);
       expect(capture?.hides(gone as never)).toBe(true);
       expect(capture?.hides(shown as never)).toBe(false);
@@ -420,7 +424,8 @@ describe("taking a picture", () => {
 
     it("leaves out what has no box or no pixels, and says nothing", async () => {
       const { capture, context, nested, paint, reported } = setup();
-      nested.push(inner({ width: 0 }), inner({}, { height: 0 }));
+      const skipped = inner({}, { checkVisibility: () => false });
+      nested.push(inner({ width: 0 }), inner({}, { height: 0 }), skipped);
       const taking = capture?.take(7);
       paint();
       await taking;

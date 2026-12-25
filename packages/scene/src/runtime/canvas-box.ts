@@ -1,4 +1,5 @@
-import { hasBackground, isDrawn, isSet, isTurned } from "./layers.ts";
+import { hasBackground, isContained, isDrawn, isTurned } from "./layers.ts";
+import { isSet } from "./page-style.ts";
 
 /**
  * What CSS makes of a canvas besides its pixels: its background, border, padding and corners, how
@@ -57,27 +58,91 @@ export interface CanvasBox {
   readonly content: Clip | undefined;
   /** What can be seen of it at all. */
   readonly area: Rect;
+  /** The same with its shadow and its outline. */
+  readonly reach: Rect;
+  /** Its outline goes over its pixels. */
+  readonly outlined: boolean;
   /** There is something that a picture has otherwise. */
   readonly loses: boolean;
 }
 
 const px = (length: string) => Number.parseFloat(length) || 0;
 
-/** A computed length of pixels and percent, also a sum of them. Undefined for any other. */
+/**
+ * A computed length: pixels and percent, and what `calc()`, `min()`, `max()` and `clamp()` make of
+ * them. Undefined for any other.
+ */
 export function lengthOf(value: string, whole: number): number | undefined {
-  const sum = value.replace(/^calc\((.*)\)$/, "$1").replaceAll(" ", "");
-  if (!/^(?:[+-]*[\d.]+(?:e[+-]?\d+)?(?:px|%))+$/.test(sum)) return undefined;
-  let length = 0;
-  for (const [, signs = "", size, unit] of sum.matchAll(/([+-]*)([\d.]+(?:e[+-]?\d+)?)(px|%)/g)) {
-    const sign = signs.replaceAll("+", "") === "-" ? -1 : 1;
-    length += sign * (unit === "%" ? (Number(size) / 100) * whole : Number(size));
+  const PART = /\s*(?:([\d.]+(?:e[-+]?\d+)?)(px|%)?|([a-z]*)\(|([-+*/),]))/y;
+  type Part = { size?: number; isLength?: boolean; call?: string; sign?: string };
+  const parts: Part[] = [];
+  const text = value.trim();
+  while (PART.lastIndex < text.length) {
+    const found = PART.exec(text);
+    if (!found) return undefined;
+    const [, digits, unit, call, sign] = found;
+    if (digits !== undefined) {
+      const size = unit === "%" ? (Number(digits) / 100) * whole : Number(digits);
+      parts.push({ size, isLength: unit !== undefined });
+    } else parts.push(call === undefined ? { sign: sign as string } : { call });
   }
-  return length;
+  let at = 0;
+  const takes = (...signs: readonly string[]) => {
+    const sign = parts[at]?.sign;
+    if (sign === undefined || !signs.includes(sign)) return undefined;
+    at += 1;
+    return sign;
+  };
+  /** What is not a number here is not known, and neither is anything made of that. */
+  const one = (): number => {
+    const sign = takes("-", "+");
+    if (sign) return sign === "-" ? -one() : one();
+    const part = parts[at];
+    at += 1;
+    if (part?.size !== undefined) return part.size;
+    if (part?.call === undefined) return Number.NaN;
+    const args = [sum()];
+    while (takes(",")) args.push(sum());
+    if (!takes(")")) return Number.NaN;
+    const [first, second, third] = args as [number, number, number];
+    if (part.call === "min") return Math.min(...args);
+    if (part.call === "max") return Math.max(...args);
+    if (part.call === "clamp" && args.length === 3) {
+      return Math.max(first, Math.min(second, third));
+    }
+    return /^(?:calc)?$/.test(part.call) && args.length === 1 ? first : Number.NaN;
+  };
+  const product = (): number => {
+    let result = one();
+    for (let sign = takes("*", "/"); sign; sign = takes("*", "/")) {
+      result = sign === "*" ? result * one() : result / one();
+    }
+    return result;
+  };
+  function sum(): number {
+    let result = product();
+    for (let sign = takes("-", "+"); sign; sign = takes("-", "+")) {
+      result += sign === "+" ? product() : -product();
+    }
+    return result;
+  }
+  const length = sum();
+  const isLength = parts.some((part) => part.isLength);
+  return at === parts.length && isLength && Number.isFinite(length) ? length : undefined;
 }
 
-/** The parts of a value with spaces between them, but not those within brackets. */
-const partsOf = (value: string) =>
-  value.match(/(?:[^\s(]|\([^()]*(?:\([^()]*\)[^()]*)*\))+/g) ?? [];
+/** The parts of a value between these, but not those within brackets. */
+function partsOf(value: string, between = " "): readonly string[] {
+  const parts = [""];
+  let depth = 0;
+  for (const char of value) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === between && depth === 0) parts.push("");
+    else parts[parts.length - 1] += char;
+  }
+  return parts.map((part) => part.trim()).filter((part) => part !== "");
+}
 
 const CORNERS = [
   "borderTopLeftRadius",
@@ -116,13 +181,13 @@ function radiiOf(
   return radii.some(({ x }) => x > 0) ? radii : undefined;
 }
 
-/** Another shape of the corners is nothing that a path has. */
+/** Another shape of the corners is nothing that a path has, and of some nobody knows how large. */
 const hasOtherCorners = (style: CSSStyleDeclaration) => {
+  if (!/[1-9]/.test(style.borderRadius)) return false;
   const shape = style.getPropertyValue("corner-shape");
   return (
-    /[1-9]/.test(style.borderRadius) &&
-    shape !== "" &&
-    !/^(?:(?:round|superellipse\(1\)) ?)+$/.test(shape)
+    (shape !== "" && !/^(?:(?:round|superellipse\(1\)) ?)+$/.test(shape)) ||
+    CORNERS.some((name) => partsOf(style[name]).some((size) => lengthOf(size, 1) === undefined))
   );
 };
 
@@ -214,13 +279,14 @@ const NO_TRANSFORM = /^(?:inline(?: list-item)?|ruby)$/;
 const holdsFixed = (style: CSSStyleDeclaration) =>
   isSet(style.filter) ||
   isSet(style.backdropFilter) ||
-  /filter/.test(style.willChange) ||
+  /filter|contain/.test(style.willChange) ||
   (!NO_TRANSFORM.test(style.display) &&
     (isMoved(style) ||
       isSet(style.rotate) ||
       isSet(style.perspective) ||
+      isSet(style.offsetPath) ||
       style.transformStyle === "preserve-3d" ||
-      /transform|translate|rotate|scale|perspective/.test(style.willChange))) ||
+      /transform|translate|rotate|scale|perspective|offset/.test(style.willChange))) ||
   (!NO_BOX.test(style.display) &&
     (/paint|layout|strict|content/.test(style.contain) ||
       isSet(style.contentVisibility, "visible")));
@@ -276,20 +342,37 @@ function cuts(element: Element, style: CSSStyleDeclaration): boolean {
 }
 
 /**
+ * Whether what the body cuts off is all that is not on the page: `<html>` has the `overflow` of the
+ * body then, and the body has none.
+ */
+function isOnPage(style: CSSStyleDeclaration): boolean {
+  const root = getComputedStyle(document.documentElement);
+  return root.overflow === "visible" && !isContained(root) && !isContained(style);
+}
+
+/**
  * What of the elements around a canvas may cut something off, from the inside out, by the element
  * that the canvas is in. Many canvases of a page are in the same ones, so a picture asks only once.
  */
 export type Cutting = Map<Element, readonly Element[]>;
 
 function cuttingAround(parent: Element | null, body: Element, known: Cutting): readonly Element[] {
-  if (!parent) return [];
-  const before = known.get(parent);
-  if (before) return before;
-  const further = parent === body ? [] : cuttingAround(parent.parentElement, body, known);
-  const style = getComputedStyle(parent);
-  const found =
-    cuts(parent, style) && !isAroundPage(parent, style) ? [parent, ...further] : further;
-  known.set(parent, found);
+  const unknown: Element[] = [];
+  let at = parent;
+  while (at && !known.has(at)) {
+    unknown.push(at);
+    at = at === body ? null : at.parentElement;
+  }
+  let found = (at && known.get(at)) ?? [];
+  for (const element of unknown.toReversed()) {
+    const style = getComputedStyle(element);
+    const isOne =
+      cuts(element, style) &&
+      !isAroundPage(element, style) &&
+      !(element === body && isOnPage(style));
+    if (isOne) found = [element, ...found];
+    known.set(element, found);
+  }
   return found;
 }
 
@@ -330,7 +413,8 @@ function clipOf(element: Element, style: CSSStyleDeclaration, moved: boolean): C
     edges[2] += high;
   }
   const clip = inside(place, edges, radiiOf(style, place, edges));
-  if (across === down || /paint|strict|content/.test(style.contain)) return clip;
+  const isOpen = across === "visible" || down === "visible";
+  if (across === down || !isOpen || /paint|strict|content/.test(style.contain)) return clip;
   // `clip` for one direction leaves the other one open, and has no corners then.
   const far = 1e5;
   return across === "visible"
@@ -351,13 +435,68 @@ const intersect = (one: Rect, other: Rect): Rect => ({
   bottom: Math.min(one.bottom, other.bottom),
 });
 
+const unite = (one: Rect, other: Rect): Rect => ({
+  left: Math.min(one.left, other.left),
+  top: Math.min(one.top, other.top),
+  right: Math.max(one.right, other.right),
+  bottom: Math.max(one.bottom, other.bottom),
+});
+
+/** How far shadows, outlines and pictures for a border go out over the edges of a box, from the top on around it. */
+export function spillOf(
+  style: Pick<
+    CSSStyleDeclaration,
+    | "borderImageOutset"
+    | "borderImageSource"
+    | "borderWidth"
+    | "boxShadow"
+    | "outlineOffset"
+    | "outlineStyle"
+    | "outlineWidth"
+  >,
+): readonly [number, number, number, number] {
+  const spill: [number, number, number, number] = [0, 0, 0, 0];
+  const grow = (x: number, y: number, by: number) => {
+    const sides = [by - y, by + x, by + y, by - x];
+    for (const [at, side] of sides.entries()) spill[at] = Math.max(spill[at] as number, side);
+  };
+  if (isSet(style.boxShadow)) {
+    for (const shadow of partsOf(style.boxShadow, ",")) {
+      if (/\binset\b/.test(shadow)) continue;
+      const sizes = [...shadow.matchAll(/(-?[\d.]+(?:e[-+]?\d+)?)px/g)].map(([, size]) =>
+        Number(size),
+      );
+      const [x = 0, y = 0, blur = 0, spread = 0] = sizes;
+      // Three times as far as what a blur is counted by, which is half of it, nothing is left.
+      grow(x, y, blur * 1.5 + spread);
+    }
+  }
+  if (isSet(style.outlineStyle)) {
+    // The browser may draw its own kind of it wider than it was told to.
+    const extra = style.outlineStyle === "auto" ? 4 : 0;
+    grow(0, 0, px(style.outlineWidth) + px(style.outlineOffset) + extra);
+  }
+  if (isSet(style.borderImageSource)) {
+    const [outsets, widths] = [style.borderImageOutset, style.borderWidth].map((value) => {
+      const [top = "0", right = top, bottom = top, left = right] = partsOf(value);
+      return [top, right, bottom, left];
+    }) as [string[], string[]];
+    for (const [at, outset] of outsets.entries()) {
+      // Without a unit, it is that many times the border.
+      const size = px(outset) * (outset.endsWith("px") ? 1 : px(widths[at] as string));
+      spill[at] = Math.max(spill[at] as number, size);
+    }
+  }
+  return spill;
+}
+
 /** Where the pixels of a canvas go in the box for them, before any transform. */
 export function fitOf(
   { objectFit, objectPosition }: Pick<CSSStyleDeclaration, "objectFit" | "objectPosition">,
   pixels: { readonly width: number; readonly height: number },
   box: { readonly width: number; readonly height: number },
 ): Point & { readonly width: number; readonly height: number; readonly known: boolean } {
-  if (objectFit === "fill" || objectFit === "") return { x: 0, y: 0, ...box, known: true };
+  const fills = objectFit === "fill" || objectFit === "";
   const [across, down] = [box.width / pixels.width, box.height / pixels.height];
   const contained = Math.min(across, down);
   const scale =
@@ -368,7 +507,9 @@ export function fitOf(
         : objectFit === "scale-down"
           ? Math.min(1, contained)
           : 1;
-  const [width, height] = [pixels.width * scale, pixels.height * scale];
+  const [width, height] = fills
+    ? [box.width, box.height]
+    : [pixels.width * scale, pixels.height * scale];
   const [left = "", top = ""] = partsOf(objectPosition);
   const x = lengthOf(left, box.width - width);
   const y = lengthOf(top, box.height - height);
@@ -395,9 +536,12 @@ export function boxOf(
   const hasEdges = !NONE.test(style.borderWidth) || !NONE.test(style.padding);
   const isRound = !NONE.test(style.borderRadius);
   const shadow = isSet(style.boxShadow);
-  const spills = shadow || isSet(style.outlineStyle);
+  const spills = shadow || isSet(style.outlineStyle) || isSet(style.borderImageSource);
   const background = hasBackground(style);
-  const isFitted = isSet(style.objectFit, "fill");
+  // Percent of what is left, and there is nothing left of a box that is filled.
+  const isFitted = isSet(style.objectFit, "fill") || style.objectPosition.includes("px");
+  /** Its pixels can be outside of its box. A canvas cuts them off, unless it is told not to. */
+  const isOpen = isFitted && style.overflow === "visible";
   const sharp = SHARP.test(style.imageRendering);
   const own = hasEdges || isRound || spills || background || isFitted || sharp;
   const cutting = cuttingAround(canvas.parentElement, body, known);
@@ -428,7 +572,7 @@ export function boxOf(
       if (!cutting.includes(at)) continue;
       const clip = clipOf(at, its, moved[index] === true);
       // Most are around all of it anyway.
-      if (!clip.radii && !spills && contains(clip, rect)) continue;
+      if (!clip.radii && !spills && !isOpen && contains(clip, rect)) continue;
       clips.push(clip);
       const margin = its.getPropertyValue("overflow-clip-margin");
       const isWider = /clip/.test(its.overflow) && /[1-9]/.test(margin);
@@ -440,7 +584,7 @@ export function boxOf(
   let moved = isMoved(style);
   for (let at: Element | null = canvas; at; at = at === body ? null : at.parentElement) {
     const its = getComputedStyle(at);
-    // Nothing that is turned has a place that a rectangle could say, see `losesStyle`.
+    // Nothing that is turned has a place that a rectangle could say, see `lossOf`.
     if (isTurned(its, at)) return undefined;
     moved ||= isPlaced(at, its);
   }
@@ -458,7 +602,7 @@ export function boxOf(
     Math.max(0, place.height - edges[0] - edges[2]),
   ];
   const fit = fitOf(style, canvas, { width, height });
-  const fits = isFitted
+  const fits: Rect = isFitted
     ? {
         left: content.left + fit.x * place.scaleX,
         top: content.top + fit.y * place.scaleY,
@@ -466,10 +610,20 @@ export function boxOf(
         bottom: content.top + (fit.y + fit.height) * place.scaleY,
       }
     : content;
+  const spill = spills ? spillOf(style) : [0, 0, 0, 0];
+  const [up = 0, right = 0, down = 0, left = 0] = spill;
+  const around: Rect = {
+    left: rect.left - left * place.scaleX,
+    top: rect.top - up * place.scaleY,
+    right: rect.right + right * place.scaleX,
+    bottom: rect.bottom + down * place.scaleY,
+  };
+  const outlined = isSet(style.outlineStyle) && px(style.outlineOffset) < 0;
   return {
     place,
     shows: spills || background || !NONE.test(style.borderWidth),
-    layered: background || shadow,
+    layered: background || shadow || outlined,
+    outlined,
     around: clips,
     pixels: fits,
     sharp,
@@ -478,7 +632,8 @@ export function boxOf(
       style.overflow === "visible" || (!content.radii && contains(content, fits))
         ? undefined
         : content,
-    area: clips.reduce(intersect, rect),
+    area: clips.reduce(intersect, isOpen ? unite(rect, fits) : rect),
+    reach: clips.reduce(intersect, isOpen ? unite(around, fits) : around),
     loses: loses || !fit.known || (isRound && hasOtherCorners(style)),
   };
 }

@@ -71,6 +71,8 @@ export class AnimationClock {
   readonly #svgs = new Map<SVGSVGElement, number>();
   /** `document.getAnimations` does not look into these. */
   readonly #shadowRoots = new Set<ShadowRoot>();
+  /** Those that go by something else than time. */
+  #others: readonly Animation[] = [];
   /** Those whose end somebody waits for. */
   readonly #watched = new WeakSet<Animation>();
   readonly #phases = new WeakMap<Track, string>();
@@ -131,6 +133,20 @@ export class AnimationClock {
 
   get size(): number {
     return this.#tracks.size;
+  }
+
+  /**
+   * Those that have something to do with how the page looks: they go on, will do so, or left what
+   * they did at the end. The browser would look for them all over the page again.
+   */
+  get current(): readonly Animation[] {
+    const those = [...this.#tracks.values()].filter((track) => {
+      const { fill, localTime } = track.animation.effect?.getComputedTiming() ?? {};
+      if (localTime === null || localTime === undefined) return false;
+      if (track.rate > 0) return phaseOf(track) !== "after" || /forwards|both/.test(fill ?? "");
+      return phaseOf(track) !== "before" || /backwards|both/.test(fill ?? "");
+    });
+    return [...those.map(({ animation }) => animation), ...this.#others];
   }
 
   /** Whether code in the project reacts to the events of CSS animations and transitions. */
@@ -252,6 +268,7 @@ export class AnimationClock {
         if (target && !target.isConnected) this.#tracks.delete(animation);
       }
     }
+    this.#others = found.filter((animation) => !this.#follows(animation));
     for (const animation of found) {
       if (!this.#tracks.has(animation) && this.#follows(animation)) this.#adopt(animation);
     }
