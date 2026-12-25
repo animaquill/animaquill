@@ -166,6 +166,30 @@ test("keeps the stage out of the page's way: what the page finds is its own", as
   expect(await scene.read(() => document.querySelector("aq-stage")?.shadowRoot)).toBeNull();
 });
 
+test("an element of the page with the name of the stage is one like any other", async ({
+  page,
+}) => {
+  const scene = await pageScene(
+    page,
+    `<!doctype html><style>body { background: #f008 }</style><body><script>
+      const own = document.body.appendChild(document.createElement("aq-stage"));
+      const root = own.attachShadow({ mode: "closed" });
+      root.innerHTML = \`<style>@keyframes s { to { opacity: 0 } } i { animation: s 2s linear both }</style><i></i>\`;
+      window.styles = [own, root.querySelector("i")].map((element) => getComputedStyle(element));
+    </script>`,
+    { stage: "canvas" },
+  );
+  await scene.seek(30);
+  await page.waitForTimeout(300);
+  await scene.seek(60);
+  const [background, opacity] = await scene.read(() => {
+    const { styles } = window as unknown as { styles: CSSStyleDeclaration[] };
+    return [styles[0]!.backgroundColor, Number(styles[1]!.opacity)];
+  });
+  expect(background).toBe("rgba(0, 0, 0, 0)");
+  expect(opacity).toBeCloseTo(0.5, 3);
+});
+
 test("does not show the stage to a page that asked for a normal one", async ({ page }) => {
   const scene = await pageScene(page, `<!doctype html><body>`, { stage: "plain" });
   expect(await scene.read(() => document.body.parentElement?.localName)).toBe("html");
@@ -189,14 +213,15 @@ test("sizes the page in pixels of the view", async ({ page }) => {
   expect(await scene.read(() => [innerWidth, innerHeight])).toEqual([1280, 720]);
 });
 
-test("the background of the page reaches the body, which is what gets captured", async ({
+// For what the picture has of it, see "what <html> and <body> do" in capture.spec.ts.
+test("code finds the background of the page where it is, on <html>, and not on the body", async ({
   page,
 }) => {
   const background = (css: string) =>
     pageScene(page, `<!doctype html><style>${css}</style><body>`, { stage: "canvas" }).then(
       (scene) => scene.read(() => getComputedStyle(document.body).backgroundColor),
     );
-  expect(await background("html { background: rgb(1, 2, 3) }")).toBe("rgb(1, 2, 3)");
+  expect(await background("html { background: rgb(1, 2, 3) }")).toBe("rgba(0, 0, 0, 0)");
   expect(await background("html { background: red } body { background: rgb(4, 5, 6) }")).toBe(
     "rgb(4, 5, 6)",
   );

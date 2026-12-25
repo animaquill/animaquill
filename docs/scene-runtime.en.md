@@ -66,6 +66,18 @@ Parts of three, all under `three/addons/`:
 - `postprocessing/BokehPass.js`, `postprocessing/EffectComposer.js`, `postprocessing/OutputPass.js`, `postprocessing/RenderPass.js`, `postprocessing/ShaderPass.js`, `postprocessing/UnrealBloomPass.js`
 - `utils/BufferGeometryUtils.js`
 
+## Styles of the whole page
+
+CSS on `html` and `body` does what it does in a browser, but for the last three:
+
+- `opacity` on `html` fades the whole picture, with its background.
+- Opacity, blend modes, filters, transforms, `clip-path` and masks on `body` are for what is in it, and the background of the page stays. That is the one of `html`, or without one that of `body`. With both, what has a negative `z-index` is below that of `body`.
+- With the background: opacity and filters go on `html`, a camera move on an element as large as the picture that has the background itself.
+- A scene that lets what is below it through has no background on `html` nor on `body`. With `aq/kit` that is `data-bg="none"` on `<html>`.
+- Transforms, `clip-path`, masks and filters by `url()` do nothing on `html` (`page-style`); on `body` they do. `padding`, `margin`, `border` and `zoom` do nothing on `html` either.
+- The background of a `body` that is smaller than the picture or has round corners goes no further than that, and stays where layout puts it, without `transform` or `translate`: a card in the middle is an element in `body`. Where only margins or its position leave a part free, it goes over all of the page. The page takes over neither the writing direction of `body` nor a background with `content-box`.
+- Selectors say `body`, not `html > body`: the runtime has an element in between.
+
 ## Canvas
 
 A picture is put together in layers: the background of the page, canvases at the back, all of the HTML, canvases in front. No canvas goes between two pieces of HTML.
@@ -74,7 +86,7 @@ A picture is put together in layers: the background of the page, canvases at the
 - `data-aq-layer="back"` puts it at the back whatever the page has: over the background of `body`, under that of any other element. So a background for the whole picture belongs on `body`; a canvas that the background of another element covers whole is the problem `canvas-hidden`.
 - Every other canvas is in front. Where it covers HTML that was over it, that is the problem `canvas-layer`. The usual reason is an element as large as the picture behind it, whose background belongs on `body`. What has to be in between is drawn as SVG, or into the canvas.
 - It goes by the structure of the page, not by one frame, so fading something changes no order. From 2000 elements on nothing is looked at, and a canvas without `data-aq-layer` is in front.
-- Position, size, translate, scale and opacity work on it, also those of elements around it. Filters, blend modes, masks, rotation and 3D transforms do not (`canvas-style`); drawn inside the canvas they do.
+- Position, size, translate, scale and opacity work on it, also those of elements around it. Filters, blend modes, `clip-path`, masks, rotation and 3D transforms do not (`canvas-style`); drawn inside the canvas they do.
 
 ## Objects with keyframes
 

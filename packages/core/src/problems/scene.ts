@@ -66,6 +66,7 @@ const OTHERS = [
   "object-churn",
   "object-late",
   "object-unstable",
+  "page-style",
   "param-read-once",
   "slow-work",
   "too-many-problems",

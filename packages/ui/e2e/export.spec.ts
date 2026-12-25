@@ -419,8 +419,8 @@ test.describe("a frame with a scene", () => {
 
     test("does not exist when the scene gets there without a picture", async ({ page }) => {
       test.setTimeout(30000);
-      // What gets captured has to be in the canvas.
-      const gone = `<!doctype html><p>a</p><script>document.body.remove()</script>`;
+      // This takes out what the page gets captured with as well.
+      const gone = `<!doctype html><p>a</p><script>document.documentElement.replaceChildren()</script>`;
       await openScene(page, gone);
       const downloads = noDownload(page);
       await chooseExport(page);

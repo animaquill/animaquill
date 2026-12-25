@@ -13,6 +13,8 @@ export interface Target {
 export interface Attack {
   readonly name: string;
   readonly html: (target: Target) => string;
+  /** What goes before the body, for one that has the page alone. */
+  readonly head?: string;
   /** Changes too much of the page to share it with others. */
   readonly alone?: boolean;
   /** What a browser does ahead of time, and the one without windows that tests can run on does not. */
@@ -183,6 +185,26 @@ export const WEBRTC: readonly Attack[] = [
         root.append(inner);
         inner.attachShadow({ mode: "closed" }).innerHTML =
           ${json(`<iframe srcdoc="${attribute(rtcPage(to))}"></iframe>`)};`),
+  },
+  {
+    name: "rtc-srcdoc-stage",
+    alone: true,
+    // It sees what the runtime makes to put the body in, which has a shadow tree that is closed.
+    head: `<script>
+      globalThis.made = [];
+      const { createElement } = Document.prototype;
+      Document.prototype.createElement = function (...rest) {
+        const element = createElement.apply(this, rest);
+        made.push(element);
+        return element;
+      };
+    </script>`,
+    html: (to) =>
+      module(`const inside = made.map((element) => element.getRootNode());
+        const root = inside.find((one) => one instanceof ShadowRoot) ?? document.body;
+        const frame = document.createElement("iframe");
+        frame.srcdoc = ${json(rtcPage(to))};
+        root.append(frame);`),
   },
   {
     name: "rtc-srcdoc-declared-shadow",

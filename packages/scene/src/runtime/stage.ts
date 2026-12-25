@@ -1,33 +1,93 @@
 import { type SceneLoad, type SceneView } from "../protocol.ts";
+import { hasBackground } from "./layers.ts";
 
 /**
- * What holds the canvas that the scene gets captured from. The canvas is in a closed shadow root:
- * the page finds its own canvases and nothing else, and its code cannot get at the size of the
- * picture. The body is slotted in, which is enough for the browser to draw it.
+ * What holds the canvas that the scene gets captured from. The canvas is in a closed shadow root: a
+ * page finds its own canvases and nothing else, and does nothing to this one by accident. Code that
+ * wants to can get there all the same, and nothing depends on that it does not. The body is slotted
+ * in, which is enough for the browser to draw it.
  */
 const STAGE_TAG = "aq-stage";
 
-/** What the canvas needs, where nothing of the page reaches. */
+/** The one that `enterStage` made. A scene can have elements of its own with that name. */
+let made: Element | undefined;
+
+export const isStage = (element: Element): boolean => element === made;
+
+/** What the canvas needs, where no style of the page reaches. */
 const SHADOW_STYLE =
   `canvas{position:fixed;left:0;top:0;display:block;width:100vw;height:100vh;background:inherit}` +
-  `slot{background:inherit}` +
-  // The background of the page, for when something goes between that and the page. It then paints
-  // none itself, while its code and its transitions still find the one it has.
-  `div{position:absolute;left:0;top:0}` +
-  `canvas:not([data-parted])>div{display:none}` +
-  `canvas[data-parted]>slot::slotted(body){background-clip:border-area!important}`;
+  // What there is to draw, see `Stage`. What is not in use is not there.
+  `.ground,.behind,.page,.within{position:absolute;left:0;top:0;width:100vw;height:100vh}` +
+  `canvas:not([data-ground])>.ground,canvas:not([data-parted~=out])>.behind,` +
+  `canvas:not([data-parted~=in]) .within{display:none}` +
+  // The background of <html> is that of all of the page, and comes down to here.
+  `.ground,.page{background:inherit}` +
+  `canvas[data-ground]>.page{background:none}` +
+  // The background of the page is below all that is in it, also below what has a negative `z-index`.
+  // While the body paints it, nothing of that may pass by the body. Once it is apart from that, it
+  // has the lowest place there is.
+  `canvas[data-on-body]:not([data-parted])>.page>slot::slotted(body){isolation:isolate}` +
+  `.within{z-index:-2147483648}` +
+  // The body then paints no background, while its code and its transitions still find the one it has:
+  // what scrolls along with it is never where its border is.
+  `canvas[data-parted]>.page>slot::slotted(body){background-clip:border-area!important;` +
+  `background-attachment:local!important}` +
+  `.box{border:0 solid transparent}` +
+  `canvas[data-parted~=page] .box{position:static!important;margin:0!important;` +
+  `min-width:100%!important;min-height:100%!important;background-origin:border-box!important;` +
+  `background-clip:border-box!important;border-radius:0!important;border-shape:none!important}`;
 
-/** What makes up a background, all of it but where it is clipped. */
-const BACKGROUND = [
+/** What of a background the body has something else for once it paints none itself. */
+const HIDING = ["background-clip", "background-attachment"] as const;
+
+/** What else there is to see in the background of an element: how it is drawn, and on which box. */
+const LOOK = [
   "background-color",
   "background-image",
   "background-position",
   "background-size",
   "background-repeat",
   "background-origin",
-  "background-attachment",
   "background-blend-mode",
+  "image-rendering",
+  "visibility",
+  "zoom",
+  "position",
+  "left",
+  "top",
+  "margin",
+  "box-sizing",
+  "width",
+  "height",
+  "padding",
+  "border-width",
+  "border-radius",
+  "corner-shape",
+  "border-shape",
 ] as const;
+
+/** What an element does to all of itself, but for how much of it shows and how it is blended. */
+const EFFECTS = [
+  "transform",
+  "transform-origin",
+  "translate",
+  "rotate",
+  "scale",
+  "filter",
+  "clip-path",
+  "mask",
+] as const;
+
+/**
+ * How the background of the body looks once it is apart from it, see `partBackground`:
+ * - `box`: as the body has it, with its corners and all, but without what the body does to itself.
+ *   That often begins in the middle of a scene, and nothing may jump then.
+ * - `page`: over all of the page, as a browser has it.
+ * - `body`: with all that the body does to itself. It is only the body's own, because the page has
+ *   that of <html>.
+ */
+export type Parting = "box" | "page" | "body";
 
 /**
  * What every page starts with. It comes before anything of the project, so whatever the project
@@ -36,12 +96,12 @@ const BACKGROUND = [
 export function stageStyle({ width, height, pixelRatio }: SceneView, stage: SceneLoad["stage"]) {
   const variables = `:root{--aq-width:${width}px;--aq-height:${height}px;--aq-pixel-ratio:${pixelRatio}}`;
   if (stage === "plain") return variables;
-  // The background goes down from <html>, which is not captured, to <body>, which is.
   return (
     variables +
     `html{overflow:hidden}` +
-    `${STAGE_TAG}{background:inherit}` +
-    `body{position:relative;width:100%;height:100%;margin:0;overflow:hidden;background:inherit}` +
+    // <html> is not captured, so its background goes down to what is.
+    `html>${STAGE_TAG}{background:inherit}` +
+    `body{position:relative;width:100%;height:100%;margin:0;overflow:hidden}` +
     // These get drawn by themselves, see `startCapture`, and should not show twice. The stage is
     // out of reach of this.
     `canvas{visibility:hidden!important}`
@@ -59,8 +119,18 @@ export function describeDocument({ language, format }: SceneView): void {
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
   readonly body: HTMLElement;
-  /** Has the background of the body while the two are parted, see `partBackground`. */
-  readonly backdrop: HTMLElement;
+  /**
+   * All of the page. The body is in it and is not drawn by itself, because the browser does not draw
+   * a thing again when all that changes is where that is or how much of it shows. It does for what
+   * is in it.
+   */
+  readonly page: HTMLElement;
+  /** The background of <html> while that is apart from the page. */
+  readonly ground: HTMLElement;
+  /** The background of the body while that is apart from the page, see `partBackground`. */
+  readonly behind: HTMLElement;
+  /** The same while that is only apart from the body. It is in the page, below everything. */
+  readonly within: HTMLElement;
   /**
    * Gives the canvas other pixels, which wipes it. The box of the canvas on the page stays, and so
    * does everything in it: the browser lays out nothing of the page again.
@@ -73,20 +143,48 @@ export interface PixelSize {
   readonly height: number;
 }
 
+function wear(element: HTMLElement, name: string, value: string): void {
+  if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+}
+
 /**
- * Takes the background of the page apart from the page, or puts it back. This has to be done before
- * the browser paints a frame, and for every frame: the background may be moving.
+ * Takes the background of <html> out of the page, or puts it back. Where <html> `has` none, that of
+ * the body is the one of the page. Else it is only its own, and what has a negative `z-index` goes
+ * below it.
  */
-export function partBackground({ canvas, body, backdrop }: Stage, parted: boolean): void {
-  canvas.toggleAttribute("data-parted", parted);
-  if (!parted) return;
+export function partGround({ canvas, body }: Stage, has: boolean, apart: boolean): void {
+  canvas.toggleAttribute("data-ground", has && apart);
+  canvas.toggleAttribute("data-on-body", !has && hasBackground(getComputedStyle(body)));
+}
+
+/**
+ * Takes the background of the body apart from it, or puts it back, and says whether the two are
+ * apart. It stays in the page, below the body, or is `out` of that, for something to go between the
+ * two. This has to be done before the browser paints a frame, and for every frame: the background
+ * may be moving. One in the shape of the text is part of the text, and stays with that.
+ */
+export function partBackground(
+  { canvas, body, behind, within }: Stage,
+  how: Parting | undefined,
+  out: boolean,
+): boolean {
+  const boxes = [within, behind].map((layer) => layer.firstElementChild as HTMLElement);
+  const box = boxes[Number(out)] as HTMLElement;
   const style = getComputedStyle(body);
-  const set = (name: string, value: string) => {
-    if (backdrop.style.getPropertyValue(name) !== value) backdrop.style.setProperty(name, value);
-  };
-  for (const name of BACKGROUND) set(name, style.getPropertyValue(name));
-  set("width", `${body.offsetWidth}px`);
-  set("height", `${body.offsetHeight}px`);
+  if (how && !canvas.hasAttribute("data-parted")) {
+    for (const each of boxes) {
+      for (const name of HIDING) wear(each, name, style.getPropertyValue(name));
+    }
+  }
+  if (!how || !hasBackground(style) || box.style.backgroundClip.includes("text")) {
+    canvas.removeAttribute("data-parted");
+    return false;
+  }
+  const parted = `${how} ${out ? "out" : "in"}`;
+  if (canvas.dataset["parted"] !== parted) canvas.dataset["parted"] = parted;
+  for (const name of LOOK) wear(box, name, style.getPropertyValue(name));
+  for (const name of EFFECTS) wear(box, name, how === "body" ? style.getPropertyValue(name) : "");
+  return true;
 }
 
 /**
@@ -98,6 +196,7 @@ export function partBackground({ canvas, body, backdrop }: Stage, parted: boolea
 export function enterStage({ width, height }: PixelSize): Stage {
   const body = document.body;
   const host = document.createElement(STAGE_TAG);
+  made = host;
   const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = SHADOW_STYLE;
@@ -105,13 +204,25 @@ export function enterStage({ width, height }: PixelSize): Stage {
   canvas.setAttribute("content", "drawable");
   canvas.width = width;
   canvas.height = height;
-  const backdrop = document.createElement("div");
-  backdrop.setAttribute("drawable", "");
-  canvas.append(backdrop, document.createElement("slot"));
+  const make = (name: string, ...inside: readonly Element[]) => {
+    const element = document.createElement("div");
+    element.className = name;
+    element.append(...inside);
+    return element;
+  };
+  const within = make("within", make("box"));
+  const layers = [
+    make("ground"),
+    make("behind", make("box")),
+    make("page", within, document.createElement("slot")),
+  ] as const;
+  // Only these: one that is in another one does not get drawn.
+  for (const layer of layers) layer.setAttribute("drawable", "");
+  const [ground, behind, page] = layers;
+  canvas.append(...layers);
   shadow.append(style, canvas);
   document.documentElement.replaceChild(host, body);
   host.append(body);
-  body.setAttribute("drawable", "");
   // Project code runs later, and it can replace what these go through.
   const set = (name: "width" | "height") =>
     Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, name)?.set?.bind(canvas);
@@ -122,7 +233,10 @@ export function enterStage({ width, height }: PixelSize): Stage {
   return {
     canvas,
     body,
-    backdrop,
+    page,
+    ground,
+    behind,
+    within,
     resize: (size) => {
       setWidth?.(size.width);
       setHeight?.(size.height);

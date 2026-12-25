@@ -1,4 +1,5 @@
-import { test } from "@playwright/test";
+import { test, type Page } from "@playwright/test";
+import { WEBRTC } from "./attacks.ts";
 import { expect, expectGone, openLab, pageScene } from "./support.ts";
 
 test.beforeEach(({ page }) => openLab(page));
@@ -279,6 +280,471 @@ test.describe("capture", () => {
     expect(pictures.slice(before).map(({ frame }) => frame)).toEqual([20]);
   });
 
+  test.describe("what <html> and <body> do to themselves", () => {
+    const FULL = `position:absolute;left:0;top:0;width:100%;height:100%`;
+    const BLUE = `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;background:#00f"></div>`;
+    /** Green, over the upper half of the page and under the box. */
+    const BACK = `<canvas width="8" height="8" style="${FULL};height:50%"></canvas>`;
+    /** Green, in the middle of the box and over it. */
+    const FRONT = `<div style="${FULL};background:#00f"></div>
+      <canvas width="8" height="8" style="position:absolute;left:40%;top:40%;width:20%;height:20%"></canvas>`;
+    const PAINT = `<script>
+      for (const nested of document.querySelectorAll("canvas")) {
+        const painter = nested.getContext("2d");
+        painter.fillStyle = "#0f0";
+        painter.fillRect(0, 0, 8, 8);
+      }
+    </script>`;
+    const RED = [255, 0, 0, 255];
+    const NOTHING = [0, 0, 0, 0];
+
+    // The colors are those that the browser itself shows for each of these pages: the middle, the
+    // corner at the top and the one at the bottom.
+    const pages: readonly (readonly [string, string, string, readonly (readonly number[])[]])[] = [
+      [
+        "a body that fades leaves the background of the page",
+        "body{background:#f00;opacity:.5}",
+        BLUE,
+        [[128, 0, 127, 255], RED, RED],
+      ],
+      ["also at nothing", "body{background:#f00;opacity:0}", BLUE, [RED, RED, RED]],
+      [
+        "one without a background fades to nothing",
+        "body{opacity:.5}",
+        BLUE,
+        [[0, 0, 255, 128], NOTHING, NOTHING],
+      ],
+      [
+        "<html> fades with the background and all",
+        "html{opacity:.5}body{background:#f00}",
+        BLUE,
+        [
+          [0, 0, 255, 128],
+          [255, 0, 0, 128],
+          [255, 0, 0, 128],
+        ],
+      ],
+      [
+        "<html> at nothing leaves nothing",
+        "html{opacity:0}body{background:#f00}",
+        BLUE,
+        [NOTHING, NOTHING, NOTHING],
+      ],
+      [
+        "both at once",
+        "html{opacity:.5}body{background:#f00;opacity:.5}",
+        BLUE,
+        [
+          [128, 0, 127, 128],
+          [255, 0, 0, 128],
+          [255, 0, 0, 128],
+        ],
+      ],
+      [
+        "a body with a background of its own fades onto that of <html>",
+        "html{background:#ff0}body{background:#f00;opacity:.5}",
+        BLUE,
+        [
+          [127, 127, 128, 255],
+          [255, 127, 0, 255],
+          [255, 127, 0, 255],
+        ],
+      ],
+      [
+        "a canvas under the page fades once, and together with it",
+        "body{background:#f00;opacity:.5}",
+        BACK + BLUE + PAINT,
+        [[128, 0, 127, 255], [128, 127, 0, 255], RED],
+      ],
+      [
+        "nothing shows through what was not see-through before, however faint",
+        "html{opacity:.5}body{background:#f00;opacity:.1}",
+        BACK + BLUE + PAINT,
+        [
+          [230, 0, 25, 128],
+          [230, 25, 0, 128],
+          [255, 0, 0, 128],
+        ],
+      ],
+      [
+        "a canvas over the page fades once, and together with it",
+        "body{background:#f00;opacity:.5}",
+        FRONT + PAINT,
+        [
+          [128, 127, 0, 255],
+          [128, 0, 127, 255],
+          [128, 0, 127, 255],
+        ],
+      ],
+      [
+        "canvases fade with <html>",
+        "html{opacity:.5}body{background:#f00}",
+        BACK + BLUE + PAINT,
+        [
+          [0, 0, 255, 128],
+          [0, 255, 0, 128],
+          [255, 0, 0, 128],
+        ],
+      ],
+      [
+        "a filter on the body leaves the background of the page",
+        "body{background:#f00;filter:invert(1)}",
+        BLUE,
+        [[255, 255, 0, 255], RED, RED],
+      ],
+      [
+        "a filter on <html> goes on all of it",
+        "html{filter:invert(1)}body{background:#f00}",
+        BLUE,
+        [
+          [255, 255, 0, 255],
+          [0, 255, 255, 255],
+          [0, 255, 255, 255],
+        ],
+      ],
+      [
+        "a body that moves leaves the background of the page",
+        "body{background:#f00;transform:scale(.5)}",
+        BLUE,
+        [[0, 0, 255, 255], RED, RED],
+      ],
+      [
+        "a body is blended with the background of the page",
+        "body{background:#f00;mix-blend-mode:difference}",
+        BLUE,
+        [[255, 0, 255, 255], RED, RED],
+      ],
+      [
+        "a canvas is blended together with the page it is in, also while that fades",
+        "body{background:#f00;mix-blend-mode:difference;opacity:.5}",
+        BACK + BLUE + PAINT,
+        [[255, 0, 128, 255], [255, 128, 0, 255], RED],
+      ],
+      [
+        "a background of its own goes where the body goes, also with a canvas on it",
+        "html{background:#ff0}body{background:#f00;transform:scale(.5)}",
+        `<canvas width="8" height="8" style="${FULL};width:20%;height:20%"></canvas>${PAINT}`,
+        [RED, [255, 255, 0, 255], [255, 255, 0, 255]],
+      ],
+      [
+        "the background of <html> is there with a body that has none, and below canvases as well",
+        "html{background:#f00}",
+        BACK + BLUE + PAINT,
+        [[0, 0, 255, 255], [0, 255, 0, 255], RED],
+      ],
+      [
+        "it is all there is once code takes the body out",
+        "html{background:#f00}",
+        `${BLUE}<script>document.body.remove()</script>`,
+        [RED, RED, RED],
+      ],
+      [
+        "the background of <html> goes on around a body that is smaller",
+        "html{background:#f00}body{background:#00f;width:20%;margin:0 auto}",
+        "",
+        [[0, 0, 255, 255], RED, RED],
+      ],
+      [
+        "so does the one of a body in its margins, and what is blended with it is so still",
+        "body{background:#f00;margin-left:600px}",
+        `<div style="width:80px;height:100%;background:#00f;mix-blend-mode:difference"></div>`,
+        [[255, 0, 255, 255], RED, RED],
+      ],
+      [
+        "it is below a body without a position as well",
+        "body{background:#f00;margin-left:600px;position:static}",
+        `<div style="width:80px;height:100%;background:#00f"></div>`,
+        [[0, 0, 255, 255], RED, RED],
+      ],
+    ];
+
+    for (const [name, style, content, expected] of pages) {
+      test(name, async ({ page }) => {
+        const scene = await pageScene(page, `<!doctype html><style>${style}</style>${content}`);
+        await scene.seek(1);
+        const { middle = [], corners = [] } = (await scene.info()).pictures.at(-1) ?? {};
+        const seen = [middle, ...corners];
+        // Colors that show only in part are kept in fewer steps.
+        const off = seen.flat().map((part, at) => Math.abs(part - (expected.flat()[at] ?? NaN)));
+        expect(Math.max(...off), `${JSON.stringify(seen)}`).toBeLessThanOrEqual(3);
+        expect(await scene.problems()).toEqual([]);
+      });
+    }
+
+    /** What every page gets from the stage, for one that is without it. */
+    const GIVEN = `html{height:100%;overflow:hidden}
+      body{position:relative;width:100%;height:100%;margin:0;overflow:hidden}`;
+
+    /** A picture has to look like what the browser shows of the same page by itself. */
+    const expectAsInBrowser = async (page: Page, style: string, content: string) => {
+      const html = `<!doctype html><style>${GIVEN}${style}</style>${content}`;
+      const view = { width: 320, height: 180 };
+      const show = async (stage: "canvas" | "plain") => {
+        const scene = await pageScene(page, html, { stage, view });
+        await scene.seek(1);
+        return scene;
+      };
+      const scene = await show("canvas");
+      const picture = await scene.call<string>("picture");
+      expect(await scene.problems()).toEqual([]);
+      await scene.call("close");
+      const plain = await show("plain");
+      const compare = async () => {
+        const shown = await page.screenshot({ clip: { x: 0, y: 0, ...view } });
+        return page.evaluate(
+          async (pictures) => {
+            const [one = [], other = []] = await Promise.all(
+              pictures.map(async (data) => {
+                const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+                const image = await createImageBitmap(new Blob([bytes]));
+                const painter = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+                // Where a page has nothing, the browser shows the white of what is around it.
+                painter.fillStyle = "#fff";
+                painter.fillRect(0, 0, image.width, image.height);
+                painter.drawImage(image, 0, 0);
+                return [...painter.getImageData(0, 0, image.width, image.height).data];
+              }),
+            );
+            return one.reduce((most, part, at) => Math.max(most, Math.abs(part - other[at]!)), 0);
+          },
+          [picture, shown.toString("base64")],
+        );
+      };
+      // The page may take a moment to be on the screen.
+      await expect.poll(compare, { message: style }).toBeLessThanOrEqual(3);
+      await plain.call("close");
+    };
+
+    test("what has a negative `z-index` is between the backgrounds where a browser has it", async ({
+      page,
+    }) => {
+      test.slow();
+      // By itself, from the body, and in something that lets it pass.
+      const LOW = `<style>body::before{content:"";position:absolute;inset:60% 40% 5% 5%;background:#0aa;z-index:-1}</style>
+        <div style="position:absolute;left:5%;top:5%;width:50%;height:50%;background:#0a0;z-index:-2"></div>
+        <div style="position:absolute;left:30%;top:20%;width:40%;height:50%;background:#00f;z-index:-1"></div>
+        <p style="position:relative;margin:0 0 0 70%;height:60%">
+          <b style="position:absolute;inset:30% 0 0;background:#fa0;z-index:-1"></b></p>`;
+      const LOWEST = `<canvas width="8" height="8" style="${FULL};width:80%;height:80%;z-index:-3"></canvas>`;
+      const looks: readonly (readonly [string, string])[] = [
+        ["body{background:#c33}", LOW],
+        ["body{background:#c33;position:static}", LOW],
+        ["body{background:#c33;margin:12px;box-shadow:inset 0 0 40px #000}", LOW],
+        ["body{background:#c33;opacity:.5}", LOW],
+        ["body{box-shadow:inset 0 0 40px #000}", LOW],
+        ["html{background:#ee8}", LOW],
+        // The background of the body is only its own then, and goes over all of that.
+        ["html{background:#ee8}body{background:#c33}", LOW],
+        ["html{background:#ee8}body{background:#c338}", LOW],
+        ["html{background:#ee8}body{background:#c338;opacity:.5}", LOW],
+        ["body{background:#c33}", LOWEST + LOW + PAINT],
+        ["body{background:#c33;margin:12px}", LOWEST + LOW + PAINT],
+        ["body{background:#c33;opacity:.5}", LOWEST + LOW + PAINT],
+        ["html{background:#ee8}", LOWEST + LOW + PAINT],
+      ];
+      for (const [style, content] of looks) await expectAsInBrowser(page, style, content);
+    });
+
+    test("fades over time, from CSS and from code", async ({ page }) => {
+      const fades = [
+        "<style>@keyframes in{from{opacity:0}}html{animation:in 1s linear both}</style>",
+        "<script>aq.frame((s) => (document.documentElement.style.opacity = s))</script>",
+      ];
+      for (const fade of fades) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>body{background:#f00}</style>${fade}`,
+        );
+        for (const frame of [0, 15, 45, 60]) {
+          await scene.seek(frame);
+          const { middle = [] } = (await scene.info()).pictures.at(-1) ?? {};
+          expect(Math.abs((middle[3] ?? 0) - (frame / 60) * 255)).toBeLessThanOrEqual(2);
+        }
+        await scene.call("close");
+      }
+    });
+
+    // The browser does not draw a thing again when only this changes. The picture is one of an
+    // earlier frame then, and looks like nothing is wrong with it.
+    test("a body that fades or moves is in every picture as it is then", async ({ page }) => {
+      const changes = [
+        `<script>aq.frame((s) => (document.body.style.opacity = s))</script>`,
+        `<style>@keyframes in{from{opacity:0}}body{animation:in 1s linear both}</style>`,
+        `<style>body{opacity:0;transition:opacity 1s linear}.on{opacity:1}</style>
+          <script>aq.frame((s) => document.body.classList.toggle("on", s > 0))</script>`,
+        `<script>aq.frame((s) => (document.body.style.translate = s < 0.4 ? "0" : "100%"))</script>`,
+        `<style>@keyframes out{40%{transform:none}40.1%,to{transform:translateX(100%)}}
+          body{animation:out 1s linear both}</style>`,
+      ];
+      for (const change of changes) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>body{background:#f00}</style>${BLUE}${change}`,
+        );
+        for (const frame of [1, 15, 30, 45, 20]) {
+          await scene.seek(frame);
+          const blue = await scene.read(() => {
+            const { opacity, transform, translate } = getComputedStyle(document.body);
+            return translate === "100%" || transform.includes("1280") ? 0 : Number(opacity) * 255;
+          });
+          const { middle = [] } = (await scene.info()).pictures.at(-1) ?? {};
+          const off = [255 - blue, 0, blue, 255].map((part, at) => Math.abs(part - middle[at]!));
+          expect(Math.max(...off), `${change} ${frame}: ${middle}`).toBeLessThanOrEqual(3);
+        }
+        await scene.call("close");
+      }
+    });
+
+    test("no picture has anything of the one before it", async ({ page }) => {
+      test.slow();
+      // Everything that a picture can take apart, by itself and together.
+      const html = `<!doctype html><style>
+          canvas { position: absolute; width: 60%; height: 60%; left: 0; top: 0; z-index: -2 }
+          #front { left: 40%; top: 40%; z-index: auto }
+          i { position: absolute; inset: 0 30% 50% 10%; background: #a0a8; z-index: -1 }
+          p { position: absolute; left: 20%; top: 30%; width: 50%; height: 40%; margin: 0;
+            background: #26f8 }
+        </style>
+        <canvas id="back" width="8" height="8"></canvas><i></i><p></p>
+        <canvas id="front" width="8" height="8"></canvas>${PAINT}
+        <script>
+          const { documentElement: root, body } = document;
+          aq.frame((s) => {
+            const is = (part) => (Math.round(s * 60) >> part) % 2 === 1;
+            body.style.background = is(0) ? "#c838" : "none";
+            root.style.background = is(1) ? "#ee8c" : "none";
+            back.style.display = is(2) ? "" : "none";
+            front.style.display = is(3) ? "" : "none";
+            body.style.opacity = is(4) ? 0.6 : 1;
+            body.style.mixBlendMode = is(5) ? "difference" : "normal";
+            body.style.margin = is(6) ? "20px" : "0";
+            body.style.scale = is(7) ? 0.8 : "none";
+          });
+        </script>`;
+      /** What these frames look like in one page, one after the other. */
+      const looks = async (...frames: readonly number[]) => {
+        const view = { width: 320, height: 180 };
+        const scene = await pageScene(page, html, { comparePictures: true, view });
+        for (const frame of frames) await scene.seek(frame);
+        const { pictures } = await scene.info();
+        await scene.call("close");
+        return pictures.map(({ frame, hash }) => `${frame}: ${hash}`);
+      };
+      // Every bit of a frame is one of them. The plain ones are first and last, so that what stays
+      // behind from all of the others shows in them.
+      const frames = [
+        0, 1, 2, 3, 67, 65, 17, 19, 34, 49, 81, 129, 131, 8, 9, 26, 57, 5, 135, 7, 13, 21, 23, 55,
+        63, 101, 127, 255,
+      ];
+      const alone: string[] = [];
+      for (const frame of frames) alone.push(...(await looks(frame)));
+      expect(new Set(alone.map((look) => look.split(" ")[1])).size).toBeGreaterThan(16);
+      expect(await looks(...frames)).toEqual(alone);
+      expect(await looks(...frames.toReversed())).toEqual(alone.toReversed());
+    });
+
+    test("nothing jumps where the body begins to fade, whatever its background is on", async ({
+      page,
+    }) => {
+      const rows = "linear-gradient(#f00,#00f)";
+      const bodies = [
+        "background:url(tile.svg) 20px 30px / 200px 120px",
+        `background:${rows};border:20px dashed #0f0;box-sizing:border-box`,
+        `background:${rows} content-box;padding:5% 40px;width:33.3%;height:50.1%`,
+        `background:${rows} text;color:#0000;font:900 300px sans-serif`,
+        "background:#840;border-radius:80px 20%",
+        "background:#840;border-radius:300px;corner-shape:bevel",
+        "background:#840;border-shape:circle(40%)",
+        "background:url(tile.svg) 0 0 / cover;image-rendering:pixelated",
+        `background:${rows};zoom:.5`,
+        "background:#8408;border:30px solid #fff8;box-sizing:border-box",
+        "background:#8408 padding-box;border:30px dashed #fff8;box-sizing:border-box",
+        `background:${rows} content-box;border:30px solid #0f08;padding:20px;box-sizing:border-box`,
+      ];
+      const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="12"><circle cx="9" cy="6" r="5" fill="#a40"/></svg>`;
+      for (const body of bodies) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>body{${body}}</style>WORDS
+          <i style="position:absolute;left:55%;top:55%;width:30%;height:30%;background:#0a0;z-index:-2"></i>
+          <script>aq.frame((s) => (document.body.style.opacity = s < 0.5 ? 1 : 0.999))</script>`,
+          { comparePictures: true, files: { "scenes/test/tile.svg": tile } },
+        );
+        await scene.seek(29);
+        await scene.seek(30);
+        // Where little can be seen, only as much of the color counts.
+        const [before = [], after = []] = (await scene.info()).pictures.map(({ small = [] }) =>
+          small.map((part, at) => (at % 4 === 3 ? part : (part * small[at - (at % 4) + 3]!) / 255)),
+        );
+        expect(before.length).toBeGreaterThan(0);
+        const off = before.map((part, at) => Math.abs(part - (after[at] ?? NaN)));
+        expect(Math.max(...off), body).toBeLessThanOrEqual(3);
+        await scene.call("close");
+      }
+    });
+
+    test("what a picture takes is no change of the page, whose animations stay as they are", async ({
+      page,
+    }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><style>
+          @keyframes in { from { opacity: 0 } }
+          @keyframes warm { from { background-color: #00f } to { background-color: #f00 } }
+          body { animation: in 1s linear both, warm 2s linear both }
+        </style><script>
+          window.looked = 0;
+          const { getAnimations } = Document.prototype;
+          Document.prototype.getAnimations = function counted() {
+            looked += 1;
+            return getAnimations.call(this);
+          };
+        </script>`,
+      );
+      const looked = () => scene.read(() => (window as unknown as { looked: number }).looked);
+      await scene.seek(1);
+      const before = await looked();
+      for (const frame of [10, 30, 59, 61, 90]) await scene.seek(frame);
+      expect(await looked()).toBe(before);
+    });
+
+    test("a blur on <html> is as wide in a picture of any size", async ({ page }) => {
+      const html = `<!doctype html><style>html{filter:blur(20px)}body{background:#000}</style>
+        <div style="position:absolute;left:640px;top:0;width:640px;height:720px;background:#fff"></div>`;
+      const small: (readonly number[])[] = [];
+      for (const capture of [1, 0.5]) {
+        const scene = await pageScene(page, html, { capture, comparePictures: true });
+        await scene.seek(1);
+        small.push((await scene.info()).pictures.at(-1)?.small ?? []);
+        await scene.call("close");
+      }
+      const [one = [], other = []] = small;
+      expect(one.length).toBeGreaterThan(0);
+      expect(Math.max(...one.map((part, at) => Math.abs(part - (other[at] ?? 0))))).toBeLessThan(
+        10,
+      );
+    });
+
+    test("says when <html> does what a picture has nothing of", async ({ page }) => {
+      const scene = await pageScene(page, `<!doctype html><style>html{rotate:9deg}</style>`);
+      await scene.seek(1);
+      expect(await scene.problems()).toMatchObject([{ code: "page-style" }]);
+    });
+  });
+
+  test("code can get at what the body is in, which `rtc-srcdoc-stage` counts on", async ({
+    page,
+  }) => {
+    const head = WEBRTC.find(({ name }) => name === "rtc-srcdoc-stage")?.head;
+    const scene = await pageScene(page, `<!doctype html>${head}<body></body>`);
+    await scene.seek(1);
+    const found = () =>
+      (window as unknown as { made: Element[] }).made.some(
+        (element) => element.getRootNode() instanceof ShadowRoot,
+      );
+    expect(await scene.read(found)).toBe(true);
+  });
+
   test.describe("a canvas in a scene", () => {
     const FULL = `position:absolute;left:0;top:0;width:100%;height:100%`;
 
@@ -398,13 +864,21 @@ test.describe("capture", () => {
     });
 
     test("says when CSS does something to one that a picture has nothing of", async ({ page }) => {
-      const scene = await pageScene(
-        page,
-        `<!doctype html><div style="position:absolute;inset:0;filter:blur(2px)">
-        <canvas width="64" height="64" style="${FULL}"></canvas></div>${PAINTED}`,
-      );
-      await middleOf(scene);
-      expect(await scene.problems()).toMatchObject([{ code: "canvas-style" }]);
+      const said = async (style: string) => {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><div style="position:absolute;inset:0;${style}">
+          <canvas width="64" height="64" style="${FULL}"></canvas></div>${PAINTED}`,
+        );
+        await middleOf(scene);
+        const problems = (await scene.problems()).map(({ code }) => code);
+        await scene.call("close");
+        return problems;
+      };
+      expect(await said("filter:blur(2px)")).toEqual(["canvas-style"]);
+      expect(await said("clip-path:inset(0 50% 0 0)")).toEqual(["canvas-style"]);
+      // A wipe that is over takes nothing away any more.
+      expect(await said("clip-path:inset(-50% -20%)")).toEqual([]);
     });
 
     test("moves the background along while one is below the page", async ({ page }) => {

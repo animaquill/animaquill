@@ -2,15 +2,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScenePicture } from "../protocol.ts";
 import { startCapture } from "./capture.ts";
 import type { layersIn } from "./layers.ts";
-import type { Stage } from "./stage.ts";
+import type { BodyEffects, RootEffects } from "./page-effects.ts";
+import type { partBackground, partGround, Stage } from "./stage.ts";
 
-function setup({ canCapture = true, makesImages = true } = {}) {
+function setup({
+  canCapture = true,
+  makesImages = true,
+  onBody = {} as Partial<BodyEffects>,
+  onRoot = {} as Partial<RootEffects>,
+} = {}) {
   const listeners: (() => void)[] = [];
   const screen: (() => void)[] = [];
   const context = {
     reset: vi.fn(),
     drawImage: vi.fn(),
+    fillRect: vi.fn(),
     globalAlpha: 1,
+    globalCompositeOperation: "source-over",
+    filter: "none",
     ...(canCapture && { drawElementImage: vi.fn() }),
   };
   const canvas = {
@@ -36,7 +45,8 @@ function setup({ canCapture = true, makesImages = true } = {}) {
   );
   vi.stubGlobal("window", {});
   const body = {} as HTMLElement;
-  const backdrop = {} as HTMLElement;
+  /** What there is to draw, and the browser has to know which of it before it paints. */
+  const [ground, behind, page] = [{}, {}, {}] as [HTMLElement, HTMLElement, HTMLElement];
   const resize = vi.fn();
   /** The canvases that go below the page. */
   const below = new Set<unknown>();
@@ -44,16 +54,29 @@ function setup({ canCapture = true, makesImages = true } = {}) {
     back: canvases.filter((one) => below.has(one)),
     front: canvases.filter((one) => !below.has(one)),
   }));
-  const part = vi.fn();
+  const lay = vi.fn<typeof partGround>();
+  const part = vi.fn<typeof partBackground>((_, how) => how !== undefined);
   const capture = startCapture(
-    { canvas, body, backdrop, resize } as unknown as Stage,
+    { canvas, body, ground, behind, page, resize } as unknown as Stage,
     {
       send: (picture) => sent.push(picture),
       report: (code) => reported.push(code),
       sleep: () => new Promise((resolve) => wake.push(resolve)),
       onScreenFrame: (run) => screen.push(run),
     },
-    { layers, part },
+    {
+      layers,
+      lay,
+      part,
+      bodyOf: () => ({ opacity: 1, blend: "source-over", any: false, off: false, ...onBody }),
+      rootOf: () => ({
+        background: false,
+        opacity: 1,
+        filter: undefined,
+        loses: false,
+        ...onRoot,
+      }),
+    },
   );
   /** A frame of the screen and the paint that comes with it, which only something can ask for. */
   const screenFrame = () => {
@@ -63,15 +86,22 @@ function setup({ canCapture = true, makesImages = true } = {}) {
     screenFrame();
     for (const listener of listeners) listener();
   };
+  /** What was drawn, in that order. */
+  const drawn: unknown[] = [];
+  context.drawElementImage?.mockImplementation((what: unknown) => drawn.push(what));
+  context.drawImage.mockImplementation((what: unknown) => drawn.push(what));
   return {
     capture,
     context,
     canvas,
-    body,
     resize,
-    backdrop,
+    ground,
+    behind,
+    page,
+    drawn,
     below,
     layers,
+    lay,
     part,
     nested,
     sent,
@@ -92,13 +122,13 @@ describe("taking a picture", () => {
   });
 
   it("waits for the browser to paint, and draws in that moment", async () => {
-    const { capture, context, canvas, body, paint, sent, image } = setup();
+    const { capture, context, canvas, page, paint, sent, image } = setup();
     const taking = capture?.take(7);
     expect(canvas.requestPaint).toHaveBeenCalledTimes(1);
     expect(context.drawElementImage).not.toHaveBeenCalled();
     paint();
     expect(context.reset).toHaveBeenCalledTimes(1);
-    expect(context.drawElementImage).toHaveBeenCalledWith(body, 0, 0);
+    expect(context.drawElementImage).toHaveBeenCalledWith(page, 0, 0);
     await taking;
     expect(sent).toEqual([{ frame: 7, image }]);
   });
@@ -182,6 +212,62 @@ describe("taking a picture", () => {
     expect(reported).toEqual(["capture-failed"]);
   });
 
+  it("leaves the background where it is while the body does something to itself", async () => {
+    const { capture, context, page, drawn, part, paint } = setup({
+      onBody: { opacity: 0.5, any: true },
+    });
+    const taking = capture?.take(7);
+    expect(part).toHaveBeenCalledWith(expect.anything(), "box", false);
+    paint();
+    await taking;
+    // The browser draws the body with its opacity, so nothing has to be faded here.
+    expect(drawn).toEqual([page]);
+    expect(context.fillRect).not.toHaveBeenCalled();
+  });
+
+  it("has the background go on where the body leaves a part of the page free", async () => {
+    const { capture, page, drawn, part, paint } = setup({ onBody: { any: true, off: true } });
+    const taking = capture?.take(7);
+    expect(part).toHaveBeenCalledWith(expect.anything(), "page", false);
+    paint();
+    await taking;
+    expect(drawn).toEqual([page]);
+  });
+
+  it("leaves the background to the body when <html> has another one", async () => {
+    const { capture, page, drawn, lay, part, paint } = setup({
+      onRoot: { background: true },
+      onBody: { opacity: 0.5, any: true, off: true },
+    });
+    const taking = capture?.take(7);
+    expect(lay).toHaveBeenCalledWith(expect.anything(), true, false);
+    expect(part).toHaveBeenCalledWith(expect.anything(), undefined, false);
+    paint();
+    await taking;
+    expect(drawn).toEqual([page]);
+  });
+
+  it("fades and filters all of the picture with <html>", async () => {
+    const { capture, context, canvas, paint, reported } = setup({
+      onRoot: { opacity: 0.25, filter: (scale) => `blur(${scale}px)`, loses: true },
+    });
+    const seen: unknown[] = [];
+    context.drawImage.mockImplementation((what) =>
+      seen.push([what === canvas, context.globalCompositeOperation, context.filter]),
+    );
+    context.fillRect.mockImplementation(() =>
+      seen.push([context.globalCompositeOperation, context.globalAlpha]),
+    );
+    const taking = capture?.take(7);
+    paint();
+    await taking;
+    expect(seen).toEqual([
+      [true, "copy", "blur(2px)"],
+      ["destination-out", 0.75],
+    ]);
+    expect(reported).toEqual(["page-style"]);
+  });
+
   describe("with a canvas in the page", () => {
     const inner = (box: object, more: object = {}) => ({
       width: 100,
@@ -206,28 +292,58 @@ describe("taking a picture", () => {
     });
 
     it("draws one that belongs below the page between that and its background", async () => {
-      const { capture, context, canvas, body, backdrop, below, nested, part, paint } = setup();
+      const { capture, context, canvas, behind, page, below, nested, drawn, part, paint } = setup();
       const [first, second] = [inner({}, { opacity: "0.5" }), inner({})];
       nested.push(first, second);
       below.add(first);
       const alphas: number[] = [];
-      const drawn: unknown[] = [];
-      for (const draw of [context.drawElementImage, context.drawImage]) {
-        draw?.mockImplementation((what: unknown) => {
-          drawn.push(what);
-          alphas.push(context.globalAlpha);
-        });
-      }
+      context.drawImage.mockImplementation((what: unknown) => {
+        drawn.push(what);
+        alphas.push(context.globalAlpha);
+      });
       const taking = capture?.take(7);
       // The browser has to know about the background before it paints.
-      expect(part).toHaveBeenCalledWith(expect.objectContaining({ canvas }), true);
+      expect(part).toHaveBeenCalledWith(expect.objectContaining({ canvas }), "page", true);
       expect(part.mock.invocationCallOrder[0]).toBeLessThan(
         canvas.requestPaint.mock.invocationCallOrder[0] as number,
       );
       paint();
       await taking;
-      expect(drawn).toEqual([backdrop, first, body, second]);
-      expect(alphas).toEqual([1, 0.5, 1, 1]);
+      expect(drawn).toEqual([behind, first, page, second]);
+      expect(alphas).toEqual([0.5, 1]);
+    });
+
+    it("draws one between the page and both backgrounds, that of <html> and that of the body", async () => {
+      const { capture, ground, behind, page, below, nested, drawn, lay, part, paint } = setup({
+        onRoot: { background: true },
+      });
+      const element = inner({});
+      nested.push(element);
+      below.add(element);
+      const taking = capture?.take(7);
+      expect(lay).toHaveBeenCalledWith(expect.anything(), true, true);
+      // It is the body's own then, and goes where that goes.
+      expect(part).toHaveBeenCalledWith(expect.anything(), "body", true);
+      paint();
+      await taking;
+      expect(drawn).toEqual([ground, behind, element, page]);
+    });
+
+    it("has the background leave the page while the two have to fade together", async () => {
+      const { capture, behind, page, nested, drawn, part, paint } = setup({
+        onBody: { opacity: 0.6, any: true },
+      });
+      const element = inner({});
+      nested.push(element);
+      const taking = capture?.take(7);
+      expect(part).toHaveBeenCalledWith(expect.anything(), "box", true);
+      paint();
+      await taking;
+      expect(drawn.filter((what) => what === behind || what === page || what === element)).toEqual([
+        page,
+        element,
+        behind,
+      ]);
     });
 
     it("keeps its opacity", async () => {

@@ -1,6 +1,7 @@
 import type { ScenePicture } from "../protocol.ts";
 import { layersIn, type CanvasLayers } from "./layers.ts";
-import { partBackground, type PixelSize, type Stage } from "./stage.ts";
+import { bodyEffects, rootEffects, type BodyEffects, type RootEffects } from "./page-effects.ts";
+import { partBackground, partGround, type PixelSize, type Stage } from "./stage.ts";
 
 /**
  * How long a picture waits for the browser to paint. A frame that is hidden gets no paint at all,
@@ -21,13 +22,31 @@ export interface CaptureHooks {
   send(picture: ScenePicture): void;
   /** The target is the canvas it is about, by its id if it has one. */
   report(
-    code: "canvas-hidden" | "canvas-layer" | "canvas-style" | "capture-failed" | "capture-timeout",
+    code:
+      | "canvas-hidden"
+      | "canvas-layer"
+      | "canvas-style"
+      | "capture-failed"
+      | "capture-timeout"
+      | "page-style",
     target?: string,
   ): void;
   /** Real time, for waiting on the browser. */
   sleep(ms: number): Promise<void>;
   /** Runs something on the next frame of the screen, whenever that comes. */
   onScreenFrame(run: () => void): void;
+}
+
+/** All that a picture is made of, as it was before the browser painted. */
+interface Arranged extends CanvasLayers {
+  /** The background of the page, if that is apart from it. */
+  readonly under: Element | undefined;
+  /** The background that the body has besides, if that is apart from it. */
+  readonly own: Element | undefined;
+  readonly onBody: BodyEffects;
+  readonly onRoot: RootEffects;
+  /** The page and its canvases have to be put together before they go on the background. */
+  readonly whole: boolean;
 }
 
 export interface Capture {
@@ -54,9 +73,15 @@ export function startCapture(
   stage: Stage,
   hooks: CaptureHooks,
   /** What the page itself has to say is separate, because only a browser knows. */
-  { layers = layersIn, part = partBackground } = {},
+  {
+    layers = layersIn,
+    lay = partGround,
+    part = partBackground,
+    bodyOf = bodyEffects,
+    rootOf = rootEffects,
+  } = {},
 ): Capture | undefined {
-  const { canvas, body, backdrop, resize } = stage;
+  const { canvas, body, page, ground, behind, resize } = stage;
   const context = canvas.getContext("2d") as CaptureContext | null;
   if (!context || !("drawElementImage" in context) || !("requestPaint" in canvas)) return undefined;
   const { requestPaint } = canvas as CaptureCanvas;
@@ -67,6 +92,8 @@ export function startCapture(
   let latest = -1;
   /** What the canvas gets with the next paint. */
   let size: PixelSize | undefined;
+  /** Where the page is while the canvas gets what goes below it. */
+  let aside: OffscreenCanvas | undefined;
 
   canvas.addEventListener("paint", () => {
     const run = onPaint;
@@ -85,12 +112,11 @@ export function startCapture(
     });
   };
 
-  /** How much of something shows through all that it is in. */
+  /** How much of something shows through all that it is in, up to the page as a whole. */
   const opacityOf = (element: Element) => {
     let opacity = 1;
-    for (let at: Element | null | undefined = element; at; at = at.parentElement) {
+    for (let at: Element | null | undefined = element; at && at !== body; at = at.parentElement) {
       opacity *= Number(getComputedStyle(at).opacity);
-      if (at === body) break;
     }
     return opacity;
   };
@@ -110,26 +136,121 @@ export function startCapture(
     context.globalAlpha = 1;
   };
 
-  /** Before the browser paints, because the background may have to leave the page for this. */
-  const arrange = (): CanvasLayers => {
+  /** Before the browser paints, because the backgrounds may have to leave the page for this. */
+  const arrange = (): Arranged => {
     const canvases = canvasesNow();
-    const arranged =
+    const { back, front } =
       canvases.length === 0 ? { back: [], front: [] } : layers(body, canvases, hooks.report);
-    part(stage, arranged.back.length > 0);
-    return arranged;
+    const [onBody, onRoot] = [bodyOf(body), rootOf(document.documentElement)];
+    if (onRoot.loses) hooks.report("page-style");
+    const whole = canvases.length > 0 && (onBody.opacity < 1 || onBody.blend !== "source-over");
+    const hasBack = back.length > 0;
+    const out = hasBack || whole;
+    lay(stage, onRoot.background, out);
+    if (onRoot.background) {
+      const own = part(stage, hasBack ? "body" : undefined, out) ? behind : undefined;
+      return { back, front, under: out ? ground : undefined, own, onBody, onRoot, whole };
+    }
+    const box = onBody.any ? "box" : undefined;
+    const parted = part(stage, hasBack || onBody.off ? "page" : box, out);
+    const under = parted && out ? behind : undefined;
+    return { back, front, under, own: undefined, onBody, onRoot, whole };
   };
 
-  const draw = ({ back, front }: CanvasLayers) => {
+  /** Leaves this much of all that is there. */
+  const fade = (opacity: number) => {
+    if (opacity >= 1) return;
+    // `destination-in` would do as well, and takes the browser longer.
+    context.globalCompositeOperation = "destination-out";
+    context.globalAlpha = 1 - opacity;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = "source-over";
+  };
+
+  /**
+   * Takes back what `fade` does. Drawing on itself like this adds up, and what gets lost in that is
+   * less than what shows once it is faded again.
+   */
+  const unfade = (opacity: number) => {
+    context.globalCompositeOperation = "lighter";
+    let missing = 1 / opacity;
+    for (; missing >= 2; missing /= 2) context.drawImage(canvas, 0, 0);
+    if (missing > 1) {
+      context.globalAlpha = missing - 1;
+      context.drawImage(canvas, 0, 0);
+    }
+    context.globalAlpha = 1;
+    context.globalCompositeOperation = "source-over";
+  };
+
+  /** Draws something below all that is there. */
+  const below = (run: () => void) => {
+    context.globalCompositeOperation = "destination-over";
+    run();
+    context.globalCompositeOperation = "source-over";
+  };
+
+  const drawElement = (element: Element | undefined) => {
+    if (element) drawElementImage.call(context, element, 0, 0);
+  };
+
+  /**
+   * A body that fades or is blended with what is below it, with canvases under or over it. It does so
+   * as one with them, and the picture of the page has it without them. So its opacity comes off that
+   * first, and then goes on all of them. How it is blended is not in there: that takes what is below
+   * the page.
+   */
+  const drawWhole = ({ back, front, under, own, onBody }: Arranged) => {
+    if (onBody.opacity > 0) {
+      drawElement(page);
+      unfade(onBody.opacity);
+      below(() => {
+        drawCanvases(back.toReversed());
+        drawElement(own);
+      });
+      drawCanvases(front);
+      fade(onBody.opacity);
+    }
+    if (onBody.blend === "source-over") {
+      below(() => drawElement(under));
+      return;
+    }
+    aside ??= new OffscreenCanvas(1, 1);
+    // This also wipes it.
+    aside.width = canvas.width;
+    aside.height = canvas.height;
+    aside.getContext("2d")?.drawImage(canvas, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    drawElement(under);
+    context.globalCompositeOperation = onBody.blend;
+    context.drawImage(aside, 0, 0);
+    context.globalCompositeOperation = "source-over";
+  };
+
+  const draw = (arranged: Arranged) => {
     if (size) resize(size);
     size = undefined;
     reset.call(context);
-    if (back.length > 0) {
-      context.globalAlpha = opacityOf(body);
-      drawElementImage.call(context, backdrop, 0, 0);
+    const { back, front, under, own, onRoot, whole } = arranged;
+    if (whole) {
+      drawWhole(arranged);
+    } else {
+      drawElement(under);
+      drawElement(own);
       drawCanvases(back);
+      drawElement(page);
+      drawCanvases(front);
     }
-    drawElementImage.call(context, body, 0, 0);
-    drawCanvases(front);
+    // Nothing of what <html> does to itself is in a picture of the page.
+    if (onRoot.filter !== undefined) {
+      context.globalCompositeOperation = "copy";
+      context.filter = onRoot.filter(canvas.width / innerWidth);
+      context.drawImage(canvas, 0, 0);
+      context.filter = "none";
+      context.globalCompositeOperation = "source-over";
+    }
+    fade(onRoot.opacity);
   };
 
   /** Whether the canvas holds what the document shows now. */

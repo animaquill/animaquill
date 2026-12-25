@@ -1,3 +1,5 @@
+import { isStage } from "./stage.ts";
+
 /**
  * Keeps every animation of the page on the scene's clock. The browser's own timeline cannot be told
  * what time it is, so an animation stays paused as far as the browser knows, and this sets its time.
@@ -470,7 +472,8 @@ export class AnimationClock {
     const { attachShadow } = Element.prototype;
     Element.prototype.attachShadow = function attachShadowOnClock(init) {
       const root = attachShadow.call(this, init);
-      added(root);
+      // What changes in the stage does so for a picture, every time, and is no change of the page.
+      if (!isStage(this)) added(root);
       return root;
     };
     const sheet = CSSStyleSheet.prototype;

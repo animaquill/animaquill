@@ -103,12 +103,22 @@ interface PaintedElement extends Painted {
 
 const CLEAR = /^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/;
 
-const isSet = (value: string, unset = "none") => value !== "" && value !== unset;
+export const isSet = (value: string, unset = "none") => value !== "" && value !== unset;
+
+/** Something with keyframes can be at zero, and then it is there and does nothing. */
+export const isFiltered = ({ filter }: CSSStyleDeclaration) =>
+  isSet(filter) && filter !== "blur(0px)";
+
+/** As above: an inset of nothing, or one that goes out over the edges, takes nothing away. */
+export const isClipped = ({ clipPath }: CSSStyleDeclaration) =>
+  isSet(clipPath) && !/^inset\((?:(?:0|-[\d.]+)(?:px|%) ?)+\)$/.test(clipPath);
+
+export const hasBackground = (style: CSSStyleDeclaration) =>
+  !CLEAR.test(style.backgroundColor) || isSet(style.backgroundImage);
 
 function hasBox(style: CSSStyleDeclaration): boolean {
   return (
-    !CLEAR.test(style.backgroundColor) ||
-    isSet(style.backgroundImage) ||
+    hasBackground(style) ||
     isSet(style.boxShadow) ||
     [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
       // A border without a style has no width.
@@ -186,11 +196,12 @@ const nameOf = (canvas: Element) => (canvas.id === "" ? "" : `#${canvas.id}`);
 /** What CSS does to a canvas or to what is around it, and a picture of it has nothing of. */
 function losesStyle(canvas: Element, body: Element): boolean {
   for (let at: Element | null = canvas; at; at = at === body ? null : at.parentElement) {
-    const { filter, mixBlendMode, maskImage, transform, rotate } = getComputedStyle(at);
-    // A property with keyframes can be at zero, and then it is there and does nothing.
+    const style = getComputedStyle(at);
+    const { mixBlendMode, maskImage, transform, rotate } = style;
     const turned = isSet(rotate) && Number.parseFloat(rotate) !== 0;
-    const filtered = isSet(filter) && filter !== "blur(0px)";
-    if (filtered || turned || isSet(mixBlendMode, "normal") || isSet(maskImage)) return true;
+    // How the body is blended goes for its canvases as well, see `startCapture`.
+    const blended = at !== body && isSet(mixBlendMode, "normal");
+    if (isFiltered(style) || isClipped(style) || turned || blended || isSet(maskImage)) return true;
     if (!isSet(transform)) continue;
     const { b, c, is2D } = new DOMMatrixReadOnly(transform);
     if (!is2D || Math.abs(b) > 1e-6 || Math.abs(c) > 1e-6) return true;

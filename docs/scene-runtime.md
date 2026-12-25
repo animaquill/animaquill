@@ -70,6 +70,18 @@ three 的附加模块，路径都以 `three/addons/` 开头：
 - `postprocessing/BokehPass.js`、`postprocessing/EffectComposer.js`、`postprocessing/OutputPass.js`、`postprocessing/RenderPass.js`、`postprocessing/ShaderPass.js`、`postprocessing/UnrealBloomPass.js`
 - `utils/BufferGeometryUtils.js`
 
+## 整页的样式
+
+`html` 和 `body` 上的 CSS 和浏览器里一样，只有最后三条不同：
+
+- 整个画面一起淡入淡出，把 `opacity` 写在 `html` 上，背景也跟着淡。
+- 写在 `body` 上的不透明度、混合模式、滤镜、变换、裁剪和遮罩只作用于内容，页面的背景留在原处。页面的背景是 `html` 的背景，`html` 没有时用 `body` 的。两个都有时，`z-index` 为负的内容在 `body` 的背景下面。
+- 要连背景一起变：不透明度和滤镜写在 `html` 上；推近、平移写在一个铺满画面、自己带背景的元素上。
+- 场景要透明，好叠在别的画面上，`html` 和 `body` 都不能有背景。用 `aq/kit` 时，在 `<html>` 上写 `data-bg="none"`。
+- `html` 上的变换、裁剪、遮罩和 `url()` 滤镜不起作用，用了时有提示 `page-style`，改写到 `body` 上就可以。`html` 上的 `padding`、`margin`、`border` 和 `zoom` 也不起作用。
+- `body` 比画面小或者有圆角时，它的背景只铺它那一块，按排版的位置铺，不跟着它的 `transform`、`translate` 走，所以居中的卡片用 `body` 里的元素做。`body` 本来铺满、只是被外边距或位置让出一块时，背景照样铺满整页。`body` 的书写方向和 `content-box` 的背景不传给整页。
+- 选择器写 `body`，不要写 `html > body`，这两个中间隔着运行时的一层。
+
 ## canvas
 
 画面是分层合成的：页面的背景在最下面，然后是放在后面的 canvas、整个页面的 HTML、放在前面的 canvas。canvas 不能夹在两块 HTML 中间。
@@ -78,7 +90,7 @@ three 的附加模块，路径都以 `three/addons/` 开头：
 - 在 `<canvas>` 上写 `data-aq-layer="back"`，就总是放在后面，不管页面怎么写。它在 `body` 的背景上面，在其他元素的背景下面，所以全屏的背景要写在 `body` 上；被别的元素的背景整个盖住时，问题选项卡里有提示 `canvas-hidden`。
 - 其他情况放在前面。这时它盖住了本来在它上面的 HTML，问题选项卡里有提示 `canvas-layer`。canvas 下面垫了一块全屏的背景元素时最容易这样，把背景写到 `body` 上就好。真的要夹在中间的，用 SVG 画，或者把下面那一层也画进 canvas。
 - 看的是页面的结构，不看这一帧显示了什么，所以元素淡入淡出时 canvas 的前后不会变。页面超过 2000 个元素时不再判断，没有写 `data-aq-layer` 的都放在前面。
-- 位置、大小、平移、缩放和不透明度（包括外层元素的）照样生效。滤镜、混合模式、遮罩、旋转和 3D 变换对它不起作用，用了时有提示 `canvas-style`，在 canvas 里面画出来就可以。
+- 位置、大小、平移、缩放和不透明度（包括外层元素的）照样生效。滤镜、混合模式、裁剪、遮罩、旋转和 3D 变换对它不起作用，用了时有提示 `canvas-style`，在 canvas 里面画出来就可以。
 
 ## 可以打关键帧的对象
 

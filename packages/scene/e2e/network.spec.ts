@@ -135,7 +135,7 @@ async function whatGetsOut(names: readonly string[], run: Run): Promise<Record<s
 }
 
 const htmlOf = (attacks: readonly Attack[], targets: ReadonlyMap<string, Listener>) =>
-  `<!doctype html><body>${attacks
+  `<!doctype html>${attacks.map(({ head = "" }) => head).join("")}<body>${attacks
     .map(({ name, html }) => html(targets.get(name) as Listener))
     .join("\n")}`;
 

@@ -147,6 +147,8 @@ const ENGLISH: Readonly<Record<string, string>> = {
 const RUNTIME: Readonly<Record<string, string>> = {
   "scene-runtime/aq": "the aq object of scene code: frame, param, duration, asset, view",
   "scene-runtime/built-in-libraries": "libraries that scenes import by name, and parts of three",
+  "scene-runtime/styles-of-the-whole-page":
+    "fading the whole picture, and what opacity, filters and transforms do on html and body",
   "scene-runtime/canvas": "canvases behind and in front of the page",
   "scene-runtime/objects-with-keyframes":
     "params, elements and objects of code that have keyframes, and handles on the picture",
