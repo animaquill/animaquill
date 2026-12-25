@@ -1,0 +1,14 @@
+{
+  "name": "点赞的爱心",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "双击点赞的爱心：两圈白圈散开，弹出一颗大的，慢慢往上飘。",
+  "params": [
+    {
+      "id": "color",
+      "name": "爱心的颜色",
+      "type": "color",
+      "default": "#fe2c55"
+    }
+  ]
+}

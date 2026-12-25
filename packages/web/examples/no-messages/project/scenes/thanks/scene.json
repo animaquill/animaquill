@@ -1,0 +1,56 @@
+{
+  "name": "发送成功",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "同一个班级群，他打了「谢谢你们。」，这一次发出去了，回复一条一条跳出来。身后，派对还在继续。",
+  "params": [
+    {
+      "id": "jieAsks",
+      "name": "先发来的一条",
+      "type": "text",
+      "default": "寿星人呢？？？"
+    },
+    {
+      "id": "monitorSays",
+      "name": "接着发来的一条",
+      "type": "text",
+      "default": "全班都在你家楼下"
+    },
+    {
+      "id": "message",
+      "name": "他打的字",
+      "type": "text",
+      "default": "谢谢你们。"
+    },
+    {
+      "id": "sent",
+      "name": "弹出来的大字",
+      "type": "text",
+      "default": "发送成功 ✓"
+    },
+    {
+      "id": "jieReplies",
+      "name": "第一条回复",
+      "type": "text",
+      "default": "生日快乐！！！"
+    },
+    {
+      "id": "monitorReplies",
+      "name": "第二条回复",
+      "type": "text",
+      "default": "下次再开飞行模式试试？"
+    },
+    {
+      "id": "yuReplies",
+      "name": "第三条回复",
+      "type": "text",
+      "default": "横幅上的字是我写的！"
+    },
+    {
+      "id": "time",
+      "name": "手机上的时间",
+      "type": "text",
+      "default": "00:01"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "那块胎记",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他的脸。鼓点进来，镜头冲到脸颊的胎记上，红笔圈出「瑕疵」。",
+  "params": [
+    {
+      "id": "note",
+      "name": "红笔写的字",
+      "type": "text",
+      "default": "瑕疵"
+    }
+  ]
+}

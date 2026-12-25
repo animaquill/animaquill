@@ -1,0 +1,16 @@
+{
+  "formatVersion": 1,
+  "id": "example-no-messages",
+  "name": "0 条新消息",
+  "description": "手绘动画短片，没有对白：十七岁生日，手机上 0 条新消息，他一个人对着一根蜡烛许愿。许完才发现，飞行模式开了一整天，同学们捧着蛋糕，在楼下等了两个小时。",
+  "languages": [{ "id": "zh-CN", "name": "中文" }],
+  "formats": [{ "id": "portrait", "name": "竖屏", "width": 1080, "height": 1920, "fps": "30" }],
+  "timelines": ["main"],
+  "cover": { "timeline": "main", "time": "0.5" },
+  "credits": [
+    { "role": "音乐和音效", "name": "代码写的，在 sounds/ 和 code/song.js" },
+    { "role": "手写英文字体", "name": "Gochi Hand，Huerta Tipográfica（OFL 1.1）" },
+    { "role": "马克笔字体", "name": "Permanent Marker，Font Diner, Inc.（Apache 2.0）" },
+    { "role": "红笔字体", "name": "龙藏体 Long Cang，The LongCang Project Authors（OFL 1.1）" }
+  ]
+}

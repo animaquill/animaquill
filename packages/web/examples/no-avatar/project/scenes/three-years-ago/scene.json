@@ -1,0 +1,24 @@
+{
+  "name": "三年前",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "画面像老放映机一样闪回三年前：爸爸在她的朋友圈底下评论「多穿点」。宿舍里两个室友笑了，她把手机按在胸口，脸红了，然后打开了「不让他（她）看」。",
+  "params": [
+    {
+      "id": "post",
+      "name": "她发的朋友圈",
+      "type": "text",
+      "default": "第一次一个人过冬！也太好玩啦"
+    },
+    { "id": "date", "name": "朋友圈的日期", "type": "text", "default": "2023年12月9日 21:15" },
+    { "id": "likes", "name": "点赞的人", "type": "text", "default": "阿琪, 小雅, 班长" },
+    {
+      "id": "comments",
+      "name": "室友的评论（一行一条）",
+      "type": "text",
+      "default": "阿琪：好看！！\n小雅：明天还去"
+    },
+    { "id": "postTime", "name": "看朋友圈的时间", "type": "text", "default": "21:16" },
+    { "id": "switchTime", "name": "打开开关的时间", "type": "text", "default": "21:20" }
+  ]
+}

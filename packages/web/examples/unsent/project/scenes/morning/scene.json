@@ -1,0 +1,7 @@
+{
+  "name": "三条消息",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "第二天早上，他打开关了一夜的手机。三条消息一条接一条落在锁屏上，他点开第一条，镜头冲到最后一句，荧光笔把它划了出来。",
+  "params": [{ "id": "date", "name": "锁屏上的日期", "type": "text", "default": "10月7日 星期二" }]
+}

@@ -1,0 +1,38 @@
+{
+  "name": "音效",
+  "description": "手机、火柴、蜡烛、铃声、蛋糕……每种都是代码合成的，配方在 sfx.js",
+  "entry": "sfx.js",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "kind",
+      "name": "声音",
+      "type": "choice",
+      "default": "打字",
+      "options": [
+        "打字",
+        "发送",
+        "发送失败",
+        "划火柴",
+        "吹气",
+        "轻点",
+        "消息涌进来",
+        "蛋糕砸脸",
+        "拉彩带",
+        "收到回复",
+        "上课铃",
+        "派对喇叭",
+        "敲屏幕"
+      ]
+    },
+    {
+      "id": "duration",
+      "name": "生成几秒",
+      "type": "number",
+      "default": 1.8,
+      "min": 0.05,
+      "max": 10
+    },
+    { "id": "seed", "name": "随机变化", "type": "number", "default": 0 }
+  ]
+}

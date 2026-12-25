@@ -1,0 +1,16 @@
+{
+  "formatVersion": 1,
+  "id": "example-no-avatar",
+  "name": "那个没头像的号",
+  "description": "手绘动画短片，没有对白：三年了，她每条动态下面都有同一个没头像的号来留言。她害怕，把它拉黑了。镜头穿过雪夜，飞到另一座城的岗亭里，那是被她屏蔽了的爸爸。",
+  "languages": [{ "id": "zh-CN", "name": "中文" }],
+  "formats": [{ "id": "portrait", "name": "竖屏", "width": 1080, "height": 1920, "fps": "30" }],
+  "timelines": ["main"],
+  "cover": { "timeline": "main", "time": "0.5" },
+  "credits": [
+    { "role": "音乐和音效", "name": "代码写的，在 sounds/ 和 code/song.js" },
+    { "role": "手写英文字体", "name": "Gochi Hand，Huerta Tipográfica（OFL 1.1）" },
+    { "role": "马克笔字体", "name": "Permanent Marker，Font Diner, Inc.（Apache 2.0）" },
+    { "role": "红笔字体", "name": "龙藏体 Long Cang，The LongCang Project Authors（OFL 1.1）" }
+  ]
+}

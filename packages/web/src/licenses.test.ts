@@ -170,6 +170,9 @@ describe("the site of the editor", { timeout: 300_000 }, () => {
     expect(sectionOf("monaco-editor")).toContain("--- ThirdPartyNotices.txt ---");
     expect(text).toContain("pi-web (adapted into the code of AnimaQuill)");
     expect(text).toContain("Copyright (c) 2026 agegr");
+    // The fonts are files, which nobody adapted.
+    expect(text).toContain("Fonts of the example projects");
+    expect(text).not.toContain("example-fonts");
     expect(sectionOf("signalsmith-stretch")).toContain("Copyright (c) 2022 Geraint Luff");
   });
 

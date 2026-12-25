@@ -1,0 +1,32 @@
+{
+  "name": "手机上 0 条新消息",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "镜头往下甩成俯拍的书桌，手机亮了：23:58，0 条新消息。下拉刷新，还是 0。跳到 23:59，屏幕黑下去，映出他的脸。",
+  "params": [
+    {
+      "id": "unread",
+      "name": "未读消息的提示",
+      "type": "text",
+      "default": "0 条新消息"
+    },
+    {
+      "id": "time",
+      "name": "手机上的时间",
+      "type": "text",
+      "default": "23:58"
+    },
+    {
+      "id": "nextTime",
+      "name": "过了一分钟的时间",
+      "type": "text",
+      "default": "23:59"
+    },
+    {
+      "id": "hats",
+      "name": "派对帽包装上的字",
+      "type": "text",
+      "default": "PARTY HATS x6"
+    }
+  ]
+}

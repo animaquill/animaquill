@@ -1,0 +1,26 @@
+{
+  "name": "结尾的提问",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "片尾的小卡：一句提问，下面一行后面跟着箭头，往下指着评论区，每一拍点一下。",
+  "params": [
+    {
+      "id": "first",
+      "name": "第一行",
+      "type": "text",
+      "default": "回看：第几秒就能看出他开着飞行模式？"
+    },
+    {
+      "id": "second",
+      "name": "第二行",
+      "type": "text",
+      "default": "答案打在评论区"
+    },
+    {
+      "id": "color",
+      "name": "第二行的颜色（箭头也是）",
+      "type": "color",
+      "default": "#ffd166"
+    }
+  ]
+}

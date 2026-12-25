@@ -1,0 +1,15 @@
+{
+  "name": "一直挂着的标题",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "挂在画面顶上的一行字，里面的数字大一号、换个颜色，底框跟着字宽变。",
+  "params": [
+    {
+      "id": "words",
+      "name": "标题（最后一个数字换个颜色）",
+      "type": "text",
+      "default": "17岁生日 · 0 条新消息"
+    },
+    { "id": "color", "name": "数字的颜色", "type": "color", "default": "#ff6b6b" }
+  ]
+}

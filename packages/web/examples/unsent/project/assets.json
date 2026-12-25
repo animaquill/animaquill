@@ -1,0 +1,49 @@
+{
+  "assets": {
+    "font-gochi-hand": {
+      "name": "Gochi Hand",
+      "kind": "font",
+      "path": "assets/fonts/gochi-hand.ttf",
+      "hash": "sha256-JxUBy_3q4OHtArF7yz4NBAIIxhFBLVawdy-X7PizOfk=",
+      "size": 35392,
+      "font": {
+        "family": "Gochi Hand",
+        "weight": [400, 400],
+        "style": "normal",
+        "covers": "IF4hDAFRJwIHAAECAQEHBA0CAQMGARYABAHHAgEQAgEASQDsOQEDAgECAwADABIBCQAvADcA1LQDAQ=="
+      },
+      "license": "OFL-1.1",
+      "credit": "Gochi Hand：Huerta Tipográfica"
+    },
+    "font-permanent-marker": {
+      "name": "Permanent Marker",
+      "kind": "font",
+      "path": "assets/fonts/permanent-marker.woff2",
+      "hash": "sha256-mRBncvHmD7Sfak_reSe_iNTIBcBsgc0mh6Tm8dtIuS8=",
+      "size": 18952,
+      "font": {
+        "family": "Permanent Marker",
+        "weight": [400, 400],
+        "style": "normal",
+        "covers": "IF44ABEADQARAKk+AQMBAgEIAA=="
+      },
+      "license": "Apache-2.0",
+      "credit": "Permanent Marker：Font Diner, Inc."
+    },
+    "font-long-cang": {
+      "name": "Long Cang",
+      "kind": "font",
+      "path": "assets/fonts/long-cang.woff2",
+      "hash": "sha256-viU7nb8zi77bT1yBOQg4RjUkvmUGdWakprOVJgLgADs=",
+      "size": 14908,
+      "font": {
+        "family": "Long Cang",
+        "weight": [400, 400],
+        "style": "normal",
+        "covers": "IF5YALs+AQMBAgEIANofAQcD6FIApTcAjwwAiRAA4SoA6MwBAAYBAgANAQMAPgA="
+      },
+      "license": "OFL-1.1",
+      "credit": "龙藏体 Long Cang：Chen Xiaomin 等"
+    }
+  }
+}

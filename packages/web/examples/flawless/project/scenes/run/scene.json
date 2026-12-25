@@ -1,0 +1,14 @@
+{
+  "name": "黑猫！",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他转身就跑，朝着镜头冲过来。她在后面喊住他：黑猫！",
+  "params": [
+    {
+      "id": "shout",
+      "name": "她喊的话",
+      "type": "text",
+      "default": "黑猫！"
+    }
+  ]
+}

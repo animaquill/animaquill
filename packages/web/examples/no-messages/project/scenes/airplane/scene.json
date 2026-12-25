@@ -1,0 +1,26 @@
+{
+  "name": "飞行模式",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他拿手机照明，拉下控制中心，看见飞行模式一直开着。他关掉它，颜色从按钮那里一圈圈回到画面里。",
+  "params": [
+    {
+      "id": "thought",
+      "name": "他心里的疑问",
+      "type": "text",
+      "default": "飞行模式……？"
+    },
+    {
+      "id": "shout",
+      "name": "头上的惊叹号",
+      "type": "text",
+      "default": "!?"
+    },
+    {
+      "id": "time",
+      "name": "手机上的时间",
+      "type": "text",
+      "default": "23:59"
+    }
+  ]
+}

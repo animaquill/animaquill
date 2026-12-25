@@ -1,0 +1,42 @@
+{
+  "name": "音效",
+  "description": "消息、打字、关灯、心跳……每种都是代码合成的，配方在 sfx.js",
+  "entry": "sfx.js",
+  "runtime": 1,
+  "params": [
+    {
+      "id": "kind",
+      "name": "声音",
+      "type": "choice",
+      "default": "新消息",
+      "options": [
+        "新消息",
+        "通知",
+        "打字",
+        "打一长段",
+        "删字",
+        "发送",
+        "关灯",
+        "按灭手机",
+        "蒙上被子",
+        "掠过",
+        "心跳",
+        "上课铃",
+        "跑开",
+        "鸟叫",
+        "手机亮起",
+        "星光",
+        "轻点"
+      ]
+    },
+    {
+      "id": "duration",
+      "name": "生成几秒",
+      "type": "number",
+      "default": 0.9,
+      "min": 0.05,
+      "max": 10
+    },
+    { "id": "seed", "name": "随机变化", "type": "number", "default": 0 }
+  ]
+}

@@ -1,0 +1,2105 @@
+{
+  "name": "正片",
+  "background": "#0b0e1f",
+  "sections": [
+    {
+      "id": "sec_alone",
+      "name": "一个人的生日",
+      "duration": "243/30"
+    },
+    {
+      "id": "sec_morning",
+      "name": "今天上午",
+      "duration": "9"
+    },
+    {
+      "id": "sec_home",
+      "name": "回家的路上",
+      "duration": "122/30"
+    },
+    {
+      "id": "sec_failed",
+      "name": "发送失败",
+      "duration": "172/30"
+    },
+    {
+      "id": "sec_wish",
+      "name": "许个愿",
+      "duration": "203/30"
+    },
+    {
+      "id": "sec_airplane",
+      "name": "飞行模式",
+      "duration": "125/30"
+    },
+    {
+      "id": "sec_flood",
+      "name": "99+",
+      "duration": "126/30"
+    },
+    {
+      "id": "sec_down",
+      "name": "他们都在楼下",
+      "duration": "250/30"
+    },
+    {
+      "id": "sec_thanks",
+      "name": "发送成功",
+      "duration": "188/30"
+    }
+  ],
+  "markers": [
+    {
+      "id": "mark_off",
+      "time": "1120/30",
+      "name": "关掉飞行模式"
+    },
+    {
+      "id": "mark_flood",
+      "time": "1135/30",
+      "name": "99+"
+    },
+    {
+      "id": "mark_cake",
+      "time": "1401/30",
+      "name": "蛋糕砸在脸上"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track_picture",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "birthday",
+          "name": "一个人的生日",
+          "start": "0",
+          "duration": "55/30",
+          "source": {
+            "kind": "scene",
+            "scene": "birthday"
+          }
+        },
+        {
+          "id": "desk-phone",
+          "name": "手机上 0 条新消息",
+          "start": "55/30",
+          "duration": "188/30",
+          "source": {
+            "kind": "scene",
+            "scene": "desk-phone"
+          }
+        },
+        {
+          "id": "corridor",
+          "name": "今天上午的走廊",
+          "start": "243/30",
+          "duration": "141/30",
+          "source": {
+            "kind": "scene",
+            "scene": "corridor"
+          }
+        },
+        {
+          "id": "laugh",
+          "name": "全班都在笑",
+          "start": "384/30",
+          "duration": "129/30",
+          "source": {
+            "kind": "scene",
+            "scene": "laugh"
+          }
+        },
+        {
+          "id": "bakery",
+          "name": "蛋糕店的橱窗",
+          "start": "513/30",
+          "duration": "59/30",
+          "source": {
+            "kind": "scene",
+            "scene": "bakery"
+          }
+        },
+        {
+          "id": "walk",
+          "name": "一个人走回家",
+          "start": "572/30",
+          "duration": "63/30",
+          "source": {
+            "kind": "scene",
+            "scene": "walk"
+          }
+        },
+        {
+          "id": "chat",
+          "name": "发送失败",
+          "start": "635/30",
+          "duration": "172/30",
+          "source": {
+            "kind": "scene",
+            "scene": "chat"
+          }
+        },
+        {
+          "id": "wish",
+          "name": "许个愿吧",
+          "start": "807/30",
+          "duration": "203/30",
+          "source": {
+            "kind": "scene",
+            "scene": "wish"
+          }
+        },
+        {
+          "id": "airplane",
+          "name": "飞行模式",
+          "start": "1010/30",
+          "duration": "125/30",
+          "source": {
+            "kind": "scene",
+            "scene": "airplane"
+          }
+        },
+        {
+          "id": "flood",
+          "name": "99+",
+          "start": "1135/30",
+          "duration": "32/30",
+          "source": {
+            "kind": "scene",
+            "scene": "flood"
+          }
+        },
+        {
+          "id": "replay",
+          "name": "原来是这样",
+          "start": "1167/30",
+          "duration": "62/30",
+          "source": {
+            "kind": "scene",
+            "scene": "replay"
+          }
+        },
+        {
+          "id": "lights",
+          "name": "窗外有光",
+          "start": "1229/30",
+          "duration": "32/30",
+          "source": {
+            "kind": "scene",
+            "scene": "lights"
+          }
+        },
+        {
+          "id": "window",
+          "name": "他们一直都在",
+          "start": "1261/30",
+          "duration": "125/30",
+          "source": {
+            "kind": "scene",
+            "scene": "window"
+          }
+        },
+        {
+          "id": "party",
+          "name": "蛋糕砸在脸上",
+          "start": "1386/30",
+          "duration": "125/30",
+          "source": {
+            "kind": "scene",
+            "scene": "party"
+          }
+        },
+        {
+          "id": "thanks",
+          "name": "发送成功",
+          "start": "1511/30",
+          "duration": "188/30",
+          "source": {
+            "kind": "scene",
+            "scene": "thanks"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_heart",
+      "name": "爱心",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "heart",
+          "name": "点赞的爱心",
+          "start": "1605/30",
+          "duration": "94/30",
+          "source": {
+            "kind": "scene",
+            "scene": "heart"
+          },
+          "properties": {
+            "transform.x": 0,
+            "transform.y": -530,
+            "transform.width": 540,
+            "transform.height": 540
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "15/30"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_title",
+      "name": "标题",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "hook",
+          "name": "开头的标题",
+          "start": "0",
+          "duration": "68/30",
+          "source": {
+            "kind": "scene",
+            "scene": "title"
+          },
+          "properties": {
+            "transform.y": -630,
+            "transform.width": 1000,
+            "transform.height": 480,
+            "transform.scale": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 1.18,
+                  "interp": "bezier",
+                  "out": [0.33, 1.64]
+                },
+                {
+                  "time": "9/30",
+                  "value": 1,
+                  "in": [0.68, 1]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "pill_zero",
+          "name": "0 条新消息",
+          "start": "68/30",
+          "duration": "1073/30",
+          "source": {
+            "kind": "scene",
+            "scene": "label"
+          },
+          "properties": {
+            "transform.y": -746,
+            "transform.width": 960,
+            "transform.height": 72,
+            "transform.scale": {
+              "keys": [
+                {
+                  "time": "1068/30",
+                  "value": 1,
+                  "interp": "bezier",
+                  "out": [0.61, 1]
+                },
+                {
+                  "time": "1072/30",
+                  "value": 1.25,
+                  "in": [0.88, 1]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "pill_many",
+          "name": "99+ 条新消息",
+          "start": "1141/30",
+          "duration": "374/30",
+          "source": {
+            "kind": "scene",
+            "scene": "label"
+          },
+          "properties": {
+            "transform.y": -746,
+            "transform.width": 960,
+            "transform.height": 72,
+            "param.words": "17岁生日 · 99+ 条新消息",
+            "param.color": "#ffd84a",
+            "transform.scale": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 1.24,
+                  "interp": "bezier",
+                  "out": [0.12, 0]
+                },
+                {
+                  "time": "4/30",
+                  "value": 1,
+                  "in": [0.39, 0]
+                }
+              ]
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "12/30"
+          }
+        },
+        {
+          "id": "like_words",
+          "name": "结尾：点赞",
+          "start": "1614/30",
+          "duration": "85/30",
+          "source": {
+            "kind": "text",
+            "text": "点赞的人，生日那天消息 99+"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 58,
+            "text.color": "#ffffff",
+            "transform.y": -432.7,
+            "transform.anchorY": 0,
+            "text.stroke.color": "#17161a",
+            "text.stroke.width": 6
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "8/30",
+            "curve": [0.42, 0, 0.58, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "15/30"
+          }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_title",
+          "from": "hook",
+          "to": "pill_zero",
+          "type": "fade",
+          "duration": "12/30",
+          "curve": [0.215, 0.61, 0.355, 1]
+        }
+      ]
+    },
+    {
+      "id": "track_card",
+      "name": "小字",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "card_1012",
+          "name": "上午 10:12",
+          "start": "262/30",
+          "duration": "59/30",
+          "source": {
+            "kind": "text",
+            "text": "今天上午 10:12"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 40,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -488,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "9/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "6/30"
+          }
+        },
+        {
+          "id": "card_2152",
+          "name": "回家路上 21:52",
+          "start": "518/30",
+          "duration": "51/30",
+          "source": {
+            "kind": "text",
+            "text": "21:52 · 回家的路上"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 40,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -488,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "9/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "9/30"
+          }
+        },
+        {
+          "id": "card_2358",
+          "name": "夜里 23:58",
+          "start": "813/30",
+          "duration": "72/30",
+          "source": {
+            "kind": "text",
+            "text": "23:58"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 40,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -488,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "9/30"
+          }
+        },
+        {
+          "id": "ask",
+          "name": "结尾的提问",
+          "start": "54",
+          "duration": "79/30",
+          "source": {
+            "kind": "scene",
+            "scene": "ask"
+          },
+          "properties": {
+            "transform.y": 596,
+            "transform.width": 1000,
+            "transform.height": 270
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "9/30",
+            "curve": [0.42, 0, 0.58, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0156
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "15/30"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_film",
+      "name": "胶片质感",
+      "kind": "video",
+      "locked": true,
+      "clips": [
+        {
+          "id": "film",
+          "name": "胶片质感",
+          "start": "0",
+          "duration": "1699/30",
+          "source": {
+            "kind": "scene",
+            "scene": "film"
+          },
+          "properties": {
+            "blend": "overlay",
+            "opacity": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_fix_cn",
+      "name": "红笔改的中文",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "cn_9",
+          "name": "中文：我发了一句话",
+          "start": "1012/30",
+          "duration": "115/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 543,
+            "transform.width": 1080,
+            "transform.height": 354,
+            "param.language": "中文",
+            "param.line": "我发了一句话，它没能发出去",
+            "param.wrong": "它没能发出去",
+            "param.note": "其实是我开着飞行模式",
+            "param.at": 2.23
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        },
+        {
+          "id": "cn_10",
+          "name": "中文：手机上的数字",
+          "start": "1129/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 543,
+            "transform.width": 1080,
+            "transform.height": 354,
+            "param.language": "中文",
+            "param.line": "手机上的数字，还是零",
+            "param.wrong": "还是零",
+            "param.note": "99+ 条未读消息",
+            "param.at": 2.33
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        },
+        {
+          "id": "cn_11",
+          "name": "中文：没有人叫我",
+          "start": "1254/30",
+          "duration": "142/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 543,
+            "transform.width": 1080,
+            "transform.height": 354,
+            "param.language": "中文",
+            "param.line": "没有人叫我，我拉起了帽子",
+            "param.wrong": "没有人叫我",
+            "param.note": "他们在憋一个惊喜",
+            "param.at": 1.57
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        },
+        {
+          "id": "cn_12",
+          "name": "中文：全班都在笑",
+          "start": "1419/30",
+          "duration": "99/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 543,
+            "transform.width": 1080,
+            "transform.height": 354,
+            "param.language": "中文",
+            "param.line": "全班都在笑，我没敢问为什么",
+            "param.wrong": "我没敢问为什么",
+            "param.note": "这回我也在笑",
+            "param.at": 1.57
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_fix_en",
+      "name": "红笔改的英文",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "en_9",
+          "name": "英文：I wrote to you",
+          "start": "1012/30",
+          "duration": "115/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 234,
+            "transform.width": 1080,
+            "transform.height": 268,
+            "param.language": "英文",
+            "param.line": "I wrote to you,\nit never left my phone",
+            "param.wrong": "it never left my phone",
+            "param.note": "",
+            "param.at": 2.23
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        },
+        {
+          "id": "en_10",
+          "name": "英文：The number on the",
+          "start": "1129/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 234,
+            "transform.width": 1080,
+            "transform.height": 268,
+            "param.language": "英文",
+            "param.line": "The number on the\nscreen is still a zero",
+            "param.wrong": "still a zero",
+            "param.note": "",
+            "param.at": 2.33
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        },
+        {
+          "id": "en_11",
+          "name": "英文：No one said a word",
+          "start": "1254/30",
+          "duration": "142/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 234,
+            "transform.width": 1080,
+            "transform.height": 268,
+            "param.language": "英文",
+            "param.line": "No one said a word,\nI pulled my hood up",
+            "param.wrong": "No one said a word",
+            "param.note": "",
+            "param.at": 1.57
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        },
+        {
+          "id": "en_12",
+          "name": "英文：I heard them laugh",
+          "start": "1419/30",
+          "duration": "99/30",
+          "source": {
+            "kind": "scene",
+            "scene": "red-pen"
+          },
+          "properties": {
+            "transform.y": 234,
+            "transform.width": 1080,
+            "transform.height": 268,
+            "param.language": "英文",
+            "param.line": "I heard them laugh,\nI didn't ask them why",
+            "param.wrong": "I didn't ask them why",
+            "param.note": "",
+            "param.at": 1.57
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "7/30",
+            "curve": [0.215, 0.61, 0.355, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "0.16"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_en",
+      "name": "英文",
+      "kind": "caption",
+      "clips": [
+        {
+          "id": "en_1",
+          "start": "18/30",
+          "duration": "107/30",
+          "source": {
+            "kind": "text",
+            "text": "One little cake,\none candle, one chair",
+            "words": [
+              {
+                "text": "One",
+                "time": "0.187"
+              },
+              {
+                "text": "little",
+                "time": "0.708"
+              },
+              {
+                "text": "cake,",
+                "time": "1.23"
+              },
+              {
+                "text": "one",
+                "time": "1.491"
+              },
+              {
+                "text": "candle,",
+                "time": "1.752"
+              },
+              {
+                "text": "one",
+                "time": "2.535"
+              },
+              {
+                "text": "chair",
+                "time": "2.795"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_2",
+          "start": "127/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "The number on the\nscreen is still a zero",
+            "words": [
+              {
+                "text": "The",
+                "time": "0.206"
+              },
+              {
+                "text": "number",
+                "time": "0.727"
+              },
+              {
+                "text": "on",
+                "time": "1.249"
+              },
+              {
+                "text": "the",
+                "time": "1.51"
+              },
+              {
+                "text": "screen",
+                "time": "1.771"
+              },
+              {
+                "text": "is",
+                "time": "2.032"
+              },
+              {
+                "text": "still",
+                "time": "2.293"
+              },
+              {
+                "text": "a",
+                "time": "2.553"
+              },
+              {
+                "text": "zero",
+                "time": "2.814"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_3",
+          "start": "252/30",
+          "duration": "132/30",
+          "source": {
+            "kind": "text",
+            "text": "No one said a word,\nI pulled my hood up",
+            "words": [
+              {
+                "text": "No",
+                "time": "0.213"
+              },
+              {
+                "text": "one",
+                "time": "0.474"
+              },
+              {
+                "text": "said",
+                "time": "0.735"
+              },
+              {
+                "text": "a",
+                "time": "0.995"
+              },
+              {
+                "text": "word,",
+                "time": "1.256"
+              },
+              {
+                "text": "I",
+                "time": "1.517"
+              },
+              {
+                "text": "pulled",
+                "time": "1.778"
+              },
+              {
+                "text": "my",
+                "time": "2.039"
+              },
+              {
+                "text": "hood",
+                "time": "2.3"
+              },
+              {
+                "text": "up",
+                "time": "2.822"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_4",
+          "start": "386/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "I heard them laugh,\nI didn't ask them why",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.181"
+              },
+              {
+                "text": "heard",
+                "time": "0.442"
+              },
+              {
+                "text": "them",
+                "time": "0.703"
+              },
+              {
+                "text": "laugh,",
+                "time": "0.964"
+              },
+              {
+                "text": "I",
+                "time": "1.224"
+              },
+              {
+                "text": "didn't",
+                "time": "1.485"
+              },
+              {
+                "text": "ask",
+                "time": "2.007"
+              },
+              {
+                "text": "them",
+                "time": "2.268"
+              },
+              {
+                "text": "why",
+                "time": "2.529"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_5",
+          "start": "511/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "The bakery was warm,\nI didn't go inside",
+            "words": [
+              {
+                "text": "The",
+                "time": "0.188"
+              },
+              {
+                "text": "bakery",
+                "time": "0.449"
+              },
+              {
+                "text": "was",
+                "time": "1.232"
+              },
+              {
+                "text": "warm,",
+                "time": "1.493"
+              },
+              {
+                "text": "I",
+                "time": "1.753"
+              },
+              {
+                "text": "didn't",
+                "time": "2.014"
+              },
+              {
+                "text": "go",
+                "time": "2.536"
+              },
+              {
+                "text": "inside",
+                "time": "2.797"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_6",
+          "start": "636/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "I wrote to you,\nit never left my phone",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.195"
+              },
+              {
+                "text": "wrote",
+                "time": "0.456"
+              },
+              {
+                "text": "to",
+                "time": "0.717"
+              },
+              {
+                "text": "you,",
+                "time": "0.978"
+              },
+              {
+                "text": "it",
+                "time": "1.761"
+              },
+              {
+                "text": "never",
+                "time": "2.022"
+              },
+              {
+                "text": "left",
+                "time": "2.543"
+              },
+              {
+                "text": "my",
+                "time": "2.804"
+              },
+              {
+                "text": "phone",
+                "time": "3.065"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_7",
+          "start": "761/30",
+          "duration": "108/30",
+          "source": {
+            "kind": "text",
+            "text": "I'll put the party hat on by myself",
+            "words": [
+              {
+                "text": "I'll",
+                "time": "0.203"
+              },
+              {
+                "text": "put",
+                "time": "0.464"
+              },
+              {
+                "text": "the",
+                "time": "0.724"
+              },
+              {
+                "text": "party",
+                "time": "0.985"
+              },
+              {
+                "text": "hat",
+                "time": "1.507"
+              },
+              {
+                "text": "on",
+                "time": "2.029"
+              },
+              {
+                "text": "by",
+                "time": "2.551"
+              },
+              {
+                "text": "myself",
+                "time": "2.811"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_8",
+          "start": "871/30",
+          "duration": "134/30",
+          "source": {
+            "kind": "text",
+            "text": "I wish that someone\nwould remember me",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.188"
+              },
+              {
+                "text": "wish",
+                "time": "0.449"
+              },
+              {
+                "text": "that",
+                "time": "0.71"
+              },
+              {
+                "text": "someone",
+                "time": "0.971"
+              },
+              {
+                "text": "would",
+                "time": "1.493"
+              },
+              {
+                "text": "remember",
+                "time": "1.753"
+              },
+              {
+                "text": "me",
+                "time": "2.536"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_13",
+          "start": "1520/30",
+          "duration": "92/30",
+          "source": {
+            "kind": "text",
+            "text": "Thank you for the light\noutside my door",
+            "words": [
+              {
+                "text": "Thank",
+                "time": "0.207"
+              },
+              {
+                "text": "you",
+                "time": "0.468"
+              },
+              {
+                "text": "for",
+                "time": "0.729"
+              },
+              {
+                "text": "the",
+                "time": "0.99"
+              },
+              {
+                "text": "light",
+                "time": "1.251"
+              },
+              {
+                "text": "outside",
+                "time": "1.511"
+              },
+              {
+                "text": "my",
+                "time": "2.033"
+              },
+              {
+                "text": "door",
+                "time": "2.294"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        },
+        {
+          "id": "en_14",
+          "start": "1614/30",
+          "duration": "84/30",
+          "source": {
+            "kind": "text",
+            "text": "Seventeen, and not alone",
+            "words": [
+              {
+                "text": "Seventeen,",
+                "time": "0.204"
+              },
+              {
+                "text": "and",
+                "time": "0.987"
+              },
+              {
+                "text": "not",
+                "time": "1.248"
+              },
+              {
+                "text": "alone",
+                "time": "1.508"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        }
+      ],
+      "properties": {
+        "text.font": "Gochi Hand",
+        "text.size": 58,
+        "text.color": "#ffffff6b",
+        "transform.y": 385.8,
+        "transform.anchorY": 1,
+        "text.weight": 400,
+        "text.align": "center",
+        "text.spoken.color": "#ffffff",
+        "text.stroke.color": "#0e0c12eb",
+        "text.stroke.width": 5.5,
+        "text.place": "center",
+        "transform.width": 948,
+        "text.lineHeight": 1.17
+      },
+      "enter": {
+        "type": "slide",
+        "duration": "7/30",
+        "curve": [0.215, 0.61, 0.355, 1],
+        "values": {
+          "direction": "up",
+          "distance": 0.0125
+        }
+      },
+      "exit": {
+        "type": "fade",
+        "duration": "0.16"
+      }
+    },
+    {
+      "id": "track_cn",
+      "name": "中文",
+      "kind": "caption",
+      "clips": [
+        {
+          "id": "cn_1",
+          "start": "18/30",
+          "duration": "107/30",
+          "source": {
+            "kind": "text",
+            "text": "一块蛋糕，一根蜡烛，一把椅子",
+            "words": [
+              {
+                "text": "一块",
+                "time": "0.187"
+              },
+              {
+                "text": "蛋糕，",
+                "time": "0.969"
+              },
+              {
+                "text": "一根",
+                "time": "1.23"
+              },
+              {
+                "text": "蜡烛，",
+                "time": "1.752"
+              },
+              {
+                "text": "一把",
+                "time": "2.013"
+              },
+              {
+                "text": "椅子",
+                "time": "2.795"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_2",
+          "start": "127/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "手机上的数字，还是零",
+            "words": [
+              {
+                "text": "手机上的",
+                "time": "0.206"
+              },
+              {
+                "text": "数字，",
+                "time": "1.771"
+              },
+              {
+                "text": "还是",
+                "time": "2.293"
+              },
+              {
+                "text": "零",
+                "time": "3.336"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_3",
+          "start": "252/30",
+          "duration": "132/30",
+          "source": {
+            "kind": "text",
+            "text": "没有人叫我，我拉起了帽子",
+            "words": [
+              {
+                "text": "没有人",
+                "time": "0.213"
+              },
+              {
+                "text": "叫我，",
+                "time": "0.995"
+              },
+              {
+                "text": "我",
+                "time": "1.517"
+              },
+              {
+                "text": "拉起了",
+                "time": "1.778"
+              },
+              {
+                "text": "帽子",
+                "time": "2.3"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_4",
+          "start": "386/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "全班都在笑，我没敢问为什么",
+            "words": [
+              {
+                "text": "全班",
+                "time": "0.181"
+              },
+              {
+                "text": "都在",
+                "time": "0.703"
+              },
+              {
+                "text": "笑，",
+                "time": "0.964"
+              },
+              {
+                "text": "我没敢",
+                "time": "1.224"
+              },
+              {
+                "text": "问",
+                "time": "2.007"
+              },
+              {
+                "text": "为什么",
+                "time": "2.268"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_5",
+          "start": "511/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "蛋糕店亮着灯，我没有进去",
+            "words": [
+              {
+                "text": "蛋糕店",
+                "time": "0.188"
+              },
+              {
+                "text": "亮着灯，",
+                "time": "0.971"
+              },
+              {
+                "text": "我",
+                "time": "2.014"
+              },
+              {
+                "text": "没有",
+                "time": "2.275"
+              },
+              {
+                "text": "进去",
+                "time": "2.797"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_6",
+          "start": "636/30",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "我发了一句话，它没能发出去",
+            "words": [
+              {
+                "text": "我",
+                "time": "0.195"
+              },
+              {
+                "text": "发了",
+                "time": "0.456"
+              },
+              {
+                "text": "一句话，",
+                "time": "0.978"
+              },
+              {
+                "text": "它",
+                "time": "2.022"
+              },
+              {
+                "text": "没能",
+                "time": "2.282"
+              },
+              {
+                "text": "发出去",
+                "time": "2.804"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_7",
+          "start": "761/30",
+          "duration": "108/30",
+          "source": {
+            "kind": "text",
+            "text": "生日帽，我自己戴上",
+            "words": [
+              {
+                "text": "生日帽，",
+                "time": "0.203"
+              },
+              {
+                "text": "我",
+                "time": "1.246"
+              },
+              {
+                "text": "自己",
+                "time": "1.507"
+              },
+              {
+                "text": "戴上",
+                "time": "2.811"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_8",
+          "start": "871/30",
+          "duration": "134/30",
+          "source": {
+            "kind": "text",
+            "text": "希望有人，还记得我",
+            "words": [
+              {
+                "text": "希望",
+                "time": "0.188"
+              },
+              {
+                "text": "有人，",
+                "time": "0.971"
+              },
+              {
+                "text": "还",
+                "time": "1.493"
+              },
+              {
+                "text": "记得",
+                "time": "1.753"
+              },
+              {
+                "text": "我",
+                "time": "2.536"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_13",
+          "start": "1520/30",
+          "duration": "92/30",
+          "source": {
+            "kind": "text",
+            "text": "谢谢你们，来找我",
+            "words": [
+              {
+                "text": "谢谢",
+                "time": "0.207"
+              },
+              {
+                "text": "你们，",
+                "time": "0.99"
+              },
+              {
+                "text": "来找",
+                "time": "1.511"
+              },
+              {
+                "text": "我",
+                "time": "2.294"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        },
+        {
+          "id": "cn_14",
+          "start": "1614/30",
+          "duration": "84/30",
+          "source": {
+            "kind": "text",
+            "text": "十七岁，不是一个人",
+            "words": [
+              {
+                "text": "十七岁，",
+                "time": "0.204"
+              },
+              {
+                "text": "不是",
+                "time": "0.987"
+              },
+              {
+                "text": "一个人",
+                "time": "1.248"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        }
+      ],
+      "properties": {
+        "text.font": "ZCOOL KuaiLe",
+        "text.size": 64,
+        "text.color": "#ffffff80",
+        "transform.y": 414,
+        "transform.anchorY": 0,
+        "text.weight": 400,
+        "text.align": "center",
+        "text.spoken.color": "#ffffff",
+        "text.stroke.color": "#0e0c12eb",
+        "text.stroke.width": 5.5,
+        "text.place": "center",
+        "transform.width": 948,
+        "text.lineHeight": 1.22
+      },
+      "enter": {
+        "type": "slide",
+        "duration": "7/30",
+        "curve": [0.215, 0.61, 0.355, 1],
+        "values": {
+          "direction": "up",
+          "distance": 0.0125
+        }
+      },
+      "exit": {
+        "type": "fade",
+        "duration": "0.16"
+      }
+    },
+    {
+      "id": "track_music",
+      "name": "音乐",
+      "kind": "audio",
+      "role": "music",
+      "clips": [
+        {
+          "id": "music",
+          "name": "配乐：第十七根蜡烛",
+          "start": "0",
+          "duration": "1698/30",
+          "source": {
+            "kind": "sound",
+            "sound": "music"
+          },
+          "properties": {
+            "param.duration": 56.61,
+            "effect.muffle.lp.on": true,
+            "effect.muffle.lp.slope": "24",
+            "effect.muffle.lp.freq": {
+              "keys": [
+                {
+                  "time": "32.1887",
+                  "value": 18000,
+                  "interp": "linear"
+                },
+                {
+                  "time": "32.2687",
+                  "value": 900,
+                  "interp": "hold"
+                },
+                {
+                  "time": "33.596304348",
+                  "value": 900,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33.656304348",
+                  "value": 18000,
+                  "interp": "linear"
+                }
+              ]
+            }
+          },
+          "effects": [
+            {
+              "id": "muffle",
+              "type": "eq"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "track_effects",
+      "name": "音效",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_wake",
+          "name": "点亮手机",
+          "start": "78/30",
+          "duration": "5/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.15,
+            "audio.volume": -4.437
+          }
+        },
+        {
+          "id": "fx_off",
+          "name": "按侧键，屏幕黑了",
+          "start": "204/30",
+          "duration": "4/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 0.8
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.15,
+            "audio.volume": -1.938,
+            "audio.preservePitch": false
+          }
+        },
+        {
+          "id": "fx_typing",
+          "name": "打字：其实…今天是我生日",
+          "start": "645/30",
+          "duration": "54/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.8
+          }
+        },
+        {
+          "id": "fx_fail",
+          "name": "发送失败，红色感叹号",
+          "start": "24",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送失败",
+            "param.duration": 0.5
+          }
+        },
+        {
+          "id": "fx_match",
+          "name": "划火柴，点蜡烛",
+          "start": "838/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "划火柴",
+            "param.duration": 0.8
+          }
+        },
+        {
+          "id": "fx_blow",
+          "name": "他吹灭蜡烛",
+          "start": "956/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "吹气",
+            "param.duration": 0.9
+          }
+        },
+        {
+          "id": "fx_torch",
+          "name": "打开手电筒",
+          "start": "1041/30",
+          "duration": "4/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 1.15
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.15,
+            "audio.volume": -1.938,
+            "audio.preservePitch": false
+          }
+        },
+        {
+          "id": "fx_click",
+          "name": "关掉飞行模式",
+          "start": "1119/30",
+          "duration": "5/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.15
+          }
+        },
+        {
+          "id": "fx_flood",
+          "name": "99+ 条消息涌进来",
+          "start": "1137/30",
+          "duration": "78/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "消息涌进来",
+            "param.duration": 2.6
+          }
+        },
+        {
+          "id": "fx_splat",
+          "name": "蛋糕砸在脸上",
+          "start": "1401/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "蛋糕砸脸",
+            "param.duration": 0.5
+          }
+        },
+        {
+          "id": "fx_pop",
+          "name": "又一阵彩带",
+          "start": "1472/30",
+          "duration": "42/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拉彩带",
+            "param.duration": 1.4,
+            "audio.volume": 0.915
+          }
+        },
+        {
+          "id": "fx_send2",
+          "name": "发出：谢谢你们。",
+          "start": "1542/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "fx_reply1",
+          "name": "第一条回复",
+          "start": "1558/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收到回复",
+            "param.duration": 0.8
+          }
+        },
+        {
+          "id": "fx_reply3",
+          "name": "第三条回复",
+          "start": "1589/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收到回复",
+            "param.duration": 0.8
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 5.46,
+        "effect.space.decay": 1.2,
+        "effect.space.mix": 0.2
+      }
+    },
+    {
+      "id": "track_effects_2",
+      "name": "音效 2",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_send",
+          "name": "按下发送",
+          "start": "697/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "fx_blow2",
+          "name": "和大家一起吹灭 17",
+          "start": "1491/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 1.1
+          },
+          "properties": {
+            "param.kind": "吹气",
+            "param.duration": 0.9,
+            "audio.volume": -3.098,
+            "audio.preservePitch": false
+          }
+        },
+        {
+          "id": "fx_reply2",
+          "name": "第二条回复",
+          "start": "1573/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收到回复",
+            "param.duration": 0.8
+          }
+        },
+        {
+          "id": "fx_tap1",
+          "name": "双击点赞（第一下）",
+          "start": "1604/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "敲屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 5.46,
+        "effect.space.decay": 1.2,
+        "effect.space.mix": 0.2
+      }
+    },
+    {
+      "id": "track_effects_3",
+      "name": "音效 3",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_tap2",
+          "name": "双击点赞（第二下）",
+          "start": "1608/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "敲屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -0.915
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 5.46,
+        "effect.space.decay": 1.2,
+        "effect.space.mix": 0.2
+      }
+    },
+    {
+      "id": "track_memory",
+      "name": "回忆里的音效",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_bell",
+          "name": "走廊里的上课铃",
+          "start": "351/30",
+          "duration": "37/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "上课铃",
+            "param.duration": 1.25,
+            "audio.volume": -7,
+            "audio.pan": 0.25
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "far",
+          "type": "eq"
+        },
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 3.522,
+        "effect.far.lp.on": true,
+        "effect.far.lp.freq": 3500,
+        "effect.space.decay": 1.2,
+        "effect.space.mix": 0.3333
+      }
+    },
+    {
+      "id": "track_soft",
+      "name": "音效（轻）",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_horn",
+          "name": "自己吹派对喇叭",
+          "start": "9/30",
+          "duration": "33/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "派对喇叭",
+            "param.duration": 1.1,
+            "audio.volume": -0.915,
+            "audio.pan": 0.15
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 1.584,
+        "effect.space.decay": 1.2,
+        "effect.space.mix": 0.1667
+      }
+    }
+  ]
+}

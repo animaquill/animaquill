@@ -1,0 +1,14 @@
+{
+  "name": "蛋糕店的橱窗",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "晚上回家的路上，他隔着玻璃看一个大蛋糕，眼睛又落到下面最便宜的纸杯蛋糕上。",
+  "params": [
+    {
+      "id": "shop",
+      "name": "玻璃上的店名（从店里看是反的）",
+      "type": "text",
+      "default": "BAKERY"
+    }
+  ]
+}

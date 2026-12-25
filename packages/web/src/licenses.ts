@@ -276,7 +276,7 @@ const section = (heading: string, body: readonly string[]) =>
 /** The file itself: the packages, then what of others is in the code of this repository. */
 export function licensesText(
   packages: readonly BundledPackage[],
-  adapted: readonly { readonly name: string; readonly text: string }[] = [],
+  own: readonly { readonly heading: string; readonly text: string }[] = [],
 ): string {
   const head = [
     "These files hold code of the following projects, under their own licenses.",
@@ -292,22 +292,31 @@ export function licensesText(
         : texts.flatMap(({ file, text }) => [`--- ${file} ---`, text, ""])),
     ]),
   );
-  const own = adapted.map(({ name, text }) =>
-    section(`${name} (adapted into the code of AnimaQuill)`, [text, ""]),
-  );
-  return `${[...head, ...parts, ...own].join("\n")}\n`;
+  const others = own.map(({ heading, text }) => section(heading, [text, ""]));
+  return `${[...head, ...parts, ...others].join("\n")}\n`;
 }
 
-/** The notices of LICENSES that are of none of the packages: of code adapted into this repository. */
-function adaptedCode(packages: readonly BundledPackage[]) {
+/** What is said over the notices in LICENSES that are not of code. */
+const HEADINGS: Readonly<Record<string, string>> = {
+  "example-fonts": "Fonts of the example projects",
+};
+
+/**
+ * The notices of LICENSES that are of none of the packages: of code adapted into this repository, and
+ * of files in it.
+ */
+function ownNotices(packages: readonly BundledPackage[]) {
   const ofPackages = new Set(packages.map(({ name }) => keptFor(name)));
   return readdirSync(KEPT)
     .filter((file) => file.endsWith(".txt") && !ofPackages.has(file))
     .toSorted()
-    .map((file) => ({
-      name: basename(file, ".txt"),
-      text: readFileSync(join(KEPT, file), "utf8").trim(),
-    }));
+    .map((file) => {
+      const name = basename(file, ".txt");
+      return {
+        heading: HEADINGS[name] ?? `${name} (adapted into the code of AnimaQuill)`,
+        text: readFileSync(join(KEPT, file), "utf8").trim(),
+      };
+    });
 }
 
 /** The packages that may not be in a build, as a message, or undefined where all may. */
@@ -366,7 +375,7 @@ export function thirdPartyLicenses(options: { readonly adapted: boolean }): {
         this.emitFile({
           type: "asset",
           fileName: LICENSES_FILE,
-          source: licensesText(packages, options.adapted ? adaptedCode(packages) : []),
+          source: licensesText(packages, options.adapted ? ownNotices(packages) : []),
         });
       },
     },

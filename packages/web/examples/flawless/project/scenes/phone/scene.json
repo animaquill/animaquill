@@ -1,0 +1,34 @@
+{
+  "name": "他的手机",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "夜里，网友白猫发来消息，又打来视频。前置镜头里是他自己的脸，他挂断了四次。她要一张照片，他在修图软件里把胎记抹到「瑕疵：0」发过去。她回：明天放学，天台见？",
+  "params": [
+    { "id": "contact", "name": "联系人的名字", "type": "text", "default": "白猫" },
+    { "id": "earlierTime", "name": "前一次聊天的时间", "type": "text", "default": "22:16" },
+    { "id": "homework", "name": "前一次，她说", "type": "text", "default": "明天要交数学作业哦" },
+    { "id": "okay", "name": "前一次，他回", "type": "text", "default": "知道啦" },
+    { "id": "nowTime", "name": "这一次聊天的时间", "type": "text", "default": "23:47" },
+    { "id": "typing", "name": "输入中的提示", "type": "text", "default": "对方正在输入..." },
+    { "id": "hello", "name": "她先说", "type": "text", "default": "今天也辛苦啦" },
+    { "id": "laterTime", "name": "来电后的时间", "type": "text", "default": "23:48" },
+    { "id": "invite", "name": "来电画面的提示", "type": "text", "default": "邀请你视频通话" },
+    { "id": "hangUp", "name": "挂断按钮", "type": "text", "default": "挂断" },
+    { "id": "answer", "name": "接听按钮", "type": "text", "default": "接听" },
+    { "id": "declined", "name": "挂断以后的记录", "type": "text", "default": "已拒绝" },
+    { "id": "sulk", "name": "被挂断以后，她说", "type": "text", "default": "别不理我嘛" },
+    { "id": "askPhoto", "name": "她要照片的话", "type": "text", "default": "那发张照片嘛" },
+    { "id": "flaw", "name": "修图标的字", "type": "text", "default": "瑕疵" },
+    {
+      "id": "tools",
+      "name": "修图工具（一行一个）",
+      "type": "text",
+      "default": "磨皮\n美白\n祛斑\n瘦脸"
+    },
+    { "id": "cancel", "name": "取消按钮", "type": "text", "default": "取消" },
+    { "id": "done", "name": "修图完成按钮", "type": "text", "default": "完成" },
+    { "id": "sendTo", "name": "确认框的标题（发照片时）", "type": "text", "default": "发送给：" },
+    { "id": "send", "name": "发送按钮", "type": "text", "default": "发送" },
+    { "id": "meet", "name": "收到照片，她说", "type": "text", "default": "明天放学，天台见？" }
+  ]
+}

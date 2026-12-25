@@ -1,0 +1,20 @@
+{
+  "name": "全班都在笑",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "教室里全班都在笑，他跟着笑，手捂住脸。窗边的她从本子上抬起头看他。",
+  "params": [
+    {
+      "id": "laugh",
+      "name": "笑声",
+      "type": "text",
+      "default": "哈哈哈"
+    },
+    {
+      "id": "board",
+      "name": "黑板上的字",
+      "type": "text",
+      "default": "高二(3)班"
+    }
+  ]
+}

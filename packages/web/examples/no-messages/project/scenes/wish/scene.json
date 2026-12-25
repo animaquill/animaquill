@@ -1,0 +1,26 @@
+{
+  "name": "许个愿吧",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "23:58，他划火柴点上蜡烛，戴上派对帽，闭眼许愿：希望…有人记得我。一口气吹灭，屋里全黑。",
+  "params": [
+    {
+      "id": "hint",
+      "name": "提示许愿的字",
+      "type": "text",
+      "default": "许个愿吧"
+    },
+    {
+      "id": "wish",
+      "name": "他的愿望",
+      "type": "text",
+      "default": "希望…有人记得我"
+    },
+    {
+      "id": "time",
+      "name": "手机上的时间",
+      "type": "text",
+      "default": "23:58"
+    }
+  ]
+}

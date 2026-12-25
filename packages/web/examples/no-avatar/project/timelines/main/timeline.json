@@ -1,0 +1,2472 @@
+{
+  "name": "正片",
+  "background": "#0b0e1f",
+  "sections": [
+    {
+      "id": "sec_stranger",
+      "name": "陌生人的评论",
+      "duration": "217/30"
+    },
+    {
+      "id": "sec_block",
+      "name": "拉黑",
+      "duration": "203/30"
+    },
+    {
+      "id": "sec_flight",
+      "name": "穿过雪夜",
+      "duration": "57/30"
+    },
+    {
+      "id": "sec_booth",
+      "name": "岗亭里的他",
+      "duration": "492/30"
+    },
+    {
+      "id": "sec_warm",
+      "name": "多穿点",
+      "duration": "173/30"
+    },
+    {
+      "id": "sec_dad",
+      "name": "是爸爸",
+      "duration": "101/30"
+    },
+    {
+      "id": "sec_snow",
+      "name": "他看到了",
+      "duration": "155/30"
+    }
+  ],
+  "markers": [
+    {
+      "id": "mark_block",
+      "time": "217/30",
+      "name": "拉黑"
+    },
+    {
+      "id": "mark_booth",
+      "time": "550/30",
+      "name": "反转：岗亭里的他"
+    },
+    {
+      "id": "mark_reply",
+      "time": "1236/30",
+      "name": "她回消息"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track_picture",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "post",
+          "name": "她发了条动态",
+          "start": "0",
+          "duration": "59/30",
+          "source": {
+            "kind": "scene",
+            "scene": "post"
+          }
+        },
+        {
+          "id": "inbox",
+          "name": "三年的评论",
+          "start": "59/30",
+          "duration": "57/30",
+          "source": {
+            "kind": "scene",
+            "scene": "inbox"
+          }
+        },
+        {
+          "id": "her-face",
+          "name": "她怕了",
+          "start": "116/30",
+          "duration": "29/30",
+          "source": {
+            "kind": "scene",
+            "scene": "her-face"
+          }
+        },
+        {
+          "id": "account",
+          "name": "他只关注了她",
+          "start": "145/30",
+          "duration": "72/30",
+          "source": {
+            "kind": "scene",
+            "scene": "account"
+          }
+        },
+        {
+          "id": "block",
+          "name": "拉黑",
+          "start": "217/30",
+          "duration": "65/30",
+          "source": {
+            "kind": "scene",
+            "scene": "block"
+          }
+        },
+        {
+          "id": "relief",
+          "name": "松一口气",
+          "start": "282/30",
+          "duration": "44/30",
+          "source": {
+            "kind": "scene",
+            "scene": "relief"
+          }
+        },
+        {
+          "id": "again",
+          "name": "手机又亮了",
+          "start": "326/30",
+          "duration": "94/30",
+          "source": {
+            "kind": "scene",
+            "scene": "again"
+          }
+        },
+        {
+          "id": "flight",
+          "name": "穿过雪夜",
+          "start": "14",
+          "duration": "57/30",
+          "source": {
+            "kind": "scene",
+            "scene": "flight"
+          }
+        },
+        {
+          "id": "his-phone",
+          "name": "另一部手机",
+          "start": "477/30",
+          "duration": "73/30",
+          "source": {
+            "kind": "scene",
+            "scene": "his-phone"
+          }
+        },
+        {
+          "id": "booth",
+          "name": "岗亭里",
+          "start": "550/30",
+          "duration": "86/30",
+          "source": {
+            "kind": "scene",
+            "scene": "booth"
+          }
+        },
+        {
+          "id": "miss-you",
+          "name": "我想你了",
+          "start": "636/30",
+          "duration": "181/30",
+          "source": {
+            "kind": "scene",
+            "scene": "miss-you"
+          }
+        },
+        {
+          "id": "her-page",
+          "name": "她的朋友圈",
+          "start": "817/30",
+          "duration": "108/30",
+          "source": {
+            "kind": "scene",
+            "scene": "her-page"
+          }
+        },
+        {
+          "id": "take-care",
+          "name": "他写：多穿点",
+          "start": "925/30",
+          "duration": "44/30",
+          "source": {
+            "kind": "scene",
+            "scene": "take-care"
+          }
+        },
+        {
+          "id": "message",
+          "name": "多穿点",
+          "start": "969/30",
+          "duration": "36/30",
+          "source": {
+            "kind": "scene",
+            "scene": "message"
+          }
+        },
+        {
+          "id": "three-years-ago",
+          "name": "三年前",
+          "start": "1005/30",
+          "duration": "137/30",
+          "source": {
+            "kind": "scene",
+            "scene": "three-years-ago"
+          }
+        },
+        {
+          "id": "tears",
+          "name": "是爸爸",
+          "start": "1142/30",
+          "duration": "43/30",
+          "source": {
+            "kind": "scene",
+            "scene": "tears"
+          }
+        },
+        {
+          "id": "allow",
+          "name": "让他看",
+          "start": "1185/30",
+          "duration": "29/30",
+          "source": {
+            "kind": "scene",
+            "scene": "allow"
+          }
+        },
+        {
+          "id": "reply",
+          "name": "爸，这么晚还不睡？",
+          "start": "1214/30",
+          "duration": "29/30",
+          "source": {
+            "kind": "scene",
+            "scene": "reply"
+          }
+        },
+        {
+          "id": "his-face",
+          "name": "他看到了",
+          "start": "1243/30",
+          "duration": "87/30",
+          "source": {
+            "kind": "scene",
+            "scene": "his-face"
+          }
+        },
+        {
+          "id": "snow",
+          "name": "雪夜里的岗亭",
+          "start": "1330/30",
+          "duration": "68/30",
+          "source": {
+            "kind": "scene",
+            "scene": "snow"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_heart",
+      "name": "爱心",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "heart",
+          "name": "点赞的爱心",
+          "start": "1358/30",
+          "duration": "40/30",
+          "source": {
+            "kind": "scene",
+            "scene": "heart"
+          },
+          "properties": {
+            "transform.x": 0,
+            "transform.y": -260,
+            "transform.width": 420,
+            "transform.height": 420
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_title",
+      "name": "标题",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "hook",
+          "name": "开头的标题",
+          "start": "0",
+          "duration": "123/30",
+          "source": {
+            "kind": "text",
+            "text": "一个没头像的陌生号",
+            "second": "盯了我三年"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 82,
+            "text.color": "#ffffff",
+            "transform.y": -695.5,
+            "text.lineHeight": 1,
+            "text.second.font": "ZCOOL KuaiLe",
+            "text.second.size": 92,
+            "text.second.gap": 29,
+            "text.stroke.color": "#17161a",
+            "text.stroke.width": 7,
+            "text.second.color": "#ffd166",
+            "transform.scale": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 1.08,
+                  "interp": "bezier",
+                  "out": [0.33, 1.64]
+                },
+                {
+                  "time": "9/30",
+                  "value": 1,
+                  "in": [0.68, 1]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "pill",
+          "name": "一直挂着的标题",
+          "start": "123/30",
+          "duration": "334/30",
+          "source": {
+            "kind": "text",
+            "text": "  那个没头像的号  "
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 38,
+            "text.color": "#ffffff",
+            "transform.y": -746,
+            "text.lineHeight": 1,
+            "text.background.color": "#0c0c129e",
+            "text.background.padding": 17,
+            "text.background.radius": 36
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "9/30"
+          }
+        },
+        {
+          "id": "ask",
+          "name": "结尾的提问",
+          "start": "45",
+          "duration": "48/30",
+          "source": {
+            "kind": "scene",
+            "scene": "ask"
+          },
+          "properties": {
+            "transform.y": -496,
+            "transform.width": 1000,
+            "transform.height": 290
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "9/30",
+            "curve": [0.215, 0.61, 0.355, 1]
+          }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_title",
+          "from": "hook",
+          "to": "pill",
+          "type": "fade",
+          "duration": "14/30",
+          "curve": [0.215, 0.61, 0.355, 1]
+        }
+      ]
+    },
+    {
+      "id": "track_card",
+      "name": "小字",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "card_same",
+          "name": "同一时刻",
+          "start": "478/30",
+          "duration": "56/30",
+          "source": {
+            "kind": "text",
+            "text": "同一时刻"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "6/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "7/30"
+          }
+        },
+        {
+          "id": "card_years",
+          "name": "三年前",
+          "start": "1034/30",
+          "duration": "51/30",
+          "source": {
+            "kind": "text",
+            "text": "三年前"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "7/30"
+          }
+        },
+        {
+          "id": "like_words",
+          "name": "结尾：点赞",
+          "start": "1368/30",
+          "duration": "1",
+          "source": {
+            "kind": "text",
+            "text": "点赞的人，爸妈都健健康康"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 54,
+            "text.color": "#ffffff",
+            "transform.y": -100,
+            "text.stroke.color": "#17161a",
+            "text.stroke.width": 6
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "9/30"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_film",
+      "name": "胶片质感",
+      "kind": "video",
+      "locked": true,
+      "clips": [
+        {
+          "id": "film",
+          "name": "胶片质感",
+          "start": "0",
+          "duration": "1398/30",
+          "source": {
+            "kind": "scene",
+            "scene": "film"
+          },
+          "properties": {
+            "blend": "overlay",
+            "opacity": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_en",
+      "name": "英文",
+      "kind": "caption",
+      "clips": [
+        {
+          "id": "en_1",
+          "start": "17/30",
+          "duration": "84/30",
+          "source": {
+            "kind": "text",
+            "text": "I know what time\nyou turn the light out",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.165"
+              },
+              {
+                "text": "know",
+                "time": "0.405"
+              },
+              {
+                "text": "what",
+                "time": "0.646"
+              },
+              {
+                "text": "time",
+                "time": "0.887"
+              },
+              {
+                "text": "you",
+                "time": "1.128"
+              },
+              {
+                "text": "turn",
+                "time": "1.369"
+              },
+              {
+                "text": "the",
+                "time": "1.609"
+              },
+              {
+                "text": "light",
+                "time": "1.85"
+              },
+              {
+                "text": "out",
+                "time": "2.091"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "en_2",
+          "start": "103/30",
+          "duration": "114/30",
+          "source": {
+            "kind": "text",
+            "text": "I've read your every word\nfor three whole years",
+            "words": [
+              {
+                "text": "I've",
+                "time": "0.188"
+              },
+              {
+                "text": "read",
+                "time": "0.428"
+              },
+              {
+                "text": "your",
+                "time": "0.669"
+              },
+              {
+                "text": "every",
+                "time": "0.91"
+              },
+              {
+                "text": "word",
+                "time": "1.391"
+              },
+              {
+                "text": "for",
+                "time": "1.632"
+              },
+              {
+                "text": "three",
+                "time": "1.873"
+              },
+              {
+                "text": "whole",
+                "time": "2.114"
+              },
+              {
+                "text": "years",
+                "time": "2.355"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "en_3",
+          "start": "219/30",
+          "duration": "113/30",
+          "source": {
+            "kind": "text",
+            "text": "Go on and lock the door,\nI'll find a window",
+            "words": [
+              {
+                "text": "Go",
+                "time": "0.173"
+              },
+              {
+                "text": "on",
+                "time": "0.414"
+              },
+              {
+                "text": "and",
+                "time": "0.655"
+              },
+              {
+                "text": "lock",
+                "time": "0.896"
+              },
+              {
+                "text": "the",
+                "time": "1.137"
+              },
+              {
+                "text": "door,",
+                "time": "1.377"
+              },
+              {
+                "text": "I'll",
+                "time": "1.618"
+              },
+              {
+                "text": "find",
+                "time": "1.859"
+              },
+              {
+                "text": "a",
+                "time": "2.1"
+              },
+              {
+                "text": "window",
+                "time": "2.341"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "en_4",
+          "start": "334/30",
+          "duration": "127/30",
+          "source": {
+            "kind": "text",
+            "text": "A different name,\nbut still the same old me",
+            "words": [
+              {
+                "text": "A",
+                "time": "0.193"
+              },
+              {
+                "text": "different",
+                "time": "0.434"
+              },
+              {
+                "text": "name,",
+                "time": "0.915"
+              },
+              {
+                "text": "but",
+                "time": "1.156"
+              },
+              {
+                "text": "still",
+                "time": "1.397"
+              },
+              {
+                "text": "the",
+                "time": "1.638"
+              },
+              {
+                "text": "same",
+                "time": "1.878"
+              },
+              {
+                "text": "old",
+                "time": "2.119"
+              },
+              {
+                "text": "me",
+                "time": "2.36"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "en_5",
+          "start": "486/30",
+          "duration": "49/30",
+          "source": {
+            "kind": "text",
+            "text": "Look how wide you're smiling",
+            "words": [
+              {
+                "text": "Look",
+                "time": "0.183"
+              },
+              {
+                "text": "how",
+                "time": "0.423"
+              },
+              {
+                "text": "wide",
+                "time": "0.664"
+              },
+              {
+                "text": "you're",
+                "time": "0.905"
+              },
+              {
+                "text": "smiling",
+                "time": "1.146"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_6",
+          "start": "537/30",
+          "duration": "55/30",
+          "source": {
+            "kind": "text",
+            "text": "It's only snow out here",
+            "words": [
+              {
+                "text": "It's",
+                "time": "0.168"
+              },
+              {
+                "text": "only",
+                "time": "0.409"
+              },
+              {
+                "text": "snow",
+                "time": "0.891"
+              },
+              {
+                "text": "out",
+                "time": "1.131"
+              },
+              {
+                "text": "here",
+                "time": "1.372"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_7",
+          "start": "594/30",
+          "duration": "56/30",
+          "source": {
+            "kind": "text",
+            "text": "There's one thing I can't say",
+            "words": [
+              {
+                "text": "There's",
+                "time": "0.195"
+              },
+              {
+                "text": "one",
+                "time": "0.435"
+              },
+              {
+                "text": "thing",
+                "time": "0.676"
+              },
+              {
+                "text": "I",
+                "time": "0.917"
+              },
+              {
+                "text": "can't",
+                "time": "1.158"
+              },
+              {
+                "text": "say",
+                "time": "1.399"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_8",
+          "start": "652/30",
+          "duration": "42/30",
+          "source": {
+            "kind": "text",
+            "text": "I miss you",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.188"
+              },
+              {
+                "text": "miss",
+                "time": "0.428"
+              },
+              {
+                "text": "you",
+                "time": "0.91"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_9",
+          "start": "696/30",
+          "duration": "84/30",
+          "source": {
+            "kind": "text",
+            "text": "The screen goes black\nand an old man looks back",
+            "words": [
+              {
+                "text": "The",
+                "time": "0.166"
+              },
+              {
+                "text": "screen",
+                "time": "0.406"
+              },
+              {
+                "text": "goes",
+                "time": "0.647"
+              },
+              {
+                "text": "black",
+                "time": "0.888"
+              },
+              {
+                "text": "and",
+                "time": "1.129"
+              },
+              {
+                "text": "an",
+                "time": "1.37"
+              },
+              {
+                "text": "old",
+                "time": "1.61"
+              },
+              {
+                "text": "man",
+                "time": "1.851"
+              },
+              {
+                "text": "looks",
+                "time": "2.092"
+              },
+              {
+                "text": "back",
+                "time": "2.333"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_10",
+          "start": "782/30",
+          "duration": "92/30",
+          "source": {
+            "kind": "text",
+            "text": "You used to fall\nasleep inside my coat",
+            "words": [
+              {
+                "text": "You",
+                "time": "0.188"
+              },
+              {
+                "text": "used",
+                "time": "0.429"
+              },
+              {
+                "text": "to",
+                "time": "0.67"
+              },
+              {
+                "text": "fall",
+                "time": "0.911"
+              },
+              {
+                "text": "asleep",
+                "time": "1.152"
+              },
+              {
+                "text": "inside",
+                "time": "1.633"
+              },
+              {
+                "text": "my",
+                "time": "2.115"
+              },
+              {
+                "text": "coat",
+                "time": "2.356"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_11",
+          "start": "876/30",
+          "duration": "42/30",
+          "source": {
+            "kind": "text",
+            "text": "Just a line",
+            "words": [
+              {
+                "text": "Just",
+                "time": "0.185"
+              },
+              {
+                "text": "a",
+                "time": "0.426"
+              },
+              {
+                "text": "line",
+                "time": "0.667"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_12",
+          "start": "920/30",
+          "duration": "106/30",
+          "source": {
+            "kind": "text",
+            "text": "Wear something warm,\nit's cold outside tonight",
+            "words": [
+              {
+                "text": "Wear",
+                "time": "0.163"
+              },
+              {
+                "text": "something",
+                "time": "0.645"
+              },
+              {
+                "text": "warm,",
+                "time": "1.127"
+              },
+              {
+                "text": "it's",
+                "time": "1.367"
+              },
+              {
+                "text": "cold",
+                "time": "1.608"
+              },
+              {
+                "text": "outside",
+                "time": "1.849"
+              },
+              {
+                "text": "tonight",
+                "time": "2.331"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_13",
+          "start": "1028/30",
+          "duration": "106/30",
+          "source": {
+            "kind": "text",
+            "text": "They laughed, and so\nI shut you out that night",
+            "words": [
+              {
+                "text": "They",
+                "time": "0.175"
+              },
+              {
+                "text": "laughed,",
+                "time": "0.416"
+              },
+              {
+                "text": "and",
+                "time": "1.138"
+              },
+              {
+                "text": "so",
+                "time": "1.379"
+              },
+              {
+                "text": "I",
+                "time": "1.62"
+              },
+              {
+                "text": "shut",
+                "time": "1.861"
+              },
+              {
+                "text": "you",
+                "time": "2.102"
+              },
+              {
+                "text": "out",
+                "time": "2.342"
+              },
+              {
+                "text": "that",
+                "time": "2.583"
+              },
+              {
+                "text": "night",
+                "time": "2.824"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_14",
+          "start": "1136/30",
+          "duration": "49/30",
+          "source": {
+            "kind": "text",
+            "text": "All this time, it was you",
+            "words": [
+              {
+                "text": "All",
+                "time": "0.187"
+              },
+              {
+                "text": "this",
+                "time": "0.428"
+              },
+              {
+                "text": "time,",
+                "time": "0.669"
+              },
+              {
+                "text": "it",
+                "time": "0.909"
+              },
+              {
+                "text": "was",
+                "time": "1.15"
+              },
+              {
+                "text": "you",
+                "time": "1.391"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_15",
+          "start": "1187/30",
+          "duration": "63/30",
+          "source": {
+            "kind": "text",
+            "text": "Dad, why are\nyou still up so late?",
+            "words": [
+              {
+                "text": "Dad,",
+                "time": "0.173"
+              },
+              {
+                "text": "why",
+                "time": "0.413"
+              },
+              {
+                "text": "are",
+                "time": "0.654"
+              },
+              {
+                "text": "you",
+                "time": "0.895"
+              },
+              {
+                "text": "still",
+                "time": "1.136"
+              },
+              {
+                "text": "up",
+                "time": "1.377"
+              },
+              {
+                "text": "so",
+                "time": "1.617"
+              },
+              {
+                "text": "late?",
+                "time": "1.858"
+              }
+            ]
+          },
+          "properties": {
+            "text.size": 84,
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_16",
+          "start": "1252/30",
+          "duration": "70/30",
+          "source": {
+            "kind": "text",
+            "text": "I'm up because you're up, that's all",
+            "words": [
+              {
+                "text": "I'm",
+                "time": "0.173"
+              },
+              {
+                "text": "up",
+                "time": "0.414"
+              },
+              {
+                "text": "because",
+                "time": "0.895"
+              },
+              {
+                "text": "you're",
+                "time": "1.377"
+              },
+              {
+                "text": "up,",
+                "time": "1.618"
+              },
+              {
+                "text": "that's",
+                "time": "1.859"
+              },
+              {
+                "text": "all",
+                "time": "2.099"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_17",
+          "start": "1324/30",
+          "duration": "74/30",
+          "source": {
+            "kind": "text",
+            "text": "Good night. Wear something warm",
+            "words": [
+              {
+                "text": "Good",
+                "time": "0.181"
+              },
+              {
+                "text": "night.",
+                "time": "0.422"
+              },
+              {
+                "text": "Wear",
+                "time": "0.903"
+              },
+              {
+                "text": "something",
+                "time": "1.144"
+              },
+              {
+                "text": "warm",
+                "time": "1.626"
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "text.font": "Gochi Hand",
+        "text.size": 58,
+        "text.color": "#ffffff6b",
+        "transform.y": 385.8,
+        "transform.anchorY": 1,
+        "text.weight": 400,
+        "text.align": "center",
+        "text.spoken.color": "#ffd166",
+        "text.stroke.color": "#0e0c12eb",
+        "text.stroke.width": 5.5,
+        "text.place": "center",
+        "transform.width": 948,
+        "text.lineHeight": 1.17
+      },
+      "enter": {
+        "type": "slide",
+        "duration": "7/30",
+        "curve": [0.215, 0.61, 0.355, 1],
+        "values": {
+          "direction": "up",
+          "distance": 0.0125
+        }
+      },
+      "exit": {
+        "type": "fade",
+        "duration": "5/30"
+      }
+    },
+    {
+      "id": "track_cn",
+      "name": "中文",
+      "kind": "caption",
+      "clips": [
+        {
+          "id": "cn_1",
+          "start": "17/30",
+          "duration": "84/30",
+          "source": {
+            "kind": "text",
+            "text": "我知道，你几点关灯",
+            "words": [
+              {
+                "text": "我",
+                "time": "0.165"
+              },
+              {
+                "text": "知道，",
+                "time": "0.405"
+              },
+              {
+                "text": "你",
+                "time": "0.887"
+              },
+              {
+                "text": "几点",
+                "time": "1.369"
+              },
+              {
+                "text": "关灯",
+                "time": "1.85"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "cn_2",
+          "start": "103/30",
+          "duration": "114/30",
+          "source": {
+            "kind": "text",
+            "text": "三年了，你写的每一句我都看",
+            "words": [
+              {
+                "text": "三年了，",
+                "time": "0.188"
+              },
+              {
+                "text": "你写的",
+                "time": "0.91"
+              },
+              {
+                "text": "每一句",
+                "time": "1.391"
+              },
+              {
+                "text": "我",
+                "time": "2.114"
+              },
+              {
+                "text": "都看",
+                "time": "2.355"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "cn_3",
+          "start": "219/30",
+          "duration": "113/30",
+          "source": {
+            "kind": "text",
+            "text": "你把门锁上，我就绕到窗边",
+            "words": [
+              {
+                "text": "你",
+                "time": "0.173"
+              },
+              {
+                "text": "把门",
+                "time": "0.414"
+              },
+              {
+                "text": "锁上，",
+                "time": "0.896"
+              },
+              {
+                "text": "我就",
+                "time": "1.377"
+              },
+              {
+                "text": "绕到",
+                "time": "1.859"
+              },
+              {
+                "text": "窗边",
+                "time": "2.341"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "cn_4",
+          "start": "334/30",
+          "duration": "127/30",
+          "source": {
+            "kind": "text",
+            "text": "换了个名字，还是那个我",
+            "words": [
+              {
+                "text": "换了个",
+                "time": "0.193"
+              },
+              {
+                "text": "名字，",
+                "time": "0.915"
+              },
+              {
+                "text": "还是",
+                "time": "1.397"
+              },
+              {
+                "text": "那个",
+                "time": "1.878"
+              },
+              {
+                "text": "我",
+                "time": "2.36"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffffff"
+          }
+        },
+        {
+          "id": "cn_5",
+          "start": "486/30",
+          "duration": "49/30",
+          "source": {
+            "kind": "text",
+            "text": "你看你，笑得多开心",
+            "words": [
+              {
+                "text": "你看你，",
+                "time": "0.183"
+              },
+              {
+                "text": "笑得",
+                "time": "0.664"
+              },
+              {
+                "text": "多",
+                "time": "1.146"
+              },
+              {
+                "text": "开心",
+                "time": "1.387"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_6",
+          "start": "537/30",
+          "duration": "55/30",
+          "source": {
+            "kind": "text",
+            "text": "我这儿，只有雪",
+            "words": [
+              {
+                "text": "我这儿，",
+                "time": "0.168"
+              },
+              {
+                "text": "只有",
+                "time": "0.891"
+              },
+              {
+                "text": "雪",
+                "time": "1.372"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_7",
+          "start": "594/30",
+          "duration": "56/30",
+          "source": {
+            "kind": "text",
+            "text": "有句话，我说不出口",
+            "words": [
+              {
+                "text": "有句话，",
+                "time": "0.195"
+              },
+              {
+                "text": "我",
+                "time": "0.676"
+              },
+              {
+                "text": "说不",
+                "time": "0.917"
+              },
+              {
+                "text": "出口",
+                "time": "1.399"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_8",
+          "start": "652/30",
+          "duration": "42/30",
+          "source": {
+            "kind": "text",
+            "text": "我想你了",
+            "words": [
+              {
+                "text": "我",
+                "time": "0.188"
+              },
+              {
+                "text": "想",
+                "time": "0.428"
+              },
+              {
+                "text": "你了",
+                "time": "0.91"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_9",
+          "start": "696/30",
+          "duration": "84/30",
+          "source": {
+            "kind": "text",
+            "text": "屏幕一黑，里面是个老头",
+            "words": [
+              {
+                "text": "屏幕",
+                "time": "0.166"
+              },
+              {
+                "text": "一黑，",
+                "time": "0.647"
+              },
+              {
+                "text": "里面",
+                "time": "1.129"
+              },
+              {
+                "text": "是个",
+                "time": "1.61"
+              },
+              {
+                "text": "老头",
+                "time": "2.092"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_10",
+          "start": "782/30",
+          "duration": "92/30",
+          "source": {
+            "kind": "text",
+            "text": "小时候，你总在我大衣里睡着",
+            "words": [
+              {
+                "text": "小时候，",
+                "time": "0.188"
+              },
+              {
+                "text": "你总在",
+                "time": "0.911"
+              },
+              {
+                "text": "我",
+                "time": "1.392"
+              },
+              {
+                "text": "大衣里",
+                "time": "1.633"
+              },
+              {
+                "text": "睡着",
+                "time": "2.115"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_11",
+          "start": "876/30",
+          "duration": "42/30",
+          "source": {
+            "kind": "text",
+            "text": "只剩一条线",
+            "words": [
+              {
+                "text": "只剩",
+                "time": "0.185"
+              },
+              {
+                "text": "一条",
+                "time": "0.426"
+              },
+              {
+                "text": "线",
+                "time": "0.667"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_12",
+          "start": "920/30",
+          "duration": "106/30",
+          "source": {
+            "kind": "text",
+            "text": "多穿点，今晚外面冷",
+            "words": [
+              {
+                "text": "多",
+                "time": "0.163"
+              },
+              {
+                "text": "穿",
+                "time": "0.645"
+              },
+              {
+                "text": "点，",
+                "time": "1.127"
+              },
+              {
+                "text": "今晚",
+                "time": "1.367"
+              },
+              {
+                "text": "外面",
+                "time": "1.849"
+              },
+              {
+                "text": "冷",
+                "time": "2.571"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_13",
+          "start": "1028/30",
+          "duration": "106/30",
+          "source": {
+            "kind": "text",
+            "text": "她们一笑，我就把你关在了外面",
+            "words": [
+              {
+                "text": "她们",
+                "time": "0.175"
+              },
+              {
+                "text": "一笑，",
+                "time": "1.138"
+              },
+              {
+                "text": "我就",
+                "time": "1.379"
+              },
+              {
+                "text": "把你",
+                "time": "1.861"
+              },
+              {
+                "text": "关在了",
+                "time": "2.102"
+              },
+              {
+                "text": "外面",
+                "time": "2.583"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_14",
+          "start": "1136/30",
+          "duration": "49/30",
+          "source": {
+            "kind": "text",
+            "text": "原来一直是你",
+            "words": [
+              {
+                "text": "原来",
+                "time": "0.187"
+              },
+              {
+                "text": "一直",
+                "time": "0.669"
+              },
+              {
+                "text": "是",
+                "time": "1.15"
+              },
+              {
+                "text": "你",
+                "time": "1.391"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_15",
+          "start": "1187/30",
+          "duration": "63/30",
+          "source": {
+            "kind": "text",
+            "text": "爸，这么晚还不睡？",
+            "words": [
+              {
+                "text": "爸，",
+                "time": "0.173"
+              },
+              {
+                "text": "这么",
+                "time": "0.413"
+              },
+              {
+                "text": "晚",
+                "time": "0.895"
+              },
+              {
+                "text": "还",
+                "time": "1.377"
+              },
+              {
+                "text": "不睡？",
+                "time": "1.617"
+              }
+            ]
+          },
+          "properties": {
+            "text.size": 76,
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_16",
+          "start": "1252/30",
+          "duration": "70/30",
+          "source": {
+            "kind": "text",
+            "text": "你没睡，我就没睡",
+            "words": [
+              {
+                "text": "你",
+                "time": "0.173"
+              },
+              {
+                "text": "没睡，",
+                "time": "0.414"
+              },
+              {
+                "text": "我",
+                "time": "1.136"
+              },
+              {
+                "text": "就",
+                "time": "1.618"
+              },
+              {
+                "text": "没睡",
+                "time": "1.859"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_17",
+          "start": "1324/30",
+          "duration": "74/30",
+          "source": {
+            "kind": "text",
+            "text": "晚安。多穿点",
+            "words": [
+              {
+                "text": "晚安。",
+                "time": "0.181"
+              },
+              {
+                "text": "多",
+                "time": "0.903"
+              },
+              {
+                "text": "穿",
+                "time": "1.385"
+              },
+              {
+                "text": "点",
+                "time": "1.626"
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "text.font": "ZCOOL KuaiLe",
+        "text.size": 64,
+        "text.color": "#ffffff80",
+        "transform.y": 414,
+        "transform.anchorY": 0,
+        "text.weight": 400,
+        "text.align": "center",
+        "text.spoken.color": "#ffd166",
+        "text.stroke.color": "#0e0c12eb",
+        "text.stroke.width": 5.5,
+        "text.place": "center",
+        "transform.width": 948,
+        "text.lineHeight": 1.22
+      },
+      "enter": {
+        "type": "slide",
+        "duration": "7/30",
+        "curve": [0.215, 0.61, 0.355, 1],
+        "values": {
+          "direction": "up",
+          "distance": 0.0125
+        }
+      },
+      "exit": {
+        "type": "fade",
+        "duration": "5/30"
+      }
+    },
+    {
+      "id": "track_music",
+      "name": "音乐",
+      "kind": "audio",
+      "role": "music",
+      "clips": [
+        {
+          "id": "music",
+          "name": "配乐：多穿点",
+          "start": "0",
+          "duration": "1398/30",
+          "source": {
+            "kind": "sound",
+            "sound": "music"
+          },
+          "properties": {
+            "param.duration": 46.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_effects",
+      "name": "音效",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "comment_1",
+          "name": "手机一震：陌生号秒评",
+          "start": "0",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收到消息",
+            "param.duration": 0.9,
+            "audio.volume": 1.584
+          }
+        },
+        {
+          "id": "comment_2",
+          "name": "第二条评论：窗户关好",
+          "start": "44/30",
+          "duration": "18/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "新评论",
+            "param.duration": 0.6,
+            "audio.volume": -0.915
+          }
+        },
+        {
+          "id": "heart_thinner",
+          "name": "停在“瘦了”那一条",
+          "start": "81/30",
+          "duration": "21/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "一下心跳",
+            "param.duration": 0.7,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "heart_watched",
+          "name": "心里一沉：他在看着",
+          "start": "103/30",
+          "duration": "18/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "一下心跳",
+            "param.duration": 0.7
+          }
+        },
+        {
+          "id": "whip_back",
+          "name": "镜头甩回手机",
+          "start": "140/30",
+          "duration": "11/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "甩镜头",
+            "param.duration": 0.35
+          }
+        },
+        {
+          "id": "tap_follows",
+          "name": "点开他的关注",
+          "start": "168/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "heart_recoil",
+          "name": "他只关注了她，镜头一抖",
+          "start": "203/30",
+          "duration": "21/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "一下心跳",
+            "param.duration": 0.7,
+            "audio.volume": -0.915
+          }
+        },
+        {
+          "id": "tap_menu",
+          "name": "点开右上角的菜单",
+          "start": "235/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "tap_block",
+          "name": "点“拉黑”",
+          "start": "246/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "tap_confirm",
+          "name": "确定拉黑",
+          "start": "260/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "lamp_off",
+          "name": "关灯",
+          "start": "304/30",
+          "duration": "4/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "台灯开关",
+            "param.duration": 0.15
+          }
+        },
+        {
+          "id": "comment_again",
+          "name": "黑暗里手机又响了",
+          "start": "323/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收到消息",
+            "param.duration": 0.9,
+            "audio.volume": 1.584
+          }
+        },
+        {
+          "id": "heart_new",
+          "name": "换了个号，撞上那句话",
+          "start": "381/30",
+          "duration": "21/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "一下心跳",
+            "param.duration": 0.7
+          }
+        },
+        {
+          "id": "clouds",
+          "name": "升空，穿过云层",
+          "start": "430/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "穿过云层",
+            "param.duration": 0.8
+          }
+        },
+        {
+          "id": "whip_crash",
+          "name": "冲进岗亭的灯光",
+          "start": "466/30",
+          "duration": "11/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "甩镜头",
+            "param.duration": 0.35
+          }
+        },
+        {
+          "id": "whip_desk",
+          "name": "他放下手机",
+          "start": "632/30",
+          "duration": "10/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "甩镜头",
+            "param.duration": 0.35,
+            "audio.volume": -6.021
+          }
+        },
+        {
+          "id": "tap_wake",
+          "name": "点亮屏幕，锁屏上的合影",
+          "start": "777/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "swipe_unlock",
+          "name": "上划解锁",
+          "start": "823/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指一划",
+            "param.duration": 0.3,
+            "audio.volume": -3.098
+          }
+        },
+        {
+          "id": "tap_chat",
+          "name": "点开聊天软件",
+          "start": "853/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "tap_moments",
+          "name": "点开她的朋友圈",
+          "start": "886/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "write_1",
+          "name": "一根手指写：多",
+          "start": "928/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -3.098
+          }
+        },
+        {
+          "id": "write_2",
+          "name": "一根手指写：穿",
+          "start": "939/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -3.098
+          }
+        },
+        {
+          "id": "write_3",
+          "name": "一根手指写：点",
+          "start": "946/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -3.098
+          }
+        },
+        {
+          "id": "send_care",
+          "name": "发出“多穿点”",
+          "start": "954/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发出评论",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "comment_care",
+          "name": "她的手机亮了：多穿点",
+          "start": "969/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收到消息",
+            "param.duration": 0.9,
+            "audio.volume": 1.584
+          }
+        },
+        {
+          "id": "switch_on",
+          "name": "三年前，打开“不让他看”",
+          "start": "1125/30",
+          "duration": "4/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拨动开关",
+            "param.duration": 0.15
+          }
+        },
+        {
+          "id": "whip_allow",
+          "name": "镜头甩回那个开关",
+          "start": "1180/30",
+          "duration": "11/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "甩镜头",
+            "param.duration": 0.35,
+            "audio.volume": -6.021
+          }
+        },
+        {
+          "id": "switch_off",
+          "name": "关掉“不让他看”",
+          "start": "1199/30",
+          "duration": "5/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "拨动开关",
+            "param.duration": 0.15
+          }
+        },
+        {
+          "id": "tap_reply",
+          "name": "回到聊天",
+          "start": "1214/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "typing",
+          "name": "她给爸爸打字",
+          "start": "1220/30",
+          "duration": "14/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.1,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "message_dad",
+          "name": "他的手机响了：她回话了",
+          "start": "1247/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "收到消息",
+            "param.duration": 0.9,
+            "audio.volume": 1.584
+          }
+        },
+        {
+          "id": "tap_dad",
+          "name": "双击点赞",
+          "start": "1356/30",
+          "duration": "21/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "双击屏幕",
+            "param.duration": 0.7
+          }
+        }
+      ],
+      "properties": {
+        "audio.volume": 2.279
+      }
+    },
+    {
+      "id": "track_effects_2",
+      "name": "音效 2",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "whip_comments",
+          "name": "镜头甩到评论区",
+          "start": "25/30",
+          "duration": "10/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "甩镜头",
+            "param.duration": 0.35,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "tap_inbox",
+          "name": "点开消息列表",
+          "start": "59/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "comment_3",
+          "name": "第三条评论：还在看手机？",
+          "start": "94/30",
+          "duration": "18/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "新评论",
+            "param.duration": 0.6,
+            "audio.volume": 0.828
+          }
+        },
+        {
+          "id": "tap_back",
+          "name": "返回他的主页",
+          "start": "218/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "rustle",
+          "name": "从被子里翻过手机",
+          "start": "345/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "被子窸窣",
+            "param.duration": 0.8,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "heart_fast",
+          "name": "心跳加速",
+          "start": "393/30",
+          "duration": "54/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "心跳加速",
+            "param.duration": 1.8,
+            "audio.volume": 0.828
+          },
+          "exit": {
+            "type": "fade-linear",
+            "duration": "6/30"
+          }
+        },
+        {
+          "id": "desk",
+          "name": "手机搁在桌上",
+          "start": "636/30",
+          "duration": "1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手机放到桌上",
+            "param.duration": 1,
+            "audio.volume": -3.098
+          }
+        },
+        {
+          "id": "send_reply",
+          "name": "发出“爸，这么晚还不睡？”",
+          "start": "41",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发出聊天消息",
+            "param.duration": 0.4
+          }
+        }
+      ],
+      "properties": {
+        "audio.volume": 2.279
+      }
+    },
+    {
+      "id": "track_effects_3",
+      "name": "音效 3",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "swipe_inbox",
+          "name": "一划到底，全是他",
+          "start": "61/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手指一划",
+            "param.duration": 0.3
+          }
+        },
+        {
+          "id": "whip_face",
+          "name": "镜头甩到她的脸",
+          "start": "111/30",
+          "duration": "11/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "甩镜头",
+            "param.duration": 0.35
+          }
+        },
+        {
+          "id": "tap_write",
+          "name": "点开评论框，要写字",
+          "start": "640/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "点一下屏幕",
+            "param.duration": 0.2,
+            "audio.volume": -3.098
+          }
+        }
+      ],
+      "properties": {
+        "audio.volume": 2.279
+      }
+    }
+  ]
+}

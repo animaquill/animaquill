@@ -1,0 +1,16 @@
+{
+  "name": "雪夜里的岗亭",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "镜头从窗口退出来，雪还在下，岗亭里亮着灯，他在给她回消息。",
+  "params": [
+    {
+      "id": "shade",
+      "name": "问话后面多暗",
+      "type": "number",
+      "default": 0.5,
+      "min": 0,
+      "max": 1
+    }
+  ]
+}

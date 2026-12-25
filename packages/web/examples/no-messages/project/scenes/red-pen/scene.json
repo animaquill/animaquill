@@ -1,0 +1,40 @@
+{
+  "name": "红笔改字",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "一句话，一个词一个词变亮；到了开始划的那一秒，红笔把说错的字划掉，在旁边写上真相（中文写在下面，英文写在上面）。英文、中文各用一个片段，按住句子就能拖到画面的任何地方。改了句子，红线自己找到要划的字；句子里没有要划的字，就只写红笔字。",
+  "params": [
+    {
+      "id": "line",
+      "name": "这句话",
+      "type": "text",
+      "default": "手机上的数字，还是零"
+    },
+    {
+      "id": "wrong",
+      "name": "要划掉的字",
+      "type": "text",
+      "default": "还是零"
+    },
+    {
+      "id": "note",
+      "name": "红笔写的字",
+      "type": "text",
+      "default": "99+ 条未读消息"
+    },
+    {
+      "id": "at",
+      "name": "几秒开始划",
+      "type": "number",
+      "default": 2.33,
+      "min": 0
+    },
+    {
+      "id": "language",
+      "name": "语言",
+      "type": "choice",
+      "options": ["中文", "英文"],
+      "default": "中文"
+    }
+  ]
+}

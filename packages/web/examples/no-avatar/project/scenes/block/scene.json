@@ -1,0 +1,62 @@
+{
+  "name": "拉黑",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "她退回那个号的主页，点开右上角的三个点，拉黑，确认。按钮翻成「已拉黑」。",
+  "params": [
+    {
+      "id": "block",
+      "name": "拉黑（菜单和确认框）",
+      "type": "text",
+      "default": "拉黑"
+    },
+    {
+      "id": "blockNote",
+      "name": "拉黑下面的小字（菜单里）",
+      "type": "text",
+      "default": "不再接收对方的评论"
+    },
+    {
+      "id": "report",
+      "name": "菜单里的举报",
+      "type": "text",
+      "default": "举报"
+    },
+    {
+      "id": "reportNote",
+      "name": "举报下面的小字（菜单里）",
+      "type": "text",
+      "default": "反馈不当内容"
+    },
+    {
+      "id": "cancel",
+      "name": "取消（菜单和确认框）",
+      "type": "text",
+      "default": "取消"
+    },
+    {
+      "id": "ask",
+      "name": "确认框问的话",
+      "type": "text",
+      "default": "确定拉黑对方吗？"
+    },
+    {
+      "id": "askNote",
+      "name": "确认框里的小字",
+      "type": "text",
+      "default": "拉黑后，对方将无法评论你"
+    },
+    {
+      "id": "blocked",
+      "name": "已拉黑（弹出来的提示和主页的按钮）",
+      "type": "text",
+      "default": "已拉黑"
+    },
+    {
+      "id": "blockedHint",
+      "name": "按钮下面的小字（主页上）",
+      "type": "text",
+      "default": "对方无法再评论你的作品"
+    }
+  ]
+}

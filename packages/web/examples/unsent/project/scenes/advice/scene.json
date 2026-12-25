@@ -1,0 +1,29 @@
+{
+  "name": "回个嗯就行",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "她打了很长的回复。小美说：别回太快，回个嗯就行。她把字全删了，只发了一个「嗯」。",
+  "params": [
+    {
+      "id": "told",
+      "name": "她先告诉小美的话",
+      "type": "text",
+      "default": "他给我发了好长一段！！"
+    },
+    {
+      "id": "reply",
+      "name": "她打了又删的回复",
+      "type": "text",
+      "default": "哇！！你也太厉害了吧！！明天一定要讲给我听！还有你也要多穿点，别光顾着说我"
+    },
+    {
+      "id": "advice",
+      "name": "小美教她的话",
+      "type": "text",
+      "default": "别回太快！回个嗯就行，显得你没那么在意"
+    },
+    { "id": "marked", "name": "划黄线的几个字", "type": "text", "default": "回个嗯就行" },
+    { "id": "clock", "name": "她手机上的时间", "type": "text", "default": "23:13" },
+    { "id": "noticeTime", "name": "提醒右上角的时间", "type": "text", "default": "现在" }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "她的朋友圈",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他慢慢划开手机，点开聊天软件，从女儿的名片点进朋友圈：什么都没有，只有一条横线。",
+  "params": [
+    {
+      "id": "account",
+      "name": "女儿的账号",
+      "type": "text",
+      "default": "xiaoman_0618"
+    },
+    {
+      "id": "region",
+      "name": "女儿的地区",
+      "type": "text",
+      "default": "上海 徐汇"
+    }
+  ]
+}

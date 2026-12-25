@@ -1,0 +1,10 @@
+{
+  "name": "三年的评论",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "她打开消息列表往下划，三年里的评论全是同一个没有头像的号，停在一句「瘦了」上。又弹下来一条新的：「还在看手机？」评论在 code/story.js 里改。",
+  "params": [
+    { "id": "note", "name": "标题下面的小字", "type": "text", "default": "评论与回复" },
+    { "id": "end", "name": "划到底的那句", "type": "text", "default": "没有更多消息了" }
+  ]
+}

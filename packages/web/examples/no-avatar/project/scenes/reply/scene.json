@@ -1,0 +1,14 @@
+{
+  "name": "爸，这么晚还不睡？",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "她打开和爸爸的聊天，上面全是他发来的话，一句都没回过。她打字，发出去：爸，这么晚还不睡？",
+  "params": [
+    {
+      "id": "fromDad",
+      "name": "爸爸以前的话（一行一条）",
+      "type": "text",
+      "default": "吃饭了吗\n降温了 多穿点"
+    }
+  ]
+}

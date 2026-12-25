@@ -1,0 +1,14 @@
+{
+  "name": "全班都在笑",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "教室里阿杰话说到一半捂住嘴，全班笑起来。他以为大家在笑他，周围的人越围越近，他哭了。",
+  "params": [
+    {
+      "id": "last",
+      "name": "黑屏上的大字",
+      "type": "text",
+      "default": "哈"
+    }
+  ]
+}

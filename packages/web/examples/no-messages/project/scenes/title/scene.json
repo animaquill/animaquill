@@ -1,0 +1,16 @@
+{
+  "name": "开头的标题",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "开头的两行大字，第二行里的数字大一号、换个颜色，左右晃。",
+  "params": [
+    { "id": "first", "name": "第一行", "type": "text", "default": "今天是我17岁生日" },
+    {
+      "id": "second",
+      "name": "第二行（最后一个数字写成红的）",
+      "type": "text",
+      "default": "手机 0 条新消息"
+    },
+    { "id": "color", "name": "数字的颜色", "type": "color", "default": "#ff3b3b" }
+  ]
+}

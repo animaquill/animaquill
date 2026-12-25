@@ -1,0 +1,14 @@
+{
+  "name": "这下一样了",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他笑了。她用指尖描了一圈那块胎记，两张脸凑到一起。",
+  "params": [
+    {
+      "id": "note",
+      "name": "红笔写的字",
+      "type": "text",
+      "default": "这下一样了"
+    }
+  ]
+}

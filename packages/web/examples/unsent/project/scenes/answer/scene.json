@@ -1,0 +1,12 @@
+{
+  "name": "嗯！！",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他回：我也是。又问她周末要不要一起去图书馆。「对方正在输入...」又出现了，这一次，等来的是：嗯！！还有一颗心。",
+  "params": [
+    { "id": "time", "name": "手机上的时间", "type": "text", "default": "07:11" },
+    { "id": "meToo", "name": "他回的话", "type": "text", "default": "我也是" },
+    { "id": "askAgain", "name": "他又问的一句", "type": "text", "default": "那周末一起去图书馆？" },
+    { "id": "yes", "name": "她最后的回答", "type": "text", "default": "嗯！！" }
+  ]
+}

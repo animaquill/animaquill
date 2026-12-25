@@ -1,0 +1,10 @@
+{
+  "name": "99+",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "飞行模式一关，消息一条接一条涌进来。镜头冲进班长的那一条。消息写在 code/messages.js 的 NOTES。",
+  "params": [
+    { "id": "count", "name": "没读的消息有几条", "type": "text", "default": "99+" },
+    { "id": "time", "name": "手机上的时间", "type": "text", "default": "23:59" }
+  ]
+}

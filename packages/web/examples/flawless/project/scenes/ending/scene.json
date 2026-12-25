@@ -1,0 +1,16 @@
+{
+  "name": "撕掉报纸",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "回到开头那面镜子。他撕掉报纸，把她的画贴在镜子角上。",
+  "params": [
+    {
+      "id": "shade",
+      "name": "大字后面压多暗",
+      "type": "number",
+      "default": 0.55,
+      "min": 0,
+      "max": 1
+    }
+  ]
+}

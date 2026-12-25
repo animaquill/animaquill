@@ -1,0 +1,14 @@
+{
+  "name": "天台上的她",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "第二天放学后的天台。书包上挂着白猫的那个人转过身，是坐在后排窗边的女生。",
+  "params": [
+    {
+      "id": "alarm",
+      "name": "吓一跳冒出的字",
+      "type": "text",
+      "default": "!!"
+    }
+  ]
+}

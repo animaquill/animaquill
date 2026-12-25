@@ -1,6 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  INSTRUCTIONS_FILE,
+  INSTRUCTIONS_START,
+  MAX_PROJECT_NOTES,
+  projectNotes,
+} from "@animaquill/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../i18n/i18n.ts";
 import { readProjectFolder } from "../transfer/import.ts";
@@ -73,7 +79,7 @@ describe("the examples", () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
-  it("are project folders, whose files come as they are read", async () => {
+  it("are project folders, whose files are all asked for as the first is read", async () => {
     const [example] = parseExamples(index(right), BASE);
     if (!example) throw new Error("No example");
     const get = vi.fn(async (url: string) =>
@@ -82,8 +88,12 @@ describe("the examples", () => {
     const files = [];
     for await (const each of folderOfExample(example, get).files()) files.push(each);
     expect(get).not.toHaveBeenCalled();
-    expect(await (await files[0]?.read())?.text()).toBe("{}");
+    const first = files[0]?.read();
+    expect(get.mock.calls.map(([url]) => url)).toEqual(example.files.map(({ url }) => url));
+    expect(await (await first)?.text()).toBe("{}");
     await expect(files[1]?.read()).rejects.toThrow("404");
+    expect(await (await files[0]?.read())?.text()).toBe("{}");
+    expect(get).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -128,5 +138,21 @@ describe.each(ids)("the example %s", (id) => {
     expect(read.project.manifest.name).toBe(about.name);
     const [format] = read.project.manifest.formats;
     expect([format?.width, format?.height]).toEqual([about.width, about.height]);
+    // The narrowest panel has room for two lines of four characters. What is in brackets at the end
+    // of a name is not part of that.
+    const { scenes, sounds } = read.project;
+    const names = [scenes, sounds]
+      .flatMap((of) => Object.values(of))
+      .flatMap(({ manifest }) => manifest.params ?? [])
+      .map(({ id: param, name = param }) => name.replace(/（.+）$/, ""));
+    expect(names.filter((name) => [...name].length > 8)).toEqual([]);
+  });
+
+  it("tells AI how to change it, as a new project does, in as much as AI gets", () => {
+    const text = readFileSync(join(folder, "project", INSTRUCTIONS_FILE), "utf8");
+    expect(text.startsWith(INSTRUCTIONS_START)).toBe(true);
+    const notes = [...projectNotes(text)].length;
+    expect(notes).toBeGreaterThan(0);
+    expect(notes).toBeLessThanOrEqual(MAX_PROJECT_NOTES);
   });
 });

@@ -1,0 +1,7 @@
+{
+  "name": "她也画一片",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "她的锁屏是偷画的他。她在自己脸上也用红笔画了一片枫叶。",
+  "params": [{ "id": "time", "name": "锁屏上的时间", "type": "text", "default": "17:32" }]
+}

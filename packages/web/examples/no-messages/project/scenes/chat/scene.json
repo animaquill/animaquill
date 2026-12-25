@@ -1,0 +1,50 @@
+{
+  "name": "发送失败",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他在班级群里打了一句「其实…今天是我生日」，发出去，旁边跳出红色的感叹号。他长按那条消息，把它删了。",
+  "params": [
+    {
+      "id": "message",
+      "name": "他打的字",
+      "type": "text",
+      "default": "其实…今天是我生日"
+    },
+    {
+      "id": "monitorSays",
+      "name": "上午群里的第一条",
+      "type": "text",
+      "default": "明天记得交数学作业"
+    },
+    {
+      "id": "liuSays",
+      "name": "上午群里的第二条",
+      "type": "text",
+      "default": "收到"
+    },
+    {
+      "id": "earlier",
+      "name": "上午那两条的时间",
+      "type": "text",
+      "default": "10:12"
+    },
+    {
+      "id": "time",
+      "name": "手机上的时间",
+      "type": "text",
+      "default": "21:53"
+    },
+    {
+      "id": "failed",
+      "name": "弹出来的大字",
+      "type": "text",
+      "default": "发送失败"
+    },
+    {
+      "id": "menu",
+      "name": "长按菜单（一行一项，点中最后一项）",
+      "type": "text",
+      "default": "复制\n转发\n撤回\n删除"
+    }
+  ]
+}

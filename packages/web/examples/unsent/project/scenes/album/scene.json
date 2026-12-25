@@ -1,0 +1,10 @@
+{
+  "name": "她真好看",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "夜里，他翻着她主页上的照片：窗边的草莓牛奶、和朋友在奶茶店的自拍、身后开着向日葵的头像。屏幕暗下去，黑屏上映出他自己的脸。",
+  "params": [
+    { "id": "sign", "name": "自拍里的店名", "type": "text", "default": "甜甜奶茶" },
+    { "id": "time", "name": "她主页上的时间", "type": "text", "default": "23:31" }
+  ]
+}

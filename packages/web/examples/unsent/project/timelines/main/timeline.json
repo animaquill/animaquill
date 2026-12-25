@@ -1,0 +1,3319 @@
+{
+  "name": "正片",
+  "background": "#0b0e1f",
+  "sections": [
+    {
+      "id": "sec_sent",
+      "name": "他发了一大段",
+      "duration": "233/30"
+    },
+    {
+      "id": "sec_class",
+      "name": "今天的物理课",
+      "duration": "138/30"
+    },
+    {
+      "id": "sec_typing",
+      "name": "打了又删",
+      "duration": "122/30"
+    },
+    {
+      "id": "sec_mm",
+      "name": "盯着那个「嗯」",
+      "duration": "299/30"
+    },
+    {
+      "id": "sec_her",
+      "name": "她的视角",
+      "duration": "192/30"
+    },
+    {
+      "id": "sec_before",
+      "name": "两小时前",
+      "duration": "199/30"
+    },
+    {
+      "id": "sec_send",
+      "name": "全部发出去",
+      "duration": "207/30"
+    },
+    {
+      "id": "sec_next",
+      "name": "第二天",
+      "duration": "320/30"
+    }
+  ],
+  "markers": [
+    {
+      "id": "mark_mm",
+      "time": "56/30",
+      "name": "「嗯」来了"
+    },
+    {
+      "id": "mark_twist",
+      "time": "843/30",
+      "name": "反转：她的视角"
+    },
+    {
+      "id": "mark_send",
+      "time": "1291/30",
+      "name": "全部发出去"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "track_picture",
+      "name": "画面",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "sent",
+          "name": "发出去了",
+          "start": "0",
+          "duration": "125/30",
+          "source": {
+            "kind": "scene",
+            "scene": "sent"
+          }
+        },
+        {
+          "id": "history",
+          "name": "翻到七月",
+          "start": "125/30",
+          "duration": "108/30",
+          "source": {
+            "kind": "scene",
+            "scene": "history"
+          }
+        },
+        {
+          "id": "physics",
+          "name": "今天的物理课",
+          "start": "233/30",
+          "duration": "138/30",
+          "source": {
+            "kind": "scene",
+            "scene": "physics"
+          }
+        },
+        {
+          "id": "typing",
+          "name": "打了又删",
+          "start": "371/30",
+          "duration": "61/30",
+          "source": {
+            "kind": "scene",
+            "scene": "typing"
+          }
+        },
+        {
+          "id": "let-go",
+          "name": "以后不打扰你了",
+          "start": "432/30",
+          "duration": "61/30",
+          "source": {
+            "kind": "scene",
+            "scene": "let-go"
+          }
+        },
+        {
+          "id": "album",
+          "name": "她真好看",
+          "start": "493/30",
+          "duration": "154/30",
+          "source": {
+            "kind": "scene",
+            "scene": "album"
+          }
+        },
+        {
+          "id": "one-word",
+          "name": "盯着那个「嗯」",
+          "start": "647/30",
+          "duration": "92/30",
+          "source": {
+            "kind": "scene",
+            "scene": "one-word"
+          }
+        },
+        {
+          "id": "blanket",
+          "name": "蒙上被子",
+          "start": "739/30",
+          "duration": "53/30",
+          "source": {
+            "kind": "scene",
+            "scene": "blanket"
+          }
+        },
+        {
+          "id": "windows",
+          "name": "对面还亮着灯",
+          "start": "792/30",
+          "duration": "51/30",
+          "source": {
+            "kind": "scene",
+            "scene": "windows"
+          }
+        },
+        {
+          "id": "her-tears",
+          "name": "她也在哭",
+          "start": "843/30",
+          "duration": "49/30",
+          "source": {
+            "kind": "scene",
+            "scene": "her-tears"
+          }
+        },
+        {
+          "id": "unsent",
+          "name": "没发出去的一大段",
+          "start": "892/30",
+          "duration": "92/30",
+          "source": {
+            "kind": "scene",
+            "scene": "unsent"
+          }
+        },
+        {
+          "id": "thrilled",
+          "name": "其实她高兴坏了",
+          "start": "984/30",
+          "duration": "23/30",
+          "source": {
+            "kind": "scene",
+            "scene": "thrilled"
+          }
+        },
+        {
+          "id": "advice",
+          "name": "回个嗯就行",
+          "start": "1007/30",
+          "duration": "115/30",
+          "source": {
+            "kind": "scene",
+            "scene": "advice"
+          }
+        },
+        {
+          "id": "that-class",
+          "name": "课本后面",
+          "start": "1122/30",
+          "duration": "61/30",
+          "source": {
+            "kind": "scene",
+            "scene": "that-class"
+          }
+        },
+        {
+          "id": "confession",
+          "name": "全部发出去",
+          "start": "1183/30",
+          "duration": "161/30",
+          "source": {
+            "kind": "scene",
+            "scene": "confession"
+          }
+        },
+        {
+          "id": "night",
+          "name": "天亮了",
+          "start": "1344/30",
+          "duration": "46/30",
+          "source": {
+            "kind": "scene",
+            "scene": "night"
+          }
+        },
+        {
+          "id": "morning",
+          "name": "三条消息",
+          "start": "1390/30",
+          "duration": "69/30",
+          "source": {
+            "kind": "scene",
+            "scene": "morning"
+          }
+        },
+        {
+          "id": "reading",
+          "name": "他读完了",
+          "start": "1459/30",
+          "duration": "39/30",
+          "source": {
+            "kind": "scene",
+            "scene": "reading"
+          }
+        },
+        {
+          "id": "answer",
+          "name": "嗯！！",
+          "start": "1498/30",
+          "duration": "145/30",
+          "source": {
+            "kind": "scene",
+            "scene": "answer"
+          }
+        },
+        {
+          "id": "street",
+          "name": "早上的街",
+          "start": "1643/30",
+          "duration": "67/30",
+          "source": {
+            "kind": "scene",
+            "scene": "street"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_heart",
+      "name": "爱心",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "heart",
+          "name": "点赞的爱心",
+          "start": "1647/30",
+          "duration": "63/30",
+          "source": {
+            "kind": "scene",
+            "scene": "heart"
+          },
+          "properties": {
+            "transform.x": 0,
+            "transform.y": -530,
+            "transform.width": 540,
+            "transform.height": 540
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "3/30"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_title",
+      "name": "标题",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "hook",
+          "name": "开头的标题",
+          "start": "0",
+          "duration": "132/30",
+          "source": {
+            "kind": "text",
+            "text": "我发了一大段",
+            "second": "她只回了一个「嗯」",
+            "emphasis": ["「嗯」"]
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 88,
+            "text.color": "#ffffff",
+            "transform.y": -646.6,
+            "text.lineHeight": 1,
+            "text.second.font": "ZCOOL KuaiLe",
+            "text.second.size": 88,
+            "text.second.gap": 14.9,
+            "text.stroke.color": "#17161a",
+            "text.stroke.width": 7,
+            "transform.scale": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 1.12,
+                  "interp": "bezier",
+                  "out": [0.33, 1.64]
+                },
+                {
+                  "time": "9/30",
+                  "value": 1,
+                  "in": [0.68, 1]
+                },
+                {
+                  "time": "56/30",
+                  "value": 1,
+                  "interp": "bezier",
+                  "out": [0.61, 1]
+                },
+                {
+                  "time": "61/30",
+                  "value": 1.04,
+                  "in": [0.88, 1],
+                  "interp": "bezier",
+                  "out": [0.12, 0]
+                },
+                {
+                  "time": "66/30",
+                  "value": 1,
+                  "in": [0.39, 0]
+                }
+              ]
+            },
+            "text.emphasis.color": "#ffd166",
+            "text.emphasis.scale": 1.273
+          }
+        },
+        {
+          "id": "pill_his",
+          "name": "他的视角",
+          "start": "132/30",
+          "duration": "711/30",
+          "source": {
+            "kind": "text",
+            "text": "  他的视角  "
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 38,
+            "text.color": "#ffffff",
+            "transform.y": -746,
+            "text.lineHeight": 1,
+            "text.background.color": "#0c0c129e",
+            "text.background.padding": 17,
+            "text.background.radius": 36
+          },
+          "exit": {
+            "type": "pop",
+            "duration": "5/30",
+            "values": {
+              "scale": 0.6
+            }
+          }
+        },
+        {
+          "id": "pill_hers",
+          "name": "她的视角",
+          "start": "843/30",
+          "duration": "509/30",
+          "source": {
+            "kind": "text",
+            "text": "  她的视角  "
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 38,
+            "text.color": "#17161a",
+            "transform.y": -746,
+            "text.lineHeight": 1,
+            "text.background.color": "#ffaac8f0",
+            "text.background.padding": 17,
+            "text.background.radius": 36
+          },
+          "enter": {
+            "type": "pop",
+            "duration": "5/30",
+            "values": {
+              "scale": 0.6
+            }
+          },
+          "exit": {
+            "type": "pop",
+            "duration": "5/30",
+            "values": {
+              "scale": 0.6
+            }
+          }
+        },
+        {
+          "id": "pill_next",
+          "name": "第二天",
+          "start": "1352/30",
+          "duration": "303/30",
+          "source": {
+            "kind": "text",
+            "text": "  第二天  "
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 38,
+            "text.color": "#ffffff",
+            "transform.y": -746,
+            "text.lineHeight": 1,
+            "text.background.color": "#0c0c129e",
+            "text.background.padding": 17,
+            "text.background.radius": 36
+          },
+          "enter": {
+            "type": "pop",
+            "duration": "5/30",
+            "values": {
+              "scale": 0.6
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "12/30"
+          }
+        },
+        {
+          "id": "like_words",
+          "name": "结尾：点赞",
+          "start": "1656/30",
+          "duration": "54/30",
+          "source": {
+            "kind": "text",
+            "text": "点赞的人，喜欢的人都会秒回你"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 58,
+            "text.color": "#ffffff",
+            "transform.y": -417.7,
+            "transform.anchorY": 0,
+            "text.stroke.color": "#17161a",
+            "text.stroke.width": 6
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "8/30",
+            "curve": [0.42, 0, 0.58, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0125
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "3/30"
+          }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_title",
+          "from": "hook",
+          "to": "pill_his",
+          "type": "fade",
+          "duration": "14/30",
+          "curve": [0.215, 0.61, 0.355, 1]
+        }
+      ]
+    },
+    {
+      "id": "track_card",
+      "name": "小字",
+      "kind": "video",
+      "clips": [
+        {
+          "id": "card_class",
+          "name": "今天 · 物理课",
+          "start": "252/30",
+          "duration": "40/30",
+          "source": {
+            "kind": "text",
+            "text": "今天 · 物理课"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "6/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "7/30"
+          }
+        },
+        {
+          "id": "card_0052",
+          "name": "他的窗外 00:52",
+          "start": "794/30",
+          "duration": "46/30",
+          "source": {
+            "kind": "text",
+            "text": "00:52"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -488,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "9/30",
+            "curve": [0.42, 0, 0.58, 1]
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "6/30"
+          }
+        },
+        {
+          "id": "card_2312",
+          "name": "那天夜里 23:12",
+          "start": "996/30",
+          "duration": "10/30",
+          "source": {
+            "kind": "text",
+            "text": "10月6日 23:12"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "5/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "5/30"
+          }
+        },
+        {
+          "id": "card_that",
+          "name": "那天上课",
+          "start": "1123/30",
+          "duration": "29/30",
+          "source": {
+            "kind": "text",
+            "text": "那天上课"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "6/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "7/30"
+          }
+        },
+        {
+          "id": "card_after",
+          "name": "放学后",
+          "start": "1154/30",
+          "duration": "29/30",
+          "source": {
+            "kind": "text",
+            "text": "放学后"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "6/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "8/30"
+          }
+        },
+        {
+          "id": "card_now",
+          "name": "她的房间 00:52",
+          "start": "1184/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "text",
+            "text": "00:52"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "7/30"
+          }
+        },
+        {
+          "id": "card_0130",
+          "name": "01:30",
+          "start": "1314/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "text",
+            "text": "01:30"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "6/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "8/30"
+          }
+        },
+        {
+          "id": "card_0300",
+          "name": "03:00",
+          "start": "1329/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "text",
+            "text": "03:00"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "6/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "8/30"
+          }
+        },
+        {
+          "id": "card_0710",
+          "name": "07:10",
+          "start": "1379/30",
+          "duration": "11/30",
+          "source": {
+            "kind": "text",
+            "text": "07:10"
+          },
+          "properties": {
+            "text.font": "ZCOOL KuaiLe",
+            "text.weight": 400,
+            "text.size": 42,
+            "text.color": "#ffffff",
+            "transform.y": -629,
+            "transform.x": -498,
+            "transform.anchorX": 0,
+            "text.lineHeight": 0.8,
+            "text.background.color": "#0a0a0e8c",
+            "text.background.padding": 16,
+            "text.background.radius": 12
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "6/30"
+          }
+        },
+        {
+          "id": "ask",
+          "name": "结尾的提问",
+          "start": "1662/30",
+          "duration": "48/30",
+          "source": {
+            "kind": "scene",
+            "scene": "ask"
+          },
+          "properties": {
+            "transform.y": 370,
+            "transform.width": 1000,
+            "transform.height": 270
+          },
+          "enter": {
+            "type": "slide",
+            "duration": "9/30",
+            "curve": [0.42, 0, 0.58, 1],
+            "values": {
+              "direction": "up",
+              "distance": 0.0156
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "3/30"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_film",
+      "name": "胶片质感",
+      "kind": "video",
+      "locked": true,
+      "clips": [
+        {
+          "id": "film",
+          "name": "胶片质感",
+          "start": "0",
+          "duration": "57",
+          "source": {
+            "kind": "scene",
+            "scene": "film"
+          },
+          "properties": {
+            "blend": "overlay",
+            "opacity": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_en",
+      "name": "英文",
+      "kind": "caption",
+      "clips": [
+        {
+          "id": "en_1",
+          "start": "4/30",
+          "duration": "105/30",
+          "source": {
+            "kind": "text",
+            "text": "I sent you all I had to say",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.196"
+              },
+              {
+                "text": "sent",
+                "time": "0.451"
+              },
+              {
+                "text": "you",
+                "time": "0.707"
+              },
+              {
+                "text": "all",
+                "time": "0.963"
+              },
+              {
+                "text": "I",
+                "time": "1.729"
+              },
+              {
+                "text": "had",
+                "time": "1.985"
+              },
+              {
+                "text": "to",
+                "time": "2.24"
+              },
+              {
+                "text": "say",
+                "time": "2.496"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_2",
+          "start": "111/30",
+          "duration": "129/30",
+          "source": {
+            "kind": "text",
+            "text": "You sent me back a single word",
+            "words": [
+              {
+                "text": "You",
+                "time": "0.207"
+              },
+              {
+                "text": "sent",
+                "time": "0.463"
+              },
+              {
+                "text": "me",
+                "time": "0.718"
+              },
+              {
+                "text": "back",
+                "time": "0.974"
+              },
+              {
+                "text": "a",
+                "time": "1.74"
+              },
+              {
+                "text": "single",
+                "time": "1.996"
+              },
+              {
+                "text": "word",
+                "time": "2.507"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_3",
+          "start": "242/30",
+          "duration": "74/30",
+          "source": {
+            "kind": "text",
+            "text": "I saved this strawberry milk for you",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.185"
+              },
+              {
+                "text": "saved",
+                "time": "0.44"
+              },
+              {
+                "text": "this",
+                "time": "0.696"
+              },
+              {
+                "text": "strawberry",
+                "time": "0.952"
+              },
+              {
+                "text": "milk",
+                "time": "1.718"
+              },
+              {
+                "text": "for",
+                "time": "1.974"
+              },
+              {
+                "text": "you",
+                "time": "2.229"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_4",
+          "start": "318/30",
+          "duration": "67/30",
+          "source": {
+            "kind": "text",
+            "text": "You ran before I said a thing",
+            "words": [
+              {
+                "text": "You",
+                "time": "0.207"
+              },
+              {
+                "text": "ran",
+                "time": "0.463"
+              },
+              {
+                "text": "before",
+                "time": "0.718"
+              },
+              {
+                "text": "I",
+                "time": "1.229"
+              },
+              {
+                "text": "said",
+                "time": "1.485"
+              },
+              {
+                "text": "a",
+                "time": "1.741"
+              },
+              {
+                "text": "thing",
+                "time": "1.996"
+              }
+            ]
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "2/30"
+          }
+        },
+        {
+          "id": "en_5",
+          "start": "385/30",
+          "duration": "46/30",
+          "source": {
+            "kind": "text",
+            "text": "I type, I take it back",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.018"
+              },
+              {
+                "text": "type,",
+                "time": "0.274"
+              },
+              {
+                "text": "I",
+                "time": "0.529"
+              },
+              {
+                "text": "take",
+                "time": "0.785"
+              },
+              {
+                "text": "it",
+                "time": "1.041"
+              },
+              {
+                "text": "back",
+                "time": "1.296"
+              }
+            ]
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "2/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "2/30"
+          }
+        },
+        {
+          "id": "en_6",
+          "start": "431/30",
+          "duration": "62/30",
+          "source": {
+            "kind": "text",
+            "text": "I won't bother you again",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.018"
+              },
+              {
+                "text": "won't",
+                "time": "0.274"
+              },
+              {
+                "text": "bother",
+                "time": "0.529"
+              },
+              {
+                "text": "you",
+                "time": "1.296"
+              },
+              {
+                "text": "again",
+                "time": "1.552"
+              }
+            ]
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "2/30"
+          }
+        },
+        {
+          "id": "en_7",
+          "start": "495/30",
+          "duration": "82/30",
+          "source": {
+            "kind": "text",
+            "text": "In every picture\nyou smile like the sun",
+            "words": [
+              {
+                "text": "In",
+                "time": "0.185"
+              },
+              {
+                "text": "every",
+                "time": "0.441"
+              },
+              {
+                "text": "picture",
+                "time": "0.952"
+              },
+              {
+                "text": "you",
+                "time": "1.463"
+              },
+              {
+                "text": "smile",
+                "time": "1.718"
+              },
+              {
+                "text": "like",
+                "time": "1.974"
+              },
+              {
+                "text": "the",
+                "time": "2.229"
+              },
+              {
+                "text": "sun",
+                "time": "2.485"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_8",
+          "start": "579/30",
+          "duration": "67/30",
+          "source": {
+            "kind": "text",
+            "text": "And I'm just here in the dark",
+            "words": [
+              {
+                "text": "And",
+                "time": "0.196"
+              },
+              {
+                "text": "I'm",
+                "time": "0.452"
+              },
+              {
+                "text": "just",
+                "time": "0.707"
+              },
+              {
+                "text": "here",
+                "time": "1.218"
+              },
+              {
+                "text": "in",
+                "time": "1.474"
+              },
+              {
+                "text": "the",
+                "time": "1.729"
+              },
+              {
+                "text": "dark",
+                "time": "1.985"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_9",
+          "start": "648/30",
+          "duration": "67/30",
+          "source": {
+            "kind": "text",
+            "text": "Three dots light up,\nthree dots go out",
+            "words": [
+              {
+                "text": "Three",
+                "time": "0.196"
+              },
+              {
+                "text": "dots",
+                "time": "0.452"
+              },
+              {
+                "text": "light",
+                "time": "0.707"
+              },
+              {
+                "text": "up,",
+                "time": "0.963"
+              },
+              {
+                "text": "three",
+                "time": "1.218"
+              },
+              {
+                "text": "dots",
+                "time": "1.474"
+              },
+              {
+                "text": "go",
+                "time": "1.73"
+              },
+              {
+                "text": "out",
+                "time": "1.985"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_10",
+          "start": "717/30",
+          "duration": "29/30",
+          "source": {
+            "kind": "text",
+            "text": "So good night",
+            "words": [
+              {
+                "text": "So",
+                "time": "0.196"
+              },
+              {
+                "text": "good",
+                "time": "0.452"
+              },
+              {
+                "text": "night",
+                "time": "0.707"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_11",
+          "start": "748/30",
+          "duration": "82/30",
+          "source": {
+            "kind": "text",
+            "text": "Under the blanket\nthe music goes small",
+            "words": [
+              {
+                "text": "Under",
+                "time": "0.185"
+              },
+              {
+                "text": "the",
+                "time": "0.696"
+              },
+              {
+                "text": "blanket",
+                "time": "0.952"
+              },
+              {
+                "text": "the",
+                "time": "1.463"
+              },
+              {
+                "text": "music",
+                "time": "1.718"
+              },
+              {
+                "text": "goes",
+                "time": "2.23"
+              },
+              {
+                "text": "small",
+                "time": "2.485"
+              }
+            ]
+          }
+        },
+        {
+          "id": "en_12",
+          "start": "832/30",
+          "duration": "59/30",
+          "source": {
+            "kind": "text",
+            "text": "There's a window\nstill alight",
+            "words": [
+              {
+                "text": "There's",
+                "time": "0.196"
+              },
+              {
+                "text": "a",
+                "time": "0.452"
+              },
+              {
+                "text": "window",
+                "time": "0.707"
+              },
+              {
+                "text": "still",
+                "time": "1.218"
+              },
+              {
+                "text": "alight",
+                "time": "1.474"
+              }
+            ]
+          },
+          "properties": {
+            "text.size": 84,
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_13",
+          "start": "893/30",
+          "duration": "3",
+          "source": {
+            "kind": "text",
+            "text": "Here's the page of words\nI never sent to you",
+            "words": [
+              {
+                "text": "Here's",
+                "time": "0.207"
+              },
+              {
+                "text": "the",
+                "time": "0.463"
+              },
+              {
+                "text": "page",
+                "time": "0.718"
+              },
+              {
+                "text": "of",
+                "time": "0.974"
+              },
+              {
+                "text": "words",
+                "time": "1.23"
+              },
+              {
+                "text": "I",
+                "time": "1.485"
+              },
+              {
+                "text": "never",
+                "time": "1.741"
+              },
+              {
+                "text": "sent",
+                "time": "2.252"
+              },
+              {
+                "text": "to",
+                "time": "2.507"
+              },
+              {
+                "text": "you",
+                "time": "2.763"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_14",
+          "start": "985/30",
+          "duration": "106/30",
+          "source": {
+            "kind": "text",
+            "text": "I was so happy I could hardly type",
+            "words": [
+              {
+                "text": "I",
+                "time": "0.207"
+              },
+              {
+                "text": "was",
+                "time": "0.463"
+              },
+              {
+                "text": "so",
+                "time": "0.719"
+              },
+              {
+                "text": "happy",
+                "time": "0.974"
+              },
+              {
+                "text": "I",
+                "time": "1.485"
+              },
+              {
+                "text": "could",
+                "time": "1.741"
+              },
+              {
+                "text": "hardly",
+                "time": "1.996"
+              },
+              {
+                "text": "type",
+                "time": "2.507"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_15",
+          "start": "1093/30",
+          "duration": "113/30",
+          "source": {
+            "kind": "text",
+            "text": "They said play it cool,\nso I just wrote you \"mm\"",
+            "words": [
+              {
+                "text": "They",
+                "time": "0.185"
+              },
+              {
+                "text": "said",
+                "time": "0.441"
+              },
+              {
+                "text": "play",
+                "time": "0.696"
+              },
+              {
+                "text": "it",
+                "time": "0.952"
+              },
+              {
+                "text": "cool,",
+                "time": "1.207"
+              },
+              {
+                "text": "so",
+                "time": "1.463"
+              },
+              {
+                "text": "I",
+                "time": "1.719"
+              },
+              {
+                "text": "just",
+                "time": "1.974"
+              },
+              {
+                "text": "wrote",
+                "time": "2.23"
+              },
+              {
+                "text": "you",
+                "time": "2.485"
+              },
+              {
+                "text": "\"mm\"",
+                "time": "2.741"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_16",
+          "start": "1208/30",
+          "duration": "4",
+          "source": {
+            "kind": "text",
+            "text": "Tonight I'm sending you\nall of the rest",
+            "words": [
+              {
+                "text": "Tonight",
+                "time": "0.185"
+              },
+              {
+                "text": "I'm",
+                "time": "0.952"
+              },
+              {
+                "text": "sending",
+                "time": "1.207"
+              },
+              {
+                "text": "you",
+                "time": "1.719"
+              },
+              {
+                "text": "all",
+                "time": "1.974"
+              },
+              {
+                "text": "of",
+                "time": "2.23"
+              },
+              {
+                "text": "the",
+                "time": "2.485"
+              },
+              {
+                "text": "rest",
+                "time": "2.741"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_17",
+          "start": "1330/30",
+          "duration": "144/30",
+          "source": {
+            "kind": "text",
+            "text": "The sun comes in,\nyour phone lights up, it's me",
+            "words": [
+              {
+                "text": "The",
+                "time": "0.208"
+              },
+              {
+                "text": "sun",
+                "time": "0.463"
+              },
+              {
+                "text": "comes",
+                "time": "0.719"
+              },
+              {
+                "text": "in,",
+                "time": "0.974"
+              },
+              {
+                "text": "your",
+                "time": "1.485"
+              },
+              {
+                "text": "phone",
+                "time": "1.741"
+              },
+              {
+                "text": "lights",
+                "time": "1.996"
+              },
+              {
+                "text": "up,",
+                "time": "2.252"
+              },
+              {
+                "text": "it's",
+                "time": "2.508"
+              },
+              {
+                "text": "me",
+                "time": "2.763"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ff9ec4"
+          }
+        },
+        {
+          "id": "en_18",
+          "start": "1476/30",
+          "duration": "113/30",
+          "source": {
+            "kind": "text",
+            "text": "Take your time and read it twice",
+            "words": [
+              {
+                "text": "Take",
+                "time": "0.196"
+              },
+              {
+                "text": "your",
+                "time": "0.452"
+              },
+              {
+                "text": "time",
+                "time": "0.708"
+              },
+              {
+                "text": "and",
+                "time": "1.219"
+              },
+              {
+                "text": "read",
+                "time": "1.474"
+              },
+              {
+                "text": "it",
+                "time": "1.985"
+              },
+              {
+                "text": "twice",
+                "time": "2.241"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        },
+        {
+          "id": "en_19",
+          "start": "1591/30",
+          "duration": "59/30",
+          "source": {
+            "kind": "text",
+            "text": "\"Mm\" means yes, it always did",
+            "words": [
+              {
+                "text": "\"Mm\"",
+                "time": "0.197"
+              },
+              {
+                "text": "means",
+                "time": "0.452"
+              },
+              {
+                "text": "yes,",
+                "time": "0.708"
+              },
+              {
+                "text": "it",
+                "time": "0.963"
+              },
+              {
+                "text": "always",
+                "time": "1.219"
+              },
+              {
+                "text": "did",
+                "time": "1.73"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        },
+        {
+          "id": "en_20",
+          "start": "1652/30",
+          "duration": "58/30",
+          "source": {
+            "kind": "text",
+            "text": "See you by the gate",
+            "words": [
+              {
+                "text": "See",
+                "time": "0.208"
+              },
+              {
+                "text": "you",
+                "time": "0.463"
+              },
+              {
+                "text": "by",
+                "time": "0.719"
+              },
+              {
+                "text": "the",
+                "time": "0.974"
+              },
+              {
+                "text": "gate",
+                "time": "1.23"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166",
+            "transform.y": 140.8
+          }
+        }
+      ],
+      "properties": {
+        "text.font": "Gochi Hand",
+        "text.size": 58,
+        "text.color": "#ffffff6b",
+        "transform.y": 351.8,
+        "transform.anchorY": 1,
+        "text.weight": 400,
+        "text.align": "center",
+        "text.spoken.color": "#ffffff",
+        "text.stroke.color": "#0e0c12eb",
+        "text.stroke.width": 5.5,
+        "text.place": "center",
+        "transform.width": 948,
+        "text.lineHeight": 1.17
+      },
+      "enter": {
+        "type": "slide",
+        "duration": "7/30",
+        "curve": [0.215, 0.61, 0.355, 1],
+        "values": {
+          "direction": "up",
+          "distance": 0.0125
+        }
+      },
+      "exit": {
+        "type": "fade",
+        "duration": "5/30"
+      }
+    },
+    {
+      "id": "track_cn",
+      "name": "中文",
+      "kind": "caption",
+      "clips": [
+        {
+          "id": "cn_1",
+          "start": "4/30",
+          "duration": "105/30",
+          "source": {
+            "kind": "text",
+            "text": "想说的话，我全发给你了",
+            "words": [
+              {
+                "text": "想说的话，",
+                "time": "0.196"
+              },
+              {
+                "text": "我",
+                "time": "0.963"
+              },
+              {
+                "text": "全",
+                "time": "1.729"
+              },
+              {
+                "text": "发给你了",
+                "time": "1.985"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_2",
+          "start": "111/30",
+          "duration": "129/30",
+          "source": {
+            "kind": "text",
+            "text": "你只回了我一个字",
+            "words": [
+              {
+                "text": "你",
+                "time": "0.207"
+              },
+              {
+                "text": "只",
+                "time": "0.463"
+              },
+              {
+                "text": "回了我",
+                "time": "0.718"
+              },
+              {
+                "text": "一个字",
+                "time": "1.996"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_3",
+          "start": "242/30",
+          "duration": "74/30",
+          "source": {
+            "kind": "text",
+            "text": "这瓶草莓牛奶，是留给你的",
+            "words": [
+              {
+                "text": "这瓶",
+                "time": "0.185"
+              },
+              {
+                "text": "草莓",
+                "time": "0.696"
+              },
+              {
+                "text": "牛奶，",
+                "time": "0.952"
+              },
+              {
+                "text": "是",
+                "time": "1.463"
+              },
+              {
+                "text": "留给你的",
+                "time": "1.718"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_4",
+          "start": "318/30",
+          "duration": "67/30",
+          "source": {
+            "kind": "text",
+            "text": "我还没开口，你就跑了",
+            "words": [
+              {
+                "text": "我",
+                "time": "0.207"
+              },
+              {
+                "text": "还没",
+                "time": "0.463"
+              },
+              {
+                "text": "开口，",
+                "time": "0.974"
+              },
+              {
+                "text": "你就",
+                "time": "1.229"
+              },
+              {
+                "text": "跑了",
+                "time": "1.741"
+              }
+            ]
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "2/30"
+          }
+        },
+        {
+          "id": "cn_5",
+          "start": "385/30",
+          "duration": "46/30",
+          "source": {
+            "kind": "text",
+            "text": "打了一句，又删掉一句",
+            "words": [
+              {
+                "text": "打了",
+                "time": "0.018"
+              },
+              {
+                "text": "一句，",
+                "time": "0.274"
+              },
+              {
+                "text": "又",
+                "time": "0.785"
+              },
+              {
+                "text": "删掉",
+                "time": "1.041"
+              },
+              {
+                "text": "一句",
+                "time": "1.296"
+              }
+            ]
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "2/30"
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "2/30"
+          }
+        },
+        {
+          "id": "cn_6",
+          "start": "431/30",
+          "duration": "62/30",
+          "source": {
+            "kind": "text",
+            "text": "以后，我不打扰你了",
+            "words": [
+              {
+                "text": "以后，",
+                "time": "0.018"
+              },
+              {
+                "text": "我",
+                "time": "0.529"
+              },
+              {
+                "text": "不打扰",
+                "time": "0.785"
+              },
+              {
+                "text": "你了",
+                "time": "1.552"
+              }
+            ]
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "2/30"
+          }
+        },
+        {
+          "id": "cn_7",
+          "start": "495/30",
+          "duration": "82/30",
+          "source": {
+            "kind": "text",
+            "text": "每张照片里，你都笑得像太阳",
+            "words": [
+              {
+                "text": "每张",
+                "time": "0.185"
+              },
+              {
+                "text": "照片里，",
+                "time": "0.696"
+              },
+              {
+                "text": "你都",
+                "time": "1.207"
+              },
+              {
+                "text": "笑得",
+                "time": "1.718"
+              },
+              {
+                "text": "像",
+                "time": "2.229"
+              },
+              {
+                "text": "太阳",
+                "time": "2.485"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_8",
+          "start": "579/30",
+          "duration": "67/30",
+          "source": {
+            "kind": "text",
+            "text": "我却只敢在黑暗里看",
+            "words": [
+              {
+                "text": "我却",
+                "time": "0.196"
+              },
+              {
+                "text": "只敢",
+                "time": "0.707"
+              },
+              {
+                "text": "在",
+                "time": "1.218"
+              },
+              {
+                "text": "黑暗里",
+                "time": "1.474"
+              },
+              {
+                "text": "看",
+                "time": "1.985"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_9",
+          "start": "648/30",
+          "duration": "67/30",
+          "source": {
+            "kind": "text",
+            "text": "「正在输入」亮了，又灭了",
+            "words": [
+              {
+                "text": "「正在",
+                "time": "0.196"
+              },
+              {
+                "text": "输入」",
+                "time": "0.707"
+              },
+              {
+                "text": "亮了，",
+                "time": "1.218"
+              },
+              {
+                "text": "又",
+                "time": "1.474"
+              },
+              {
+                "text": "灭了",
+                "time": "1.73"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_10",
+          "start": "717/30",
+          "duration": "29/30",
+          "source": {
+            "kind": "text",
+            "text": "那，晚安吧",
+            "words": [
+              {
+                "text": "那，",
+                "time": "0.196"
+              },
+              {
+                "text": "晚安",
+                "time": "0.452"
+              },
+              {
+                "text": "吧",
+                "time": "0.707"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_11",
+          "start": "748/30",
+          "duration": "82/30",
+          "source": {
+            "kind": "text",
+            "text": "蒙进被子，连歌声都变小了",
+            "words": [
+              {
+                "text": "蒙进",
+                "time": "0.185"
+              },
+              {
+                "text": "被子，",
+                "time": "0.696"
+              },
+              {
+                "text": "连",
+                "time": "1.207"
+              },
+              {
+                "text": "歌声",
+                "time": "1.463"
+              },
+              {
+                "text": "都",
+                "time": "1.718"
+              },
+              {
+                "text": "变小了",
+                "time": "1.974"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cn_12",
+          "start": "832/30",
+          "duration": "59/30",
+          "source": {
+            "kind": "text",
+            "text": "对面还有一扇窗，亮着",
+            "words": [
+              {
+                "text": "对面",
+                "time": "0.196"
+              },
+              {
+                "text": "还有",
+                "time": "0.707"
+              },
+              {
+                "text": "一扇",
+                "time": "0.963"
+              },
+              {
+                "text": "窗，",
+                "time": "1.474"
+              },
+              {
+                "text": "亮着",
+                "time": "1.73"
+              }
+            ]
+          },
+          "properties": {
+            "text.size": 76,
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_13",
+          "start": "893/30",
+          "duration": "3",
+          "source": {
+            "kind": "text",
+            "text": "这一整段话，我从来没敢发给你",
+            "words": [
+              {
+                "text": "这",
+                "time": "0.207"
+              },
+              {
+                "text": "一整段",
+                "time": "0.463"
+              },
+              {
+                "text": "话，",
+                "time": "0.974"
+              },
+              {
+                "text": "我",
+                "time": "1.23"
+              },
+              {
+                "text": "从来",
+                "time": "1.485"
+              },
+              {
+                "text": "没敢",
+                "time": "1.996"
+              },
+              {
+                "text": "发给你",
+                "time": "2.252"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_14",
+          "start": "985/30",
+          "duration": "106/30",
+          "source": {
+            "kind": "text",
+            "text": "我高兴得，字都打不利索",
+            "words": [
+              {
+                "text": "我",
+                "time": "0.207"
+              },
+              {
+                "text": "高兴得，",
+                "time": "0.463"
+              },
+              {
+                "text": "字",
+                "time": "1.23"
+              },
+              {
+                "text": "都",
+                "time": "1.485"
+              },
+              {
+                "text": "打不",
+                "time": "1.741"
+              },
+              {
+                "text": "利索",
+                "time": "2.252"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_15",
+          "start": "1093/30",
+          "duration": "113/30",
+          "source": {
+            "kind": "text",
+            "text": "她们说要矜持，我就只回了「嗯」",
+            "words": [
+              {
+                "text": "她们说",
+                "time": "0.185"
+              },
+              {
+                "text": "要",
+                "time": "0.952"
+              },
+              {
+                "text": "矜持，",
+                "time": "1.207"
+              },
+              {
+                "text": "我就",
+                "time": "1.719"
+              },
+              {
+                "text": "只回了",
+                "time": "1.974"
+              },
+              {
+                "text": "「嗯」",
+                "time": "2.741"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_16",
+          "start": "1208/30",
+          "duration": "4",
+          "source": {
+            "kind": "text",
+            "text": "今晚，剩下的话我全都发给你",
+            "words": [
+              {
+                "text": "今晚，",
+                "time": "0.185"
+              },
+              {
+                "text": "剩下的话",
+                "time": "0.952"
+              },
+              {
+                "text": "我",
+                "time": "1.719"
+              },
+              {
+                "text": "全都",
+                "time": "1.974"
+              },
+              {
+                "text": "发给你",
+                "time": "2.485"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_17",
+          "start": "1330/30",
+          "duration": "144/30",
+          "source": {
+            "kind": "text",
+            "text": "天亮了，你的手机亮了，是我",
+            "words": [
+              {
+                "text": "天亮了，",
+                "time": "0.208"
+              },
+              {
+                "text": "你的",
+                "time": "0.974"
+              },
+              {
+                "text": "手机",
+                "time": "1.741"
+              },
+              {
+                "text": "亮了，",
+                "time": "1.996"
+              },
+              {
+                "text": "是我",
+                "time": "2.508"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
+          }
+        },
+        {
+          "id": "cn_18",
+          "start": "1476/30",
+          "duration": "113/30",
+          "source": {
+            "kind": "text",
+            "text": "慢慢看，看两遍也行",
+            "words": [
+              {
+                "text": "慢慢看，",
+                "time": "0.196"
+              },
+              {
+                "text": "看",
+                "time": "1.219"
+              },
+              {
+                "text": "两遍",
+                "time": "1.474"
+              },
+              {
+                "text": "也行",
+                "time": "1.985"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        },
+        {
+          "id": "cn_19",
+          "start": "1591/30",
+          "duration": "59/30",
+          "source": {
+            "kind": "text",
+            "text": "「嗯」就是好啊，一直都是",
+            "words": [
+              {
+                "text": "「嗯」",
+                "time": "0.197"
+              },
+              {
+                "text": "就是",
+                "time": "0.452"
+              },
+              {
+                "text": "好啊，",
+                "time": "0.708"
+              },
+              {
+                "text": "一直",
+                "time": "1.219"
+              },
+              {
+                "text": "都是",
+                "time": "1.474"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166"
+          }
+        },
+        {
+          "id": "cn_20",
+          "start": "1652/30",
+          "duration": "58/30",
+          "source": {
+            "kind": "text",
+            "text": "校门口见",
+            "words": [
+              {
+                "text": "校门口",
+                "time": "0.208"
+              },
+              {
+                "text": "见",
+                "time": "1.23"
+              }
+            ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffd166",
+            "transform.y": 169
+          }
+        }
+      ],
+      "properties": {
+        "text.font": "ZCOOL KuaiLe",
+        "text.size": 64,
+        "text.color": "#ffffff80",
+        "transform.y": 380,
+        "transform.anchorY": 0,
+        "text.weight": 400,
+        "text.align": "center",
+        "text.spoken.color": "#ffffff",
+        "text.stroke.color": "#0e0c12eb",
+        "text.stroke.width": 5.5,
+        "text.place": "center",
+        "transform.width": 948,
+        "text.lineHeight": 1.22
+      },
+      "enter": {
+        "type": "slide",
+        "duration": "7/30",
+        "curve": [0.215, 0.61, 0.355, 1],
+        "values": {
+          "direction": "up",
+          "distance": 0.0125
+        }
+      },
+      "exit": {
+        "type": "fade",
+        "duration": "5/30"
+      }
+    },
+    {
+      "id": "track_music",
+      "name": "音乐",
+      "kind": "audio",
+      "role": "music",
+      "clips": [
+        {
+          "id": "music",
+          "name": "配乐：正在输入",
+          "start": "0",
+          "duration": "57",
+          "source": {
+            "kind": "sound",
+            "sound": "music"
+          },
+          "properties": {
+            "param.duration": 57,
+            "effect.blanket.lp.on": true,
+            "effect.blanket.lp.slope": "24",
+            "effect.blanket.lp.freq": {
+              "keys": [
+                {
+                  "time": "25.279539509",
+                  "value": 18000,
+                  "interp": "bezier",
+                  "out": [0.16, 1]
+                },
+                {
+                  "time": "25.629539509",
+                  "value": 1100,
+                  "in": [0.3, 1],
+                  "interp": "hold"
+                },
+                {
+                  "time": "26.396214695",
+                  "value": 1100,
+                  "interp": "bezier",
+                  "out": [0.7, 0]
+                },
+                {
+                  "time": "26.746214695",
+                  "value": 18000,
+                  "in": [0.84, 0]
+                }
+              ]
+            }
+          },
+          "effects": [
+            {
+              "id": "blanket",
+              "type": "eq"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "track_effects",
+      "name": "音效",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_60_sent",
+          "name": "他把那一大段发出去",
+          "start": "2/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "fx_61_whip",
+          "name": "顺着他的视线甩到手机",
+          "start": "21/30",
+          "duration": "13/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 1.8
+          },
+          "properties": {
+            "param.kind": "掠过",
+            "param.duration": 0.8,
+            "audio.volume": -7.959,
+            "audio.preservePitch": false
+          }
+        },
+        {
+          "id": "fx_0_um",
+          "name": "她只回了一个「嗯」",
+          "start": "56/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "新消息",
+            "param.duration": 0.9
+          }
+        },
+        {
+          "id": "fx_62_whip",
+          "name": "低头甩回聊天",
+          "start": "121/30",
+          "duration": "13/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 1.9
+          },
+          "properties": {
+            "param.kind": "掠过",
+            "param.duration": 0.8,
+            "audio.volume": -10.458,
+            "audio.preservePitch": false
+          }
+        },
+        {
+          "id": "fx_32_tap",
+          "name": "点开她的头像",
+          "start": "186/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "fx_1_bell",
+          "name": "物理课的上课铃",
+          "start": "309/30",
+          "duration": "48/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "上课铃",
+            "param.duration": 1.6
+          }
+        },
+        {
+          "id": "fx_3_typing",
+          "name": "他打了一句",
+          "start": "371/30",
+          "duration": "1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_4_del",
+          "name": "又全删掉",
+          "start": "401/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "删字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_5_typing",
+          "name": "再打一句",
+          "start": "416/30",
+          "duration": "16/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_6_send",
+          "name": "发出「以后不打扰你了」",
+          "start": "455/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "fx_7_lamp",
+          "name": "他关掉台灯",
+          "start": "485/30",
+          "duration": "5/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "关灯",
+            "param.duration": 0.15
+          }
+        },
+        {
+          "id": "fx_8_poweroff",
+          "name": "手机按灭",
+          "start": "746/30",
+          "duration": "18/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "按灭手机",
+            "param.duration": 0.6
+          }
+        },
+        {
+          "id": "fx_35_lamp",
+          "name": "他的窗灯灭了",
+          "start": "815/30",
+          "duration": "4/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "关灯",
+            "param.duration": 0.15
+          }
+        },
+        {
+          "id": "fx_36_whoosh",
+          "name": "穿过街道，进她的窗",
+          "start": "823/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "掠过",
+            "param.duration": 0.8
+          }
+        },
+        {
+          "id": "fx_37_home",
+          "name": "她划回手机桌面",
+          "start": "961/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 1.6
+          },
+          "properties": {
+            "param.kind": "掠过",
+            "param.duration": 0.8,
+            "audio.volume": -6.936,
+            "audio.preservePitch": false
+          }
+        },
+        {
+          "id": "fx_12_um",
+          "name": "倒回去：他的消息到了",
+          "start": "991/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "新消息",
+            "param.duration": 0.9
+          }
+        },
+        {
+          "id": "fx_14_note",
+          "name": "小美的消息弹出来",
+          "start": "1022/30",
+          "duration": "18/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "通知",
+            "param.duration": 0.6
+          }
+        },
+        {
+          "id": "fx_52_back",
+          "name": "回到他的聊天",
+          "start": "1068/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 1.3
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3,
+            "audio.volume": -6.021,
+            "audio.preservePitch": false
+          }
+        },
+        {
+          "id": "fx_15_del",
+          "name": "一整段全删掉",
+          "start": "1076/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "删字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_31_typing",
+          "name": "只打了一个「嗯」",
+          "start": "1084/30",
+          "duration": "3/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_16_send",
+          "name": "发出「嗯」",
+          "start": "1091/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "fx_17_heartbeat",
+          "name": "躲在书后，心怦怦跳",
+          "start": "1122/30",
+          "duration": "1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "心跳",
+            "param.duration": 2.2
+          },
+          "exit": {
+            "type": "fade-linear",
+            "duration": "3/30"
+          }
+        },
+        {
+          "id": "fx_39_milk",
+          "name": "她回来拿草莓牛奶",
+          "start": "1155/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "星光",
+            "param.duration": 1,
+            "audio.volume": -6.936
+          },
+          "exit": {
+            "type": "fade-linear",
+            "duration": "6/30"
+          }
+        },
+        {
+          "id": "fx_38_tap",
+          "name": "点开聊天",
+          "start": "1206/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "fx_18_typinglong",
+          "name": "她接着往下写",
+          "start": "1220/30",
+          "duration": "50/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打一长段",
+            "param.duration": 2.7
+          }
+        },
+        {
+          "id": "fx_19_send",
+          "name": "她把整段话发出去",
+          "start": "43",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "fx_40_late1",
+          "name": "发出「你睡了吗？」",
+          "start": "1313/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4,
+            "audio.volume": -4.437
+          }
+        },
+        {
+          "id": "fx_41_late2",
+          "name": "发出「晚安。」",
+          "start": "1329/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4,
+            "audio.volume": -5.193
+          }
+        },
+        {
+          "id": "fx_20_birds",
+          "name": "天亮，鸟叫",
+          "start": "1352/30",
+          "duration": "48/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "鸟叫",
+            "param.duration": 1.6
+          }
+        },
+        {
+          "id": "fx_22_um",
+          "name": "第一条消息落在锁屏上",
+          "start": "1413/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "新消息",
+            "param.duration": 0.9
+          }
+        },
+        {
+          "id": "fx_23_sparkle",
+          "name": "他看完，亮了",
+          "start": "1474/30",
+          "duration": "1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "星光",
+            "param.duration": 1
+          }
+        },
+        {
+          "id": "fx_24_typing",
+          "name": "他打「我也是」",
+          "start": "1505/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_25_send",
+          "name": "发出「我也是」",
+          "start": "1520/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "fx_27_send",
+          "name": "约她的话发出去",
+          "start": "1566/30",
+          "duration": "12/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "发送",
+            "param.duration": 0.4
+          }
+        },
+        {
+          "id": "fx_28_um",
+          "name": "她回「嗯！！」",
+          "start": "1597/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "新消息",
+            "param.duration": 0.9
+          }
+        },
+        {
+          "id": "fx_30_sparkle",
+          "name": "清晨的街，阳光",
+          "start": "1643/30",
+          "duration": "1",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "星光",
+            "param.duration": 1
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 4.217,
+        "effect.space.decay": 1.4,
+        "effect.space.mix": 0.2
+      }
+    },
+    {
+      "id": "track_effects_2",
+      "name": "音效 2",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_2_steps",
+          "name": "她拉着朋友跑开",
+          "start": "332/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "跑开",
+            "param.duration": 0.8
+          }
+        },
+        {
+          "id": "fx_9_rustle",
+          "name": "被子蒙过头顶",
+          "start": "754/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "蒙上被子",
+            "param.duration": 0.8
+          }
+        },
+        {
+          "id": "fx_13_typing",
+          "name": "她高兴地写回复",
+          "start": "1007/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_51_openmei",
+          "name": "点开小美的聊天",
+          "start": "1037/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3,
+            "audio.volume": -3.098
+          }
+        },
+        {
+          "id": "fx_33_del",
+          "name": "删掉几个字",
+          "start": "1214/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "删字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_34_del",
+          "name": "改掉两个字",
+          "start": "1252/30",
+          "duration": "6/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "删字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_42_herlamp",
+          "name": "她的窗灯灭了",
+          "start": "1352/30",
+          "duration": "4/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "关灯",
+            "param.duration": 0.15,
+            "audio.volume": -1.938,
+            "audio.pan": 0.3
+          }
+        },
+        {
+          "id": "fx_43_intohis",
+          "name": "从窗口进他的房间",
+          "start": "1375/30",
+          "duration": "24/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "掠过",
+            "param.duration": 0.8,
+            "audio.volume": -4.437
+          }
+        },
+        {
+          "id": "fx_44_note2",
+          "name": "第二条消息",
+          "start": "1417/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "通知",
+            "param.duration": 0.6,
+            "audio.volume": -5.193
+          }
+        },
+        {
+          "id": "fx_26_typing",
+          "name": "他约她去图书馆",
+          "start": "1528/30",
+          "duration": "31/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "打字",
+            "param.duration": 1.1
+          }
+        },
+        {
+          "id": "fx_29_pop",
+          "name": "爱心冒出来",
+          "start": "1605/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3
+          }
+        },
+        {
+          "id": "fx_49_birds",
+          "name": "清晨街上的鸟",
+          "start": "1646/30",
+          "duration": "48/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "鸟叫",
+            "param.duration": 1.6,
+            "audio.volume": -3.098
+          },
+          "exit": {
+            "type": "fade-linear",
+            "duration": "9/30"
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 4.217,
+        "effect.space.decay": 1.4,
+        "effect.space.mix": 0.2
+      }
+    },
+    {
+      "id": "track_effects_3",
+      "name": "音效 3",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_21_boot",
+          "name": "他的手机亮起来",
+          "start": "1398/30",
+          "duration": "27/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "手机亮起",
+            "param.duration": 0.9
+          }
+        },
+        {
+          "id": "fx_46_tapnote",
+          "name": "点开她的消息",
+          "start": "1428/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3,
+            "audio.volume": -1.938
+          }
+        },
+        {
+          "id": "fx_53_tap1",
+          "name": "双击点赞（第一下）",
+          "start": "1647/30",
+          "duration": "9/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3,
+            "audio.volume": -3.098
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 4.217,
+        "effect.space.decay": 1.4,
+        "effect.space.mix": 0.2
+      }
+    },
+    {
+      "id": "track_effects_4",
+      "name": "音效 4",
+      "kind": "audio",
+      "role": "effects",
+      "clips": [
+        {
+          "id": "fx_45_note3",
+          "name": "第三条消息",
+          "start": "1421/30",
+          "duration": "15/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "properties": {
+            "param.kind": "通知",
+            "param.duration": 0.6,
+            "audio.volume": -6.021
+          }
+        },
+        {
+          "id": "fx_54_tap2",
+          "name": "双击点赞（第二下）",
+          "start": "1651/30",
+          "duration": "7/30",
+          "source": {
+            "kind": "sound",
+            "sound": "sfx"
+          },
+          "time": {
+            "speed": 1.15
+          },
+          "properties": {
+            "param.kind": "轻点",
+            "param.duration": 0.3,
+            "audio.volume": -1.938,
+            "audio.preservePitch": false
+          }
+        }
+      ],
+      "effects": [
+        {
+          "id": "space",
+          "type": "reverb"
+        }
+      ],
+      "properties": {
+        "audio.volume": 4.217,
+        "effect.space.decay": 1.4,
+        "effect.space.mix": 0.2
+      }
+    }
+  ]
+}

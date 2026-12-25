@@ -1,0 +1,10 @@
+{
+  "kind": "example",
+  "name": "瑕疵：0",
+  "order": 1,
+  "seconds": 57.5,
+  "width": 1080,
+  "height": 1920,
+  "cover": "cover.webp",
+  "preview": "preview.webm"
+}

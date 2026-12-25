@@ -1,0 +1,20 @@
+{
+  "name": "睡不着",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "他在沙发上翻来覆去一整夜，直到闹钟响。",
+  "params": [
+    {
+      "id": "gasp",
+      "name": "他头边的记号",
+      "type": "text",
+      "default": "!?"
+    },
+    {
+      "id": "bell",
+      "name": "闹铃声",
+      "type": "text",
+      "default": "铃"
+    }
+  ]
+}

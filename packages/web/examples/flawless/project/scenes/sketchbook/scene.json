@@ -1,0 +1,14 @@
+{
+  "name": "她的速写本",
+  "entry": "index.html",
+  "runtime": 1,
+  "description": "她举起速写本，一页一页翻：从三月到九月画的都是他，胎记画成了枫叶。最后一页是那张修过的照片。",
+  "params": [
+    {
+      "id": "note",
+      "name": "红笔写的字",
+      "type": "text",
+      "default": "为什么要\nP掉它？"
+    }
+  ]
+}
