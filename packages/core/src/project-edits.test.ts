@@ -400,7 +400,7 @@ describe("times off the frames", () => {
     expect(timingProblems(store.getState()).at(-1)?.params.count).toBe(1);
   });
 
-  it("are none for the keys of sound, which goes on between frames as well", () => {
+  it("are none for the edges and keys of sound, which goes on between frames as well", () => {
     const store = open();
     const music = Object.values(store.getState().timelines.main?.clips ?? {}).find(
       ({ source }) => (source as { kind?: string }).kind === "audio",
@@ -423,6 +423,10 @@ describe("times off the frames", () => {
         }),
       );
     set(music, "audio.volume");
+    // Music is cut where its beat is.
+    success(
+      store.execute({ type: "clip.trim", params: { timeline: "main", clip: music, end: "2.123" } }),
+    );
     expect(timingProblems(store.getState())).toEqual(before);
     // The same keys on a picture are between its frames.
     set("clip_logo", "transform.x");

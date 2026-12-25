@@ -23,8 +23,9 @@ import { withId, type ProjectProblem } from "./model.ts";
  * Times that are not on a frame of the editing frame rate. Times are exact seconds, so changing the
  * frame rate moves nothing; what was on the frames of the old rate can then be between two of the
  * new one. Playing and exporting do not mind, and an export does not stop for it; dragging lands on
- * the frames of the new rate. Keys of sound can be anywhere. One problem a clip (its edges and keys, on the timeline), and one a
- * timeline for the ends of its sections and its markers.
+ * the frames of the new rate. Sound goes on between frames as well: it can be cut and have keys
+ * anywhere. One problem a clip (its edges and keys, on the timeline), and one a timeline for the
+ * ends of its sections and its markers.
  */
 export const TIMING_CODES = ["time-off-grid"] as const;
 
@@ -41,8 +42,9 @@ const isSound = ({ source }: ClipState): boolean => {
 
 const counted = new WeakMap<ClipState, { readonly fps: string; readonly count: number }>();
 
-/** How many times of a clip are off the frames: its start, its end, the moments of its keys for the picture. */
+/** How many times of a clip are off the frames: its edges and the moments of its keys for the picture. */
 function offGridOf(clip: ClipState, fps: string, rate: Rational): number {
+  if (isSound(clip)) return 0;
   const known = counted.get(clip);
   if (known?.fps === fps) return known.count;
   let count = 0;
@@ -53,10 +55,10 @@ function offGridOf(clip: ClipState, fps: string, rate: Rational): number {
     // A key is at a reading of the clip's clock: the clip starts at `offset`. With a speed, keys
     // are where what the clip shows is, which is hardly ever on a frame.
     const shift = subtract(start, clipOffset(clip));
-    const own = timeMapOf(clip) === undefined && !isSound(clip);
+    const own = timeMapOf(clip) === undefined;
     const keys = new Set<string>();
     for (const [path, value] of Object.entries(own ? (clip.properties ?? {}) : {})) {
-      // Volume goes along between frames as well: only a picture has them.
+      // The volume of a video goes along between frames as well: only its picture has them.
       if (path.startsWith("audio.") || !isAnimation(value as PropertyValue)) continue;
       for (const key of (value as Animation).keys) keys.add(key.time);
     }
