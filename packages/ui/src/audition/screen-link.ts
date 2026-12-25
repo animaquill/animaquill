@@ -2,6 +2,7 @@ import { buildRenderPlan, type RenderPlan } from "@animaquill/core";
 import type { FromCompositor, SceneSetup, ToCompositor } from "@animaquill/render";
 import { sceneContent } from "../preview/content.ts";
 import { scaledSize } from "../preview/draw-size.ts";
+import { KeyboardKeeper } from "../preview/keyboard.ts";
 import type { StandIn } from "../proxy/proxies.ts";
 import { auditionScale, type AuditionPlan } from "./plan.ts";
 
@@ -29,6 +30,7 @@ export class ScreenLink {
   readonly #options: ScreenLinkOptions;
   readonly #plan: RenderPlan | undefined;
   readonly #failedStandIns = new Set<string>();
+  readonly #keyboard: KeyboardKeeper;
   #serial = 0;
   #ready = false;
   #seconds = 0;
@@ -43,10 +45,14 @@ export class ScreenLink {
       ...full,
       ...scaledSize(full.width, full.height, auditionScale(full)),
     };
+    this.#keyboard = new KeyboardKeeper(options.frame, (request) =>
+      this.#send({ type: "focus-taken", request }),
+    );
     addEventListener("message", this.#onMessage);
   }
 
   dispose(): void {
+    this.#keyboard.dispose();
     removeEventListener("message", this.#onMessage);
   }
 
@@ -95,6 +101,7 @@ export class ScreenLink {
       this.#failedStandIns.add(data.id);
       void this.#sendFile(data.id);
     } else if (data.type === "origin-retired") this.#options.onRetired(data.origin);
+    else if (data.type === "focus-checked") this.#keyboard.checked(data.request);
     else if (data.type === "painted") this.#options.onShown();
   };
 

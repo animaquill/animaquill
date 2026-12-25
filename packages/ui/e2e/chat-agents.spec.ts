@@ -251,6 +251,37 @@ test("asked first, or taken not at all, as people set it", async ({ page }) => {
   );
 });
 
+test("a message that comes while a menu is open leaves the keyboard in it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { go } = await pretend(page, {
+    B: ["我在。"],
+    A: ["hold", [sendTo("B：在吗", "配乐先别动。")], "说了。"],
+  });
+  await openSettingsPage(page, "AI 聊天");
+  await openAdvanced(page);
+  const how = settingsOf(page).getByRole("radiogroup", { name: "别的对话发来的消息" });
+  await how.getByRole("radio", { name: "先问我" }).click();
+  await closeSettings(page);
+  await showTab(page, "chat");
+  await send(page, "B：在吗");
+  await expect(chat(page).getByText("我在。")).toBeVisible({ timeout: 15_000 });
+  await newConversation(page);
+  await send(page, "A：叫 B 别动配乐");
+  await expect(title(page)).toContainText("A：叫 B");
+  await openRow(page, "B：在吗");
+  await chat(page).getByTestId("chat-more").focus();
+  await page.keyboard.press("Enter");
+  const first = chat(page).locator('[role="menuitem"]:enabled').first();
+  await expect(first).toBeFocused();
+  go();
+  await expect(chat(page).getByTestId("chat-mail-card")).toBeVisible({ timeout: 15_000 });
+  await expect(
+    chat(page).getByTestId("chat-wait").locator('[role="status"]').first(),
+  ).toContainText("发来消息");
+  await expect(first).toBeFocused();
+});
+
 test("two that answer each other stop after five turns in a row, until people let them go on", async ({
   page,
 }) => {

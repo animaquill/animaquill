@@ -617,6 +617,47 @@ test.describe("the keyboard", () => {
     problems.splice(0);
   });
 
+  test("goes back to what had it from a scene that plays on its card", async ({
+    page,
+    problems,
+  }) => {
+    await openOne(page, THIEF);
+    await showTab(page, "assets");
+    const search = content(page, "assets").getByRole("searchbox");
+    await search.fill("场");
+    await resourcesIn(page, "assets").filter({ hasText: "场景 bad" }).hover();
+    await expect(page.locator('iframe[data-compositor="audition"][data-shown]')).toHaveCount(1);
+    await expect(search).toBeFocused();
+    /** The scene on the card, not the one in the preview. */
+    const onCard = async () => {
+      for (const frame of sceneFrames(page)) {
+        const holder = await frame.parentFrame()?.frameElement();
+        if ((await holder?.getAttribute("data-compositor")) === "audition") return frame;
+      }
+      return undefined;
+    };
+    await expect.poll(async () => (await onCard())?.evaluate(() => "steal" in window)).toBe(true);
+    const taken = page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          addEventListener("blur", () => resolve(document.activeElement?.tagName), { once: true });
+        }),
+    );
+    await steal(await onCard());
+    expect(await taken).toBe("IFRAME");
+    await expect(search).toBeFocused();
+    await page.waitForTimeout(200);
+    await page.keyboard.type("景");
+    await expect(search).toHaveValue("场景");
+    // With two that keep it, one for each frame, neither gives it to the frame of the other.
+    const card = await onCard();
+    await steal(sceneFrames(page).find((frame) => frame !== card));
+    await page.waitForTimeout(200);
+    await page.keyboard.type(" ");
+    await expect(search).toHaveValue("场景 ");
+    problems.splice(0);
+  });
+
   test("a scene that goes on taking it is taken away", async ({ page, problems }) => {
     await openOne(page, THIEF);
     await ran(page, "steal");

@@ -359,7 +359,7 @@ export function ChatPanel() {
               )}
             </div>
             {packView && (
-              <div className={packStyles.overChat}>
+              <div className={packStyles.overChat} data-over-chat="">
                 <PackViewer
                   {...packView}
                   onClose={() => {

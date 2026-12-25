@@ -245,6 +245,7 @@ export function AllConversations(props: {
       role="region"
       aria-label={t("chat.switcher.allTitle")}
       data-testid="chat-all"
+      data-over-chat=""
     >
       <div className={styles.pageHead}>
         <button type="button" className={styles.back} data-testid="chat-all-back" onClick={onClose}>

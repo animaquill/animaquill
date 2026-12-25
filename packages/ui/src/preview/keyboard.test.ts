@@ -3,10 +3,10 @@ import { KeyboardKeeper } from "./keyboard.ts";
 
 type Listener = (event: { target?: unknown }) => void;
 
-function setup() {
+function setup(before?: unknown) {
   const windowListeners = new Map<string, Listener>();
   const documentListeners = new Map<string, Listener>();
-  const page = { activeElement: undefined as unknown };
+  const page = { activeElement: before };
   const focus = vi.fn();
   vi.stubGlobal("addEventListener", (type: string, listener: Listener) =>
     windowListeners.set(type, listener),
@@ -89,6 +89,16 @@ describe("keeping the keyboard", () => {
     keeper.checked(1);
     expect(input.focus).not.toHaveBeenCalled();
     expect(frame.blur).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back to what had it before there was anything to keep it from", () => {
+    const input = { isConnected: true, tagName: "INPUT", focus: vi.fn() };
+    const { blur, keeper, page, frame } = setup(input);
+    page.activeElement = frame;
+    blur();
+    keeper.checked(1);
+    expect(input.focus).toHaveBeenCalledTimes(1);
+    expect(frame.blur).not.toHaveBeenCalled();
   });
 
   it("does not take the frame for what the keyboard goes back to", () => {

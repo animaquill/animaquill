@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Tip } from "../../app/Tip.tsx";
+import { keyboardInUse } from "../../parts/in-use.ts";
 import { useChatUi } from "../ui.ts";
 import styles from "./wait.module.css";
 
@@ -17,10 +18,27 @@ export interface WaitAction {
 /** How long after a card shows, or gets the focus, Enter does nothing: a key meant for before. */
 export const ENTER_AFTER_MS = 500;
 
+/** What opens over the chat: its menus and bubbles, and the pages that cover the conversation. */
+const OVER_CHAT = '[role="menu"], [role="dialog"], [data-over-chat]';
+
+/**
+ * Whether a card that comes may take the focus: people are in the chat, and in the middle of
+ * nothing there. With something open over it the focus can still be on the button that opened it, or
+ * in the empty box. That box is the one place to type where the card may: people wait there.
+ */
+function mayTakeFocus(card: Element): boolean {
+  const active = document.activeElement;
+  const chat = card.closest('[data-testid="chat"]');
+  if (!active || !chat?.contains(active) || chat.querySelector(OVER_CHAT)) return false;
+  const box = active.closest('[data-testid="chat-input"]');
+  return box ? (box.textContent ?? "").trim() === "" : !keyboardInUse();
+}
+
 /**
  * What waits for people: a change to allow, a question, a plan, all one card, the last thing of its
  * turn. It takes the focus only where people are in the chat with nothing written in its box: never
- * from another panel of the editor, nor from words they are typing; where it does not, those who
+ * from another panel of the editor, nor from words they are typing, nor while a menu or the like is
+ * open in the chat (`mayTakeFocus`); where it does not, those who
  * listen hear that it is there (`said`). With the focus on it, Enter does the main button and Esc
  * the one that says no; on a button of it, Enter is that button. Enter is no answer for half a
  * second after the card shows or gets the focus, nor held down: a key pressed for what was there
@@ -58,12 +76,7 @@ export function WaitCard(props: {
     const element = card.current;
     if (!element) return;
     enterFrom.current = Date.now() + ENTER_AFTER_MS;
-    const active = document.activeElement as HTMLElement | null;
-    const chat = element.closest('[data-testid="chat"]');
-    const inChat = active !== null && chat !== null && chat.contains(active);
-    const typing =
-      active?.getAttribute("role") === "textbox" && (active.textContent ?? "").trim() !== "";
-    if (inChat && !typing) {
+    if (mayTakeFocus(element)) {
       element.focus({ preventScroll: true });
       return;
     }

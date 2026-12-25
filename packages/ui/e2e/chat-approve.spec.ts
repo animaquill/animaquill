@@ -82,20 +82,24 @@ const moveAndAdd = {
 async function setUp(page: Page, answers: readonly Answer[], shot?: string) {
   await page.setViewportSize({ width: 1440, height: 900 });
   let requests = 0;
+  /** What the next answer waits for. */
+  let held = Promise.resolve();
   /** What went to the model, each request as JSON. */
   const bodies: string[] = [];
-  await page.route(ANTHROPIC, (route) => {
+  await page.route(ANTHROPIC, async (route) => {
     const asked = route.request().postDataJSON() as { tools?: unknown };
     if (isConnectionTest(route)) return route.fallback();
     if (asked.tools === undefined) return fulfil(route, anthropicSays("标记"));
     bodies.push(JSON.stringify(asked));
     const answer = answers[requests] ?? "好了。";
     requests += 1;
+    const nth = requests;
+    await held;
     return fulfil(
       route,
       typeof answer === "string"
         ? anthropicSays(answer)
-        : anthropicCalls(answer).replaceAll("toolu_", `toolu_${requests}_`),
+        : anthropicCalls(answer).replaceAll("toolu_", `toolu_${nth}_`),
     );
   });
   await addAnthropic(page, "sk-ant-test-0123456789abcdef", "claude-test");
@@ -112,7 +116,13 @@ async function setUp(page: Page, answers: readonly Answer[], shot?: string) {
   const made = { timeline: "main", id: "m0", time: "1", name: "片头" };
   expect(await execute(page, { type: "marker.add", params: made })).toBe(true);
   await showTab(page, "chat");
-  return { requests: () => requests, bodies };
+  /** Holds back the answers from here on, until what it gives is called. */
+  const hold = () => {
+    let go = () => {};
+    held = new Promise<void>((resolve) => (go = resolve));
+    return go;
+  };
+  return { requests: () => requests, bodies, hold };
 }
 
 async function send(page: Page, text: string) {
@@ -354,4 +364,128 @@ test("people change the same place while asked: nothing is written, and the step
   );
   await failed.scrollIntoViewIfNeeded();
   await shoot(page, "5-conflict");
+});
+
+/**
+ * A card comes by itself, whenever AI is ready: whoever is in a menu of the chat, or types
+ * somewhere else in it, keeps the keyboard, and what they press next is no answer to the card.
+ */
+test.describe("a card that comes while people use something else of the chat", () => {
+  const card = (page: Page) => chat(page).getByTestId("chat-wait");
+  /** Those who listen hear of a change from the line of the work, and of the others from the card. */
+  const work = (page: Page) =>
+    chat(page).locator('[data-testid="chat-work"][data-state="approve"] [aria-live]');
+  const heard = (page: Page) => card(page).locator('[role="status"]').first();
+  const question = {
+    name: "aq_propose",
+    input: { kind: "question", question: "放哪？", options: [{ label: "前" }, { label: "后" }] },
+  };
+  const plan = {
+    name: "aq_propose",
+    input: { kind: "plan", title: "片头", steps: [{ text: "淡入" }] },
+  };
+
+  /** Sends, with the answer held back until what it gives is called. */
+  async function ask(page: Page, model: Awaited<ReturnType<typeof setUp>>, text: string) {
+    const go = model.hold();
+    const before = model.requests();
+    await box(page).fill(text);
+    await box(page).press("Enter");
+    await expect.poll(model.requests).toBe(before + 1);
+    await expect(box(page)).toHaveText("");
+    return go;
+  }
+
+  test("the name being changed goes on being typed, and is kept only once people are done", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const model = await setUp(page, [[add("m2", "6")], "好了。"]);
+    const go = await ask(page, model, "加个标记");
+    // It waits until the conversation is saved, which a double click on the title does not.
+    await chat(page).getByTestId("chat-more").click();
+    await chat(page).getByTestId("chat-more-rename").click();
+    const name = chat(page).getByTestId("chat-title-rename");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("片头");
+    go();
+    await expect(card(page)).toBeVisible({ timeout: 15_000 });
+    await expect(work(page)).toContainText("等你允许改 1 处");
+    await expect(name).toBeFocused();
+    await page.keyboard.type("的标记");
+    await expect(name).toHaveValue("片头的标记");
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Enter");
+    await expect(chat(page).getByTestId("chat-title")).toHaveText("片头的标记");
+    await expect(box(page)).toHaveText("");
+    expect(await markers(page)).toEqual({ m0: "片头@1" });
+  });
+
+  const opened = {
+    "⋯ with the keyboard": async (page: Page) => {
+      await chat(page).getByTestId("chat-more").focus();
+      await page.keyboard.press("Enter");
+      const menu = chat(page).getByRole("menu", { name: "更多" });
+      // Not always the first: renaming cannot be chosen before the conversation is saved.
+      await expect(menu.locator('[role="menuitem"]:focus')).toHaveCount(1);
+      return menu;
+    },
+    // Opened with the mouse, the keyboard stays on the button, or in the empty box.
+    "⋯ with the mouse": async (page: Page) => {
+      await chat(page).getByTestId("chat-more").click();
+      return chat(page).getByRole("menu", { name: "更多" });
+    },
+    "＋ with the mouse": async (page: Page) => {
+      await box(page).click();
+      await chat(page).getByTestId("chat-plus").click();
+      await expect(box(page)).toBeFocused();
+      return chat(page).getByTestId("chat-plus-menu");
+    },
+    // This page hides the card altogether.
+    "all conversations": async (page: Page) => {
+      await chat(page).getByTestId("chat-title").click();
+      await chat(page).getByTestId("chat-switcher-all").click();
+      await chat(page).getByTestId("chat-all-back").focus();
+      return chat(page).getByTestId("chat-all");
+    },
+  };
+  for (const [name, open] of Object.entries(opened)) {
+    test(`${name}: it stays, with the keyboard where it was`, async ({ page }) => {
+      test.setTimeout(90_000);
+      const model = await setUp(page, [[add("m2", "6")], "好了。"]);
+      const go = await ask(page, model, "加个标记");
+      const layer = await open(page);
+      await expect(layer).toBeVisible();
+      const had = await page.evaluateHandle(() => document.activeElement);
+      go();
+      await expect(card(page)).toBeAttached({ timeout: 15_000 });
+      await expect(work(page)).toContainText("等你允许改 1 处");
+      await expect(layer).toBeVisible();
+      expect(await had.evaluate((element) => element === document.activeElement)).toBe(true);
+      // Late enough for the card to take it as an answer, had it the keyboard.
+      await page.waitForTimeout(600);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(300);
+      expect(await markers(page)).toEqual({ m0: "片头@1" });
+    });
+  }
+
+  test("a question and a plan leave the menu alone too", async ({ page }) => {
+    test.setTimeout(90_000);
+    const model = await setUp(page, [[question], [plan]]);
+    for (const [kind, text] of [
+      ["question", "加个标记"],
+      ["plan", "先说说怎么做"],
+    ] as const) {
+      const go = await ask(page, model, text);
+      const menu = await opened["⋯ with the keyboard"](page);
+      const had = await page.evaluateHandle(() => document.activeElement);
+      go();
+      await expect(card(page)).toHaveAttribute("data-kind", kind, { timeout: 15_000 });
+      await expect(heard(page)).not.toBeEmpty();
+      expect(await had.evaluate((element) => element === document.activeElement)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+    }
+  });
 });

@@ -18,7 +18,7 @@ export class KeyboardKeeper {
   /** The window of that page, when it is not this one. */
   readonly #view: Window | undefined;
   #lastRequest = 0;
-  /** What the keyboard goes back to, if it was anywhere. */
+  /** What the keyboard goes back to, if it was anywhere: also what had it before this was there. */
   #focused: HTMLElement | undefined;
   #answered: (() => void) | undefined;
 
@@ -31,6 +31,9 @@ export class KeyboardKeeper {
     this.#ask = ask;
     this.#document = page;
     this.#view = page.defaultView ?? undefined;
+    const active = page.activeElement;
+    if (active && active !== page.body && active.tagName !== "IFRAME")
+      this.#focused = active as HTMLElement;
     page.addEventListener("focusin", this.#onFocusIn);
     (this.#view ?? globalThis).addEventListener("blur", this.#onBlur);
   }
