@@ -1396,7 +1396,7 @@ export const OPERATION_TEXTS = {
 
   "ops.caption.add.summary": "adds captions to a track of captions, or to a new one",
   "ops.caption.add.description":
-    "Adds captions as one step: clips with text on a track of captions, which has how they look. An item without end goes on to the start of the next one, and the last one as long as reading it takes. Without track they go on the first track of captions, or on a new one where the timeline has none; the result gives the track and the ids, in the order of items. Captions of one track cannot overlap: caption-overlap lists all that would, with how far; up to 0.05 seconds is taken as rounding and lined up. replace: true first takes away what is on the track from the first start to the last end. Up to 1000 items.",
+    "Adds captions as one step: clips with text on a track of captions, which has how they look. An item without end goes on to the start of the next one, and the last one as long as reading it takes. Without track they go on the first track of captions, or on a new one where the timeline has none; the result gives the track and the ids, in the order of items. Captions of one track cannot overlap: caption-overlap lists all that would, with how far; up to 0.05 seconds is taken as rounding and lined up. replace: true first takes away what is on the track from the first start to the last end. Where every caption of the track has words with moments (words, topic types/ClipSource), new ones get them too, spread evenly. Up to 1000 items.",
   "ops.caption.add.params.items":
     'Each {"start","end"?,"text","second"?}; end: the next start by default; second: another language, below.',
   "ops.caption.add.params.track": "A track of captions; default: the first, or a new one.",
@@ -1432,7 +1432,7 @@ export const OPERATION_TEXTS = {
 
   "ops.caption.update.summary": "changes texts and times of captions, many at once",
   "ops.caption.update.description":
-    "Changes captions by their ids, as one step. What an item leaves out stays: with only start, the end stays where it is. Times are checked once all are in place, so that two captions can change places in one call. Words with moments of their own (words, topic types/ClipSource) stay for what is still in the text.",
+    "Changes captions by their ids, as one step. What an item leaves out stays: with only start, the end stays where it is. Times are checked once all are in place, so that two captions can change places in one call. Words with moments of their own (words, topic types/ClipSource) keep them where they are still in the text, and new ones get theirs from those around them.",
   "ops.caption.update.params.items":
     'Each {"id","text"?,"second"?,"start"?,"end"?}; second "" takes it away.',
   "ops.caption.update.fields.items.id": "Clip id of the caption, each once.",

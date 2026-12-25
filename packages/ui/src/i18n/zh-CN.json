@@ -1836,7 +1836,7 @@
       "zoomIn": "放大时间轴，看清每一帧。",
       "zoom": "拖动调整缩放，也可以按住 Ctrl 滚动滚轮。",
       "zoomToFit": "把整条时间轴缩放到刚好放得下，再按一次回到之前的缩放。",
-      "lock": "锁定后这条轨道的片段可以点选查看，不能修改。",
+      "lock": "锁定后这条轨道的片段不能修改，在画面上点到的是它下面的。仍然可以在时间轴上点选查看。",
       "hide": "这条轨道不显示在画面里。",
       "mute": "这条轨道不发声。",
       "solo": "只听独奏的轨道。",
@@ -2002,9 +2002,11 @@
     "other": "其他窗口的改动",
     "property": "改了{{name}}",
     "properties": "改了 {{count}} 个属性",
+    "propertiesOf": "改了“{{object}}”的 {{count}} 个属性",
     "unknown": "改动",
     "text": {
       "words": "改文字",
+      "wordsOf": "改了“{{name}}”的文字",
       "enter": "文字入场动画",
       "exit": "文字出场动画",
       "motion": "文字动画"
@@ -2254,7 +2256,7 @@
         "frame-scripts": "iframe 里的脚本不会运行。把代码写在场景自己的页面里",
         "frameset": "不支持 frameset，用 CSS 排版",
         "handle-bind": "手柄 {{target}} 的 bind 要写成这个对象自己的数字或角度属性",
-        "handle-bounds": "对象 {{target}} 的 bounds 要写成 [x, y, 宽, 高]，宽和高不能是负数",
+        "handle-bounds": "对象 {{target}} 的 bounds 要写成 [x, y, 宽, 高] 或 [x, y, 宽, 高, 圆角半径]，宽、高和半径不能是负数",
         "handle-id": "手柄 {{target}} 的 id 不能用：只能用英文字母、数字、下划线和连字符，同一个对象里不能重复",
         "handle-kind": "手柄 {{target}} 的 kind 不对。能用 move、rotate、scale，和只显示的 line、polyline、circle",
         "handle-object": "{{target}} 没有用 aq.object 登记，它的手柄不能用",
@@ -2456,6 +2458,7 @@
     "label": "预览画面上的手柄",
     "list": "画面上的手柄",
     "box": "片段框",
+    "element": "{{object}} 的框",
     "grip": {
       "scale": {
         "nw": "缩放（左上）",
@@ -2480,7 +2483,12 @@
       "rotate": "旋转",
       "anchor": "锚点",
       "key": "位置关键帧 {{time}}",
-      "object": "{{object}} 的手柄 {{handle}}"
+      "object": {
+        "move": "移动“{{object}}”",
+        "rotate": "旋转“{{object}}”",
+        "scale": "缩放“{{object}}”",
+        "one": "{{does}}（{{handle}}）"
+      }
     },
     "usage": {
       "scale": "拖动以锚点为中心缩放，宽高比保持不变",
@@ -2489,7 +2497,12 @@
       "rotate": "拖动绕锚点旋转，按住 Shift 每次转 15°",
       "anchor": "拖动改变旋转和缩放的中心，画面不动。靠近角、边的中点和中心时吸住，按住 Alt 不吸",
       "key": "拖动改这个关键帧的位置，按住 Shift 只沿一个方向",
-      "object": "拖动改代码对象的属性。按住 Shift：移动只沿一个方向，旋转每次转 15°，缩放两个方向一起"
+      "object": {
+        "move": "拖动挪它，按住 Shift 只沿一个方向",
+        "rotate": "拖动转它，按住 Shift 每次转 15°",
+        "scale": "拖动改大小",
+        "scaleBoth": "拖动改宽和高，按住 Shift 一起变"
+      }
     }
   },
   "typing": {
@@ -4885,6 +4898,7 @@
       "file": "文件"
     },
     "fields": {
+      "inScene": "“{{object}}”的{{name}}",
       "name": "名字",
       "start": "开头",
       "duration": "时长",

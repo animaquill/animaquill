@@ -12,24 +12,31 @@ import type { TFunction } from "i18next";
 import type { Dialogs } from "./dialogs.ts";
 import type { Notifications } from "./notifications.ts";
 import { fieldName } from "../chat/change-line.ts";
+import type { Describe } from "../chat/change-value.ts";
 import { changeName } from "../chat/objectName.ts";
 
 /**
  * A place of the project in a few words, as people know it: "片段「标题」 透明度", "项目 名称". For
  * the list of what stayed when something was taken back.
  */
-export function placeText(t: TFunction, state: ProjectState, path: readonly string[]): string {
+export function placeText(
+  t: TFunction,
+  state: ProjectState,
+  path: readonly string[],
+  describe?: Describe,
+): string {
   const ref = objectOfPath(path);
   const kind = t(`chat.kinds.${ref.kind}`);
   const name = ref.kind === "project" ? undefined : changeName(t, ref, state);
   const what = name === undefined ? kind : `${kind}「${name}」`;
+  const about = { change: ref, state, describe };
   const inner = path.slice(ref.kind === "project" ? 1 : pathOfObject(ref).length);
   const at = inner.indexOf("properties");
   const field =
     at >= 0 && inner[at + 1] !== undefined
-      ? fieldName(t, `properties.${inner[at + 1]}`, { change: ref, state })
+      ? fieldName(t, `properties.${inner[at + 1]}`, about)
       : inner[0] !== undefined
-        ? fieldName(t, inner[0], { change: ref, state })
+        ? fieldName(t, inner[0], about)
         : undefined;
   return field === undefined ? what : `${what} ${field}`;
 }
@@ -120,7 +127,13 @@ export function tellTakenBack(
     t,
     notifications,
     dialogs,
-  }: { readonly t: TFunction; readonly notifications: Notifications; readonly dialogs: Dialogs },
+    describe,
+  }: {
+    readonly t: TFunction;
+    readonly notifications: Notifications;
+    readonly dialogs: Dialogs;
+    readonly describe?: Describe;
+  },
   state: ProjectState | undefined,
   taken: TakenBack,
   again: (() => void) | undefined,
@@ -151,7 +164,7 @@ export function tellTakenBack(
           ? "changedLater"
           : "changed";
   const title = taken.keptBy?.kind === "chat" ? { title: taken.keptBy.title, ...asText } : {};
-  const places = state ? taken.kept.map((path) => placeText(t, state, path)) : [];
+  const places = state ? taken.kept.map((path) => placeText(t, state, path, describe)) : [];
   // One that stays until people close it is a new one: the one before goes by itself.
   if (notice !== undefined) notifications.dismiss(notice);
   return notifications.push(message, {

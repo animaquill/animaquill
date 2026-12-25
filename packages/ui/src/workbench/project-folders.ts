@@ -11,6 +11,7 @@ import {
   type ProjectStore,
   type UndoResult,
   type MergeConflict,
+  type SceneRegistry,
   INCOMPLETE_FILE,
 } from "@animaquill/core";
 import {
@@ -141,6 +142,8 @@ export interface ProjectFoldersOptions {
   readonly timing?: Partial<FolderTiming>;
   /** Which windows have which projects open, which a move into a folder has to know. */
   readonly presence?: ProjectPresence;
+  /** What scenes registered, for the names of what is in them. */
+  readonly registrations?: SceneRegistry;
   /** Where the last new project went, for the next one, see `Host.newProjectPlace`. */
   readonly place?: Host["newProjectPlace"];
   /**
@@ -1829,7 +1832,7 @@ export class ProjectFolders {
   }
 
   #merged(store: ProjectStore, merge: FolderMerge): void {
-    const { t } = this.#options;
+    const { registrations, t } = this.#options;
     const { files, conflicts, problems } = merge;
     if (files.length > 0) {
       // The merges of a batch of an AI tool are one origin: taking it back keeps all their files.
@@ -1864,7 +1867,7 @@ export class ProjectFolders {
     const listed: Listed[] = [
       ...both.map((conflict) => ({
         severity: "warning" as const,
-        text: `${t("folder.conflict", { name: describeBoth(t, merge.before, conflict).name, ...AS_TEXT })}${kept}`,
+        text: `${t("folder.conflict", { name: describeBoth(t, merge.before, conflict, registrations).name, ...AS_TEXT })}${kept}`,
         file: conflict.file,
         place: conflict.path.join("."),
         origin: t("folder.origin"),
@@ -1918,7 +1921,7 @@ export class ProjectFolders {
     both: readonly MergeConflict[],
     hasOthers: boolean,
   ): void {
-    const { notifications, t } = this.#options;
+    const { notifications, registrations, t } = this.#options;
     const { files } = merge;
     const [only] = both;
     const list = { label: t("folder.showMerged"), run: () => this.#options.showProblems() };
@@ -1927,7 +1930,10 @@ export class ProjectFolders {
       const message =
         both.length > 1
           ? t("folder.both.count", { count: both.length })
-          : t("folder.both.one", { name: describeBoth(t, merge.before, only).name, ...AS_TEXT });
+          : t("folder.both.one", {
+              name: describeBoth(t, merge.before, only, registrations).name,
+              ...AS_TEXT,
+            });
       const take = () => {
         const taken = takeSide(store, only, "theirs");
         if (taken.ok) this.#settle(merge.origin);

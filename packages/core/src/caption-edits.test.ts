@@ -43,6 +43,26 @@ describe("caption.add", () => {
     ]);
   });
 
+  it("has words with moments where all others on the track do, also where those go", () => {
+    const words = [{ text: "一", time: "0" }];
+    const timed = [["a", "0", "1", "一", { words }]] as const;
+    const added = { start: "2", end: "4", text: "你好" };
+    const more = [
+      { text: "你", time: "0" },
+      { text: "好", time: "1" },
+    ];
+    for (const extra of [{}, { start: "0", end: "1" }]) {
+      const store = withCaptions(timed);
+      const items = [{ ...added, ...extra }];
+      const { ids } = done(store, "caption.add", { items, replace: true });
+      expect(wordsOf(main(store).clips[ids[0]])).toHaveLength(2);
+      if (!("start" in extra)) expect(wordsOf(main(store).clips[ids[0]])).toEqual(more);
+    }
+    const mixed = withCaptions([...timed, ["b", "1", "1", "二"]]);
+    const { ids } = done(mixed, "caption.add", { items: [added] });
+    expect(wordsOf(main(mixed).clips[ids[0]])).toBeUndefined();
+  });
+
   it("makes a track that looks like captions where there is none, all in one step", () => {
     const store = withCaptions([]);
     done(store, "track.remove", { track: "C1" });
@@ -135,14 +155,73 @@ describe("caption.update", () => {
     expect(said(store)).toEqual(["0+2 贰", "2+2 一"]);
   });
 
-  it("keeps the moments of words that are still there", () => {
+  it("keeps the moments of words that are still there, and gives the others some", () => {
     const words = [
       { text: "你好", time: "0" },
       { text: "世界", time: "1" },
     ];
     const store = withCaptions([["a", "0", "2", "你好世界", { words }]]);
     done(store, "caption.update", { items: [{ id: "a", text: "你好地球" }] });
-    expect(wordsOf(main(store).clips["a"])).toEqual([words[0]]);
+    expect(wordsOf(main(store).clips["a"])).toEqual([
+      words[0],
+      { text: "地", time: "1" },
+      { text: "球", time: "1.5" },
+    ]);
+    done(store, "caption.update", { items: [{ id: "a", text: "" }] });
+    expect(wordsOf(main(store).clips["a"])).toBeUndefined();
+  });
+
+  it("gives new words moments in the time that the caption has after the same change", () => {
+    const words = Array.from("一二三四五六", (text, index) => ({ text, time: String(index) }));
+    const changed = (start: string, change: object) => {
+      const store = withCaptions([["a", start, "6", "一二三四五六", { words }]]);
+      done(store, "caption.update", { items: [{ id: "a", ...change }] });
+      const list = wordsOf(main(store).clips["a"]) as typeof words;
+      return list.map(({ text, time }) => `${text}@${time}`).join(" ");
+    };
+    expect(changed("0", { end: "2", text: "换了说法" })).toBe("换@0 了@0.5 说@1 法@1.5");
+    expect(changed("0", { start: "4", text: "换了说法" })).toBe("换@4 了@4.5 说@5 法@5.5");
+    expect(changed("0", { end: "9", text: "一二三四五六七八九" })).toMatch(
+      / 六@5 七@6 八@7 九@8$/u,
+    );
+    // One that starts earlier has a clock that starts earlier.
+    expect(changed("2", { start: "0", text: "一二三四五六七" })).toMatch(/^一@2 .* 六@7 七@7\.5$/u);
+    // One that only moves takes its words along.
+    expect(changed("0", { start: "3", end: "9", text: "一二三四五好" })).toMatch(/^一@0 .* 好@5$/u);
+  });
+
+  it("keeps the moments of words that a string of the string table says", () => {
+    const words = [
+      { text: "今天", time: "0" },
+      { text: "去", time: "2.5" },
+      { text: "爬山", time: "3" },
+    ];
+    const line = ["a", "0", "4", "", { text: { string: "hello" }, words }] as const;
+    const store = withCaptions([line], [], {}, { hello: "今天去爬山" });
+    done(store, "caption.update", { items: [{ id: "a", text: "今天去爬山" }] });
+    expect(main(store).clips["a"]?.source).toEqual({ kind: "text", text: "今天去爬山", words });
+    store.undo();
+    done(store, "caption.update", { items: [{ id: "a", text: "明天去爬山" }] });
+    expect(wordsOf(main(store).clips["a"])?.slice(-2)).toEqual(words.slice(1));
+  });
+
+  it("leaves words without moments without them in one that was merged", () => {
+    const words = [
+      { text: "好", time: "0" },
+      { text: "的", time: "0.5" },
+    ];
+    const store = withCaptions([
+      ["a", "0", "1", "好的", { words }],
+      ["b", "1", "5", "然后我们接下来看看这个功能怎么用"],
+    ]);
+    done(store, "caption.merge", { clips: ["a", "b"] });
+    for (const text of [
+      "好的然后我们接下来看看这个功能怎么用\n",
+      "好的然后我们接下来看看那个功能怎么用",
+    ]) {
+      done(store, "caption.update", { items: [{ id: "a", text }] });
+      expect(wordsOf(main(store).clips["a"])).toEqual(words);
+    }
   });
 
   it("changes nothing when one of them cannot be", () => {

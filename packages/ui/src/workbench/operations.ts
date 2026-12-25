@@ -1,10 +1,12 @@
 import {
   USER,
+  entryOf,
   folderBatch,
   type Origin,
   type ProjectState,
   type ProjectStore,
 } from "@animaquill/core";
+import type { About, Describe } from "../chat/change-value.ts";
 import { Emitter } from "./emitter.ts";
 import type { RestoredUndo } from "./undo-keeper.ts";
 
@@ -25,6 +27,11 @@ export interface Operation {
   readonly commands: readonly string[];
   /** The properties it changed, by path, as the project keeps them. */
   readonly properties: readonly string[];
+  /**
+   * The clip that has all the properties people changed, which its scene and its effects name, or
+   * the text whose words they changed.
+   */
+  readonly about?: About;
   /** Only texts changed, and only this of them: it says more than the command does. */
   readonly text?: TextPart;
   /** How many changes an AI task made, or how many files a batch from the folder brought. */
@@ -80,6 +87,31 @@ function propertiesOf(paths: readonly (readonly string[])[]): readonly string[] 
   return [...found];
 }
 
+/** The clip some changes of a field are about, where it is one, as it is described now. */
+function clipChanged(
+  state: ProjectState,
+  paths: readonly (readonly string[])[],
+  changed: "properties" | "source",
+  describe: Describe | undefined,
+): About | undefined {
+  const clips = new Map<string, readonly [timeline: string, id: string]>();
+  for (const [top, timeline = "", list, id = "", field] of paths) {
+    if (top !== "timelines" || field !== changed) continue;
+    // What changed on a track as well is not all of one clip.
+    clips.set(`${list}/${timeline}/${id}`, [timeline, list === "clips" ? id : ""]);
+  }
+  const [only] = clips.values();
+  if (!only || clips.size !== 1 || only[1] === "") return undefined;
+  const [timeline, id] = only;
+  const clip = entryOf(entryOf(state.timelines, timeline)?.clips, id);
+  const described = clip && describe?.(clip);
+  return {
+    change: { kind: "clip", id, timeline },
+    state,
+    ...(described && { describe: () => described }),
+  };
+}
+
 /** What of texts and tracks of captions some changes are about, where they are about nothing else. */
 function textPartOf(
   state: ProjectState,
@@ -88,6 +120,8 @@ function textPartOf(
   const parts = new Set<TextPart>();
   let hasLook = false;
   for (const [top, timeline = "", list, id = "", field, property = ""] of paths) {
+    // The font of a text comes along with the first change of it, and is not what people did.
+    if (top === "assets") continue;
     const target = top === "timelines" ? state.timelines[timeline] : undefined;
     const isText =
       (list === "clips" && target?.clips[id]?.source.kind === "text") ||
@@ -128,9 +162,11 @@ export class OperationLog {
   #snapshot: readonly Operation[] = [];
   #pending = false;
   readonly #restored: RestoredSource | undefined;
+  readonly #describe: Describe | undefined;
 
-  constructor(source: StoreSource, restored?: RestoredSource) {
+  constructor(source: StoreSource, restored?: RestoredSource, describe?: Describe) {
     this.#restored = restored;
+    this.#describe = describe;
     const follow = () => this.#attach(source.getSnapshot().store);
     source.subscribe(follow);
     restored?.subscribe(() => this.#takeRestored());
@@ -219,8 +255,16 @@ export class OperationLog {
       const paths = entry?.patches.map(({ path }) => path) ?? [];
       const properties = propertiesOf(paths);
       if (source === "you") {
-        const text = textPartOf(store.getState(), paths);
-        this.#add({ source, origin, commands, properties, count: 1, step, ...(text && { text }) });
+        const state = store.getState();
+        const text = textPartOf(state, paths);
+        const about = clipChanged(
+          state,
+          paths,
+          text === "words" ? "source" : "properties",
+          this.#describe,
+        );
+        const words = { ...(text && { text }), ...(about && { about }) };
+        this.#add({ source, origin, commands, properties, count: 1, step, ...words });
         return;
       }
       const known = this.#operations.findLast((operation) => operation.origin === origin);

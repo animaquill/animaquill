@@ -8,7 +8,7 @@ import {
   type ProjectState,
 } from "@animaquill/core";
 import { ChevronRight, ExternalLink, LocateFixed, Redo2, Undo2 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../app/context.ts";
@@ -24,8 +24,10 @@ import {
   type RowWords,
 } from "./change-line.ts";
 import { isBehind, refOf, type ChangeRow, type FieldRow, type Place } from "./change-rows.ts";
-import { fieldName, valueWords, type ValueWords } from "./change-value.ts";
+import { fieldName, thingOf, valueWords, type Describe, type ValueWords } from "./change-value.ts";
 import { ChangeDetailView, KeysChart, useDetails, type Detail } from "./ChangeDetailView.tsx";
+import { columnsOf, leastOf } from "./columns.ts";
+import { FieldLabel } from "./FieldLabel.tsx";
 import { changeName } from "./objectName.ts";
 import styles from "./card.module.css";
 
@@ -153,10 +155,11 @@ function Row({
   const { change, place } = row;
   const goesTo = seen && newPlaceOf(t, change, seen.after);
   const pending = seen !== undefined;
-  const words = rowWords(t, row, state, pending);
+  const { describe } = workbench.keyframes;
+  const words = rowWords(t, row, state, pending, describe);
   const canOpen = opens(row, words, detail);
   const open = canOpen && wanted;
-  const sentence = changeLine(t, change, state, pending, row.pieces.length);
+  const sentence = changeLine(t, change, state, pending, row.pieces.length, describe);
   const stuck = stuckText(t, workbench, origin, place);
   const out = place?.state === "out";
   const goesOut = row.fields.filter((field) => field.place?.state === "out").length;
@@ -192,12 +195,17 @@ function Row({
   const made = open && pending && change.change === "added" ? (detail?.detail.fields ?? []) : [];
   const head = (
     <>
-      <span className={styles.label}>
+      <span className={styles.label} data-testid="chat-change-name">
         <span className={styles.object}>{words.object}</span>
-        {words.what !== "" && <span className={styles.what}>{words.what}</span>}
+        {words.what !== "" && <FieldLabel text={words.what} of={words.of} />}
       </span>
       {note === undefined ? (
-        <Values before={words.before} after={words.after} out={out} />
+        <Values
+          before={words.before}
+          after={words.after}
+          out={out}
+          names={leastOf(words.object) + leastOf(words.what, words.of)}
+        />
       ) : (
         <Note text={note} stuck={stuck === undefined ? undefined : place?.stuck} />
       )}
@@ -255,7 +263,9 @@ function Row({
               place={place}
               line={sentence}
               usage={usage}
-              last={row.fields.length === 1 ? lastOf(t, row, row.fields[0], state) : undefined}
+              last={
+                row.fields.length === 1 ? lastOf(t, row, row.fields[0], state, describe) : undefined
+              }
             />
           )}
         </span>
@@ -287,7 +297,7 @@ function Row({
               {open && detail?.detail.fields.some(({ path }) => path === field.path) && (
                 <KeysChart
                   path={field.path}
-                  name={fieldNameOf(t, row, field, state)}
+                  name={fieldNameOf(t, row, field, state, describe)}
                   detail={detail.detail}
                   seen={detail.seen}
                   change={change}
@@ -318,7 +328,8 @@ const fieldNameOf = (
   { change }: ChangeRow,
   field: FieldRow,
   state: ProjectState | undefined,
-) => fieldWords(t, field, { change, state }).name;
+  describe: Describe,
+) => fieldWords(t, field, { change, state, describe }).name;
 
 /** What the write of a field that went made of it, where an earlier one of the task is there. */
 interface Last {
@@ -333,13 +344,14 @@ function lastOf(
   { change }: ChangeRow,
   field: FieldRow | undefined,
   state: ProjectState | undefined,
+  describe: Describe,
 ): Last | undefined {
   if (field?.last === undefined) return undefined;
   const again = { ...field, after: field.last };
-  const { after } = fieldWords(t, again, { change, state });
+  const { after } = fieldWords(t, again, { change, state, describe });
   return {
     value: after ? t("chat.card.stepAgain", { value: after.text, ...asText }) : "",
-    line: changeLine(t, { ...change, fields: [again] }, state),
+    line: changeLine(t, { ...change, fields: [again] }, state, false, 0, describe),
   };
 }
 
@@ -364,8 +376,10 @@ function Field({
 }) {
   const workbench = useWorkbench();
   const { t } = useTranslation();
-  const words: FieldWords = fieldWords(t, field, { change: row.change, state }, pending);
-  const line = changeLine(t, { ...row.change, fields: [field] }, state, pending);
+  const { describe } = workbench.keyframes;
+  const about = { change: row.change, state, describe };
+  const words: FieldWords = fieldWords(t, field, about, pending);
+  const line = changeLine(t, { ...row.change, fields: [field] }, state, pending, 0, describe);
   const out = field.place?.state === "out";
   const stuck = stuckText(t, workbench, origin, field.place);
   const behind = isBehind(field) ? t("chat.card.stepBack") : undefined;
@@ -377,13 +391,14 @@ function Field({
       <div className={styles.line} data-out={out || undefined}>
         <span className={styles.still} role="group" aria-label={said} title={line}>
           <span className={styles.label}>
-            <span className={styles.what}>{words.name}</span>
+            <FieldLabel text={words.name} of={words.of} />
           </span>
           {stuck === undefined ? (
             <Values
               before={words.before}
               after={words.after ?? (words.what === undefined ? undefined : { text: words.what })}
               out={out}
+              names={leastOf(words.name, words.of)}
             />
           ) : (
             <Note text={stuck} stuck={field.place?.stuck} />
@@ -395,7 +410,7 @@ function Field({
               origin={origin}
               place={field.place}
               line={line}
-              last={lastOf(t, row, field, state)}
+              last={lastOf(t, row, field, state, describe)}
             />
           )}
         </span>
@@ -418,22 +433,29 @@ function Made({
   readonly change: ChangeRow["change"];
 }) {
   const { t } = useTranslation();
-  const about = { change, state: seen.after };
+  const { describe } = useWorkbench().keyframes;
+  const about = { change, state: seen.after, describe };
   const name = fieldName(t, path, about);
+  const of = thingOf(path, about);
   return (
     <div className={styles.field} data-field={path} data-testid="chat-change-field">
       <div className={styles.line}>
         <span className={styles.still}>
           <span className={styles.label}>
-            <span className={styles.what}>{name}</span>
+            <FieldLabel text={name} of={of} />
           </span>
-          <Values after={valueWords(t, path, value, about)} out={false} />
+          <Values after={valueWords(t, path, value, about)} out={false} names={leastOf(name, of)} />
         </span>
       </div>
       <KeysChart path={path} name={name} detail={detail} seen={seen} change={change} />
     </div>
   );
 }
+
+/** A value of up to this has all of its room, however narrow the chat is: cut, it says another one. */
+const MOST_COLUMNS = 8;
+/** What shows a color. */
+const SWATCH = 3;
 
 /**
  * The value before, crossed out, and the one after; once taken back the other way round. Where both
@@ -443,12 +465,19 @@ function Values({
   before,
   after,
   out,
+  names,
 }: {
   readonly before?: ValueWords | undefined;
   readonly after?: ValueWords | undefined;
   readonly out: boolean;
+  /** How wide the names in front of it have to be, see `leastOf`. */
+  readonly names: number;
 }) {
   if (!before && !after) return null;
+  const { text = "", color } = (out ? before : after) ?? {};
+  const columns = columnsOf(text);
+  const isColor = color !== undefined;
+  const room = Math.min(columns, MOST_COLUMNS) + (isColor ? SWATCH : 0);
   const value = (words: ValueWords | undefined, isIn: boolean) =>
     words && (
       <span className={isIn ? styles.now : styles.gone}>
@@ -459,7 +488,14 @@ function Values({
       </span>
     );
   return (
-    <span className={styles.values} data-testid="chat-change-value" aria-hidden="true">
+    <span
+      className={styles.values}
+      style={{ "--columns": room, "--names": names } as CSSProperties}
+      // A color still shows, and what is longer gets cut anyway: they leave the names some room.
+      data-gives={isColor || columns > MOST_COLUMNS || undefined}
+      data-testid="chat-change-value"
+      aria-hidden="true"
+    >
       <span className={styles.pair} data-out={out || undefined}>
         {value(before, out)}
         {value(after, !out)}

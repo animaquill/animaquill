@@ -3,7 +3,16 @@ import { BUILT_IN_PROPERTIES } from "@animaquill/schema";
 import type { FieldValue, OtherChange, UntoldChange } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { textOf } from "../properties/names.ts";
-import { fieldName, type About } from "./change-value.ts";
+import {
+  fieldName,
+  isNone,
+  objectNameOf,
+  registeredOf,
+  thingOf,
+  toldWords,
+  type About,
+  type Describe,
+} from "./change-value.ts";
 import { changeName } from "./objectName.ts";
 
 /**
@@ -26,16 +35,31 @@ const groupOf = (field: string): string | undefined => {
 
 const groupName = (t: TFunction, group: string) => textOf(t, `property.group.${group}`, group);
 
+/** What in a scene has its place changed by this field and another one of these, as a drag does. */
+function placed(field: string, fields: readonly string[], about: About): string | undefined {
+  const [, start] = /^(properties\.object\..+\.)[xy]$/.exec(field) ?? [];
+  if (start === undefined || !["x", "y"].every((axis) => fields.includes(start + axis))) {
+    return undefined;
+  }
+  const registered = registeredOf(field.slice(PROPERTY.length), about);
+  return registered && objectNameOf(registered.object);
+}
+
+/** What these fields are called, with the parts of one thing by that: X and Y are "位置". */
+function namesOf(t: TFunction, fields: readonly string[], about: About): readonly string[] {
+  const names = fields.map((field) => {
+    const group = groupOf(field);
+    if (group !== undefined) return groupName(t, group);
+    const object = placed(field, fields, about);
+    if (object === undefined) return fieldName(t, field, about);
+    return t("chat.fields.inScene", { object, name: groupName(t, "position"), ...asText });
+  });
+  return [...new Set(names)];
+}
+
 /** What of an object changed, in a word or two: "位置", "位置和时长", "位置等 3 项". */
-function fieldsWords(t: TFunction, fields: readonly string[]): string {
-  const names = [
-    ...new Set(
-      fields.map((field) => {
-        const group = groupOf(field);
-        return group === undefined ? fieldName(t, field) : groupName(t, group);
-      }),
-    ),
-  ];
+function fieldsWords(t: TFunction, fields: readonly string[], about: About): string {
+  const names = namesOf(t, fields, about);
   const [first = "", second] = names;
   if (second === undefined) return first;
   return names.length === 2
@@ -53,9 +77,17 @@ function objectWords(
   return `${t(`chat.kinds.${change.kind}`)}${name === undefined ? "" : `「${name}」`}`;
 }
 
-/** A number as people read it: with a minus sign, not a hyphen. */
-const shown = (value: string | undefined) =>
-  value === undefined || value === "none" ? undefined : value.replace(/^-(?=[\d.])/, "−");
+/** A value as the editor shows it elsewhere, with a minus sign and not a hyphen. */
+function shown(
+  t: TFunction,
+  path: string,
+  value: string | undefined,
+  about: About,
+): string | undefined {
+  if (value === undefined || isNone(value)) return undefined;
+  const text = toldWords(t, path, value, about)?.text ?? value;
+  return text.replace(/^-(?=[\d.])/, "−");
+}
 
 export interface YoursRow {
   readonly key: string;
@@ -65,6 +97,8 @@ export interface YoursRow {
   readonly did?: string;
   readonly fields: readonly {
     readonly name: string;
+    /** The thing in a scene it is of, as `name` has it. */
+    readonly of?: string;
     readonly before?: string;
     readonly after?: string;
     /** Who else changed it on the way: "其间「配乐」也改过". */
@@ -94,6 +128,7 @@ export function yoursRow(
   t: TFunction,
   change: UntoldChange,
   state: ProjectState | undefined,
+  describe?: Describe,
 ): YoursRow {
   const did = change.removed
     ? t("chat.yours.removed")
@@ -102,7 +137,7 @@ export function yoursRow(
       : change.who === "undo" || change.who === "redo"
         ? t(`chat.yours.${change.who}${change.of ? "Ai" : ""}`)
         : undefined;
-  const about: About = { change, state };
+  const about: About = { change, state, describe };
   const known = new Map(change.values.map((value) => [value.path, value]));
   const covered = (field: string) =>
     [...known.keys()].some((path) => path === field || path.startsWith(`${field}.`)) ||
@@ -113,10 +148,12 @@ export function yoursRow(
       : [
           ...change.values.map(({ path, before, after, keys, also }) => {
             const between = betweenWords(t, also);
-            const from = keys === undefined ? shown(before) : undefined;
-            const to = keys === undefined ? shown(after) : t("chat.yours.keys");
+            const from = keys === undefined ? shown(t, path, before, about) : undefined;
+            const to = keys === undefined ? shown(t, path, after, about) : t("chat.yours.keys");
+            const of = thingOf(path, about);
             return {
               name: path === "position" ? t("chat.yours.order") : fieldName(t, path, about),
+              ...(of !== undefined && { of }),
               // Where a track or a section is among the others reads as words for AI only.
               ...(from !== undefined && path !== "position" && { before: from }),
               ...(to !== undefined && path !== "position" && { after: to }),
@@ -136,6 +173,22 @@ export function yoursRow(
   };
 }
 
+/** How many fields of an object the line of what others changed names. */
+const OTHER_FIELDS = 3;
+
+/** An object that others changed while a task ran, and what of it: "片段「标题」 位置". */
+export function otherText(
+  t: TFunction,
+  change: OtherChange,
+  state: ProjectState | undefined,
+  describe?: Describe,
+): string {
+  const object = objectWords(t, change, state);
+  const about: About = { change, state, describe };
+  const named = namesOf(t, change.fields, about).slice(0, OTHER_FIELDS);
+  return named.length > 0 ? `${object} ${named.join("、")}` : object;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -151,7 +204,12 @@ export function objectsIn(data: unknown): readonly Partial<OtherChange>[] {
  * 位置，AI 重新看了一眼". Another conversation, the files of the folder and another window by what
  * they are.
  */
-export function conflictLine(t: TFunction, data: unknown): string {
+export function conflictLine(
+  t: TFunction,
+  data: unknown,
+  state?: ProjectState,
+  describe?: Describe,
+): string {
   const changes = objectsIn(data) as readonly OtherChange[];
   const [first] = changes;
   if (!first) return t("chat.yours.conflict");
@@ -163,7 +221,10 @@ export function conflictLine(t: TFunction, data: unknown): string {
   const fields = Array.isArray(first.fields) ? first.fields : [];
   return fields.length === 0
     ? t("chat.yours.conflictObject", values)
-    : t("chat.yours.conflictField", { ...values, field: fieldsWords(t, fields) });
+    : t("chat.yours.conflictField", {
+        ...values,
+        field: fieldsWords(t, fields, { change: first, state, describe }),
+      });
 }
 
 /** What people held for so long that AI went on without it: "你还拿着「标题」，AI 先没改". */

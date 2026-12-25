@@ -68,6 +68,13 @@
   object-fit: contain;
 }
 
+/* At the sides of an upright picture: a dim blur of itself, as on the wall of the projects. */
+.picture .sides {
+  object-fit: cover;
+  filter: blur(14px) brightness(0.55);
+  transform: scale(1.25);
+}
+
 .words {
   display: flex;
   align-items: center;

@@ -126,6 +126,27 @@ describe("a line of the card, opened", () => {
     ]);
   });
 
+  it("knows what something in a scene is like by itself from what describes the clip", () => {
+    const store = open();
+    const path = "properties.object.her.scale";
+    run(store, setProperty("object.her.scale", { keys: [{ time: "1", value: 2 }] }));
+    const change = clipChange("clip_title", "changed", [path]);
+    const both = seen(store);
+    const [field] = detailOf(change, both)?.fields ?? [];
+    const spec = { path: "object.her.scale", type: "number", unit: "ratio", default: 1 } as const;
+    const described = () => ({ objects: [{ id: "object.her", name: "她", properties: [spec] }] });
+    const sides = {
+      before: { change, state: both.before, describe: described },
+      after: { change, state: both.after, describe: described },
+    };
+    expect(valueOf(path, field?.before, sides.before)).toBe(1);
+    expect(
+      valueWords(((key: string) => key) as never, path, field?.before, sides.before)?.text,
+    ).toBe("100%");
+    const lines = field && keysChart(field, { from: 0, to: 2 }, sides)?.lines;
+    expect(lines?.map(({ side }) => side)).toEqual(["before", "after"]);
+  });
+
   it("goes by the look of the track where a caption has none of its own", () => {
     const store = open();
     const keys = { keys: [{ time: "0", value: 54 }] };

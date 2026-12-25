@@ -10,6 +10,7 @@ import {
   type MergeConflict,
   type ProjectState,
   type ProjectStore,
+  type SceneRegistry,
 } from "@animaquill/core";
 import {
   BUILT_IN_PROPERTIES,
@@ -20,13 +21,11 @@ import {
   toSeconds,
 } from "@animaquill/schema";
 import type { TFunction } from "i18next";
-import { fieldName } from "../chat/change-line.ts";
 import { changeName } from "../chat/objectName.ts";
 import { timeText } from "../chat/toolSummary.ts";
 import { formatTimecode, frameAt, frameRate } from "../timeline/frames.ts";
-import { groupOf, nameOf } from "../properties/names.ts";
 import { formatNumber } from "../properties/scrub.ts";
-import { speedWords } from "../chat/change-value.ts";
+import { fieldName, speedWords } from "../chat/change-value.ts";
 
 /**
  * The places that people changed in the editor while something else changed them in the folder, such
@@ -94,25 +93,37 @@ function clipOf(state: ProjectState, [top, timeline = "", level, id = ""]: reado
   return entryOf(entryOf(state.timelines, timeline)?.clips, id);
 }
 
+/** The project a conflict is in, and what is known of the code of its scenes. */
+interface Place {
+  readonly state: ProjectState;
+  readonly registry: SceneRegistry | undefined;
+}
+
 /** What describes a property, such as one of a scene, which has a name and a unit of its own. */
 function specOf(
-  state: ProjectState,
+  { state, registry }: Place,
   path: readonly string[],
   property: string,
 ): PropertySpec | undefined {
   const clip = clipOf(state, path);
   const described = clip
-    ? describeClip(state, clip, undefined).objects.flatMap(({ properties }) => properties)
+    ? describeClip(state, clip, registry).objects.flatMap(({ properties }) => properties)
     : [];
   return described.find((spec) => spec.path === property) ?? BUILT_IN_PROPERTIES[property];
 }
 
-/** "位置 X": an X alone could be of anything. */
-function propertyName(t: TFunction, spec: PropertySpec | undefined, property: string): string {
-  if (!spec) return fieldName(t, `properties.${property}`);
-  const name = nameOf(t, spec);
-  return spec.group === undefined ? name : `${groupOf(t, spec.group)} ${name}`;
-}
+/** What a property is called, as everywhere: "位置 X", "“她”的大小". */
+const propertyName = (
+  t: TFunction,
+  { state, registry }: Place,
+  path: readonly string[],
+  property: string,
+): string =>
+  fieldName(t, `properties.${property}`, {
+    change: objectOfPath(path),
+    state,
+    describe: (clip) => describeClip(state, clip, registry),
+  });
 
 /** One step of a path: a field by what people call it, a thing in a list by its id. */
 const wordOf = (t: TFunction, step: string): string =>
@@ -219,15 +230,11 @@ function noiseText(t: TFunction, value: unknown): string {
     .join("、");
 }
 
-function detailOf(
-  t: TFunction,
-  state: ProjectState,
-  path: readonly string[],
-  clash: Clash,
-): Detail {
+function detailOf(t: TFunction, place: Place, path: readonly string[], clash: Clash): Detail {
+  const { state } = place;
   const { at, what, time } = clash;
   const property = propertyOf([...path, ...at]);
-  const about = property === undefined ? (at.at(-1) ?? path.at(-1)) : specOf(state, path, property);
+  const about = property === undefined ? (at.at(-1) ?? path.at(-1)) : specOf(place, path, property);
   const sides = (say: (value: unknown) => string) => ({
     ours: say(clash.ours),
     theirs: say(clash.theirs),
@@ -236,9 +243,9 @@ function detailOf(
   if (moment !== undefined) {
     const label = t("folder.both.key", { time: moment });
     if (what === "time") {
-      const place = (value: unknown) =>
+      const when = (value: unknown) =>
         t("folder.both.at", { time: momentText(state, path, String(value)) });
-      return { label, ...sides(place) };
+      return { label, ...sides(when) };
     }
     if (what === "curve") {
       const curve = (value: unknown) => curveText(t, value);
@@ -247,9 +254,9 @@ function detailOf(
     // A key that is somewhere else on a side: where it went goes with what it holds there.
     const withPlace = (value: unknown) => {
       const text = valueText(t, value, about);
-      const place = what === "key" && isRecord(value) ? value["time"] : undefined;
-      return typeof place === "string" && place !== time
-        ? t("folder.both.moved", { time: momentText(state, path, place), value: text, ...asText })
+      const went = what === "key" && isRecord(value) ? value["time"] : undefined;
+      return typeof went === "string" && went !== time
+        ? t("folder.both.moved", { time: momentText(state, path, went), value: text, ...asText })
         : text;
     };
     return { label, ...sides(withPlace) };
@@ -278,7 +285,8 @@ const DEPTHS: Readonly<Partial<Record<string, number>>> = {
 };
 
 /** What people call the place: 片段「标题」的位置 X. */
-function placeOf(t: TFunction, state: ProjectState, conflict: MergeConflict): string {
+function placeOf(t: TFunction, place: Place, conflict: MergeConflict): string {
+  const { state } = place;
   const { path, kind, file, lines } = conflict;
   if (kind === "file") return file;
   if (kind === "lines") {
@@ -292,7 +300,7 @@ function placeOf(t: TFunction, state: ProjectState, conflict: MergeConflict): st
   const field = path[path[2] === "overrides" ? 6 : (DEPTHS[object.kind] ?? 4)];
   const part =
     property !== undefined
-      ? propertyName(t, specOf(state, path, property), property)
+      ? propertyName(t, place, path, property)
       : field === undefined
         ? undefined
         : isClipSpeed(path)
@@ -306,17 +314,22 @@ function placeOf(t: TFunction, state: ProjectState, conflict: MergeConflict): st
   return part === undefined ? said : t("folder.both.of", { object: said, part, ...asText });
 }
 
-/** What a conflict is about and what both sides have, in words. */
+/**
+ * What a conflict is about and what both sides have, in words. What scenes registered names the
+ * people and things in them.
+ */
 export function describeBoth(
   t: TFunction,
   state: ProjectState,
   conflict: MergeConflict,
+  registry?: SceneRegistry,
 ): BothChanged {
   const { path, kind, clashes } = conflict;
-  const name = placeOf(t, state, conflict);
+  const place: Place = { state, registry };
+  const name = placeOf(t, place, conflict);
   const isCode = kind === "lines";
   if (kind === "parts" && clashes && clashes.length > 0) {
-    const details = clashes.slice(0, MOST_DETAILS).map((each) => detailOf(t, state, path, each));
+    const details = clashes.slice(0, MOST_DETAILS).map((each) => detailOf(t, place, path, each));
     return { name, details, more: clashes.length - details.length, isCode };
   }
   const say = (value: unknown): string => {
@@ -335,7 +348,7 @@ export function describeBoth(
     return valueText(
       t,
       value,
-      property === undefined ? path.at(-1) : specOf(state, path, property),
+      property === undefined ? path.at(-1) : specOf(place, path, property),
     );
   };
   return {

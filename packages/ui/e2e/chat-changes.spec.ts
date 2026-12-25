@@ -7,6 +7,7 @@ import {
   closeSettings,
   isConnectionTest,
 } from "./ai-support.ts";
+import { importFolder, needsPlainStage, openForScenes, projectFolder } from "./scene-support.ts";
 import { chooseLayout, content, devPageOnly, expect, test, showTab } from "./support.ts";
 
 /**
@@ -43,6 +44,17 @@ const execute = (page: Page, call: object, options?: object) =>
     },
     [call, options] as const,
   );
+
+/** How much of a text there is no room for, and how much room it leaves empty. */
+const room = (part: Locator) =>
+  part.evaluate((it) => {
+    const text = document.createRange();
+    text.selectNodeContents(it);
+    const empty = it.getBoundingClientRect().width - text.getBoundingClientRect().width;
+    // Less than a pixel too little is enough for dots at its end, and `clientWidth` is rounded.
+    return { cut: empty < -0.02, hole: empty > 1 };
+  });
+const whole = { cut: false, hole: false };
 
 /** Two color clips on the first video track and a file of code, as people made them. */
 async function prepare(page: Page) {
@@ -85,12 +97,39 @@ const stream = (route: Route, body: string) =>
     body,
   });
 
+/** People ask for something, and AI answers with these calls, a round each, before it is done. */
+async function aiDoes(
+  page: Page,
+  message: string,
+  answers: readonly Parameters<typeof anthropicCalls>[0][],
+) {
+  let round = 0;
+  await page.route(ANTHROPIC, (route: Route) => {
+    if (isConnectionTest(route)) return stream(route, anthropicSays("OK"));
+    const calls = answers[round];
+    round += 1;
+    return stream(
+      route,
+      calls
+        ? anthropicCalls(calls).replaceAll("toolu_", `toolu_${round}_`)
+        : anthropicSays("改好了。"),
+    );
+  });
+  await addAnthropic(page, "sk-ant-test-0123456789abcdef", "claude-test");
+  await closeSettings(page);
+  await showTab(page, "chat");
+  const box = chat(page).getByRole("textbox", { name: /给 AI 发消息/ });
+  await box.fill(message);
+  await box.press("Enter");
+  await expect(chat(page).getByText("改好了。")).toBeVisible({ timeout: 30_000 });
+}
+
 /**
  * AI reads the clips and the file, then in one task moves the title and fades it in with keys,
  * makes the logo shorter, and rewrites two lines of the code.
  */
 async function aiChanges(page: Page) {
-  const answers = [
+  await aiDoes(page, "把标题挪进来，淡入，Logo 短一点，常量改一下", [
     [
       { name: "aq_object_read", input: { ids: ["clip_title", "clip_logo"] } },
       { name: "aq_file_read", input: { path: "code/helper.js" } },
@@ -123,26 +162,7 @@ async function aiChanges(page: Page) {
       },
       { name: "aq_file_write", input: { path: "code/helper.js", text: `${NEW_CODE}\n` } },
     ],
-  ];
-  let round = 0;
-  await page.route(ANTHROPIC, (route: Route) => {
-    if (isConnectionTest(route)) return stream(route, anthropicSays("OK"));
-    const calls = answers[round];
-    round += 1;
-    return stream(
-      route,
-      calls
-        ? anthropicCalls(calls).replaceAll("toolu_", `toolu_${round}_`)
-        : anthropicSays("改好了。"),
-    );
-  });
-  await addAnthropic(page, "sk-ant-test-0123456789abcdef", "claude-test");
-  await closeSettings(page);
-  await showTab(page, "chat");
-  const box = chat(page).getByRole("textbox", { name: /给 AI 发消息/ });
-  await box.fill("把标题挪进来，淡入，Logo 短一点，常量改一下");
-  await box.press("Enter");
-  await expect(chat(page).getByText("改好了。")).toBeVisible({ timeout: 30_000 });
+  ]);
   await expect(card(page).getByTestId("chat-change")).toHaveCount(3);
 }
 
@@ -270,6 +290,58 @@ test("each line opens to before and after: a value, keys, code, the picture", as
   await shoot(page, "390");
 });
 
+test("however narrow the chat is, a line says what changed of what", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page);
+  for (const [id, text] of [
+    ["heading", "片头"],
+    ["ending", "片尾"],
+  ]) {
+    const params = { timeline: "main", id, text, start: "0", duration: "5" };
+    expect(await execute(page, { type: "text.add", params })).toBe(true);
+  }
+  const set = (clip: string, path: string, value: unknown) => {
+    const edits = [{ owner: { clip }, path, op: "set", value }];
+    return { op: "property.edit", timeline: "main", edits };
+  };
+  const operations = [
+    set("heading", "text.color", "#ff8800"),
+    {
+      op: "clip.update",
+      timeline: "main",
+      clip: "ending",
+      changes: { source: { kind: "text", text: "再见了，下个夏天见" } },
+    },
+    set("clip_logo", "transform.x", -206.25),
+  ];
+  await aiDoes(page, "片头换个颜色，片尾改句话，Logo 往左挪", [
+    [{ name: "aq_object_read", input: { ids: ["heading", "ending", "clip_logo"] } }],
+    [{ name: "aq_edit", input: { summary: "换颜色、改字、挪 Logo", operations } }],
+  ]);
+  const names = card(page).getByTestId("chat-change-name");
+  await expect(names).toHaveText(["片头颜色", "再见了，下个夏天见文字", "Logo位置 X"]);
+  const part = (line: number, text: string) =>
+    card(page).getByTestId("chat-change").nth(line).getByText(text, { exact: true });
+  for (const width of [340, 260, 220, 200, 184]) {
+    await card(page).evaluate((it, now) => (it.style.width = `${now}px`), width);
+    await shoot(card(page), `names-${width}`);
+    // A color still shows once there is no room for how it is written, and only the beginning of a
+    // long text would be there anyway. A number is whole or it says another one.
+    const parts: [number, string][] = [
+      [0, "片头"],
+      [0, "颜色"],
+      [1, "文字"],
+      [2, "-206.25"],
+    ];
+    if (width >= 200) parts.push([2, "Logo"]);
+    if (width >= 220) parts.push([0, "#ff8800"], [2, "位置 X"]);
+    for (const [line, text] of parts) {
+      expect(await room(part(line, text)), `${text} at ${width}`).toEqual(whole);
+    }
+  }
+});
+
 test("after a reload, once the task was taken back, and in a conversation opened again, lines still open", async ({
   page,
 }) => {
@@ -338,4 +410,122 @@ test("past the newest 50 tasks and batches, the oldest does not open any more", 
   }
   await expect(opener(card(page).getByTestId("chat-change"))).toHaveCount(0);
   await expect(card(page).getByTestId("chat-change")).toHaveCount(3);
+});
+
+test.describe("of a thing in a scene", () => {
+  test.use({ withProject: false });
+  needsPlainStage();
+
+  const NAME = "她和男朋友合照里的她自己";
+  const PHOTO = `<!doctype html>
+<style>body { margin: 0; background: #234 } div { width: 100px; height: 100px; background: #fff }</style>
+<div></div>
+<script>
+  const number = { type: "number", unit: "world", default: 0 };
+  const her = aq.object("her", {
+    name: "${NAME}",
+    properties: {
+      x: { ...number, name: "左右" },
+      y: { ...number, name: "上下" },
+      size: { type: "number", name: "大小", unit: "ratio", default: 1 },
+      color: { type: "color", name: "颜色", default: "#ffffff" },
+    },
+  });
+  const far = { ...number, name: "离窗台边上那盆花有多远" };
+  aq.object("cat", { name: "猫", properties: { x: { ...number, name: "左右" }, far } });
+  aq.frame((seconds) => {
+    const { x, y } = her.at(seconds);
+    document.querySelector("div").style.translate = x + "px " + y + "px";
+  });
+</script>`;
+  const edit = (path: string, value: number | string) => ({
+    owner: { clip: "photo" },
+    path: `object.${path}`,
+    op: "set",
+    value,
+  });
+
+  test("in a narrow chat its long name gives way, not what changed of it", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openForScenes(page);
+    await importFolder(page, projectFolder({ a: { "index.html": PHOTO } }, [{ id: "photo" }]));
+    const edits = [
+      edit("her.x", 40),
+      edit("her.y", -206.25),
+      edit("her.size", 1.25),
+      edit("her.color", "#ff8800"),
+      edit("cat.x", 5),
+      edit("cat.far", -30),
+    ];
+    const operations = [{ op: "property.edit", timeline: "main", edits }];
+    await aiDoes(page, "把照片里的她往右上挪", [
+      [{ name: "aq_object_read", input: { ids: ["photo"] } }],
+      [{ name: "aq_edit", input: { summary: "挪了挪她和猫", operations } }],
+    ]);
+    // More than two fields are only counted, until the row opens.
+    await opener(card(page).getByTestId("chat-change")).click();
+    const field = (path: string) =>
+      card(page).locator(`[data-field="properties.object.${path}"]`).getByTestId("chat-field");
+    for (const [path, what] of [
+      ["her.x", "”的左右"],
+      ["her.y", "”的上下"],
+    ] as const) {
+      await expect(field(path)).toHaveText(`“${NAME}${what}`);
+      expect((await room(field(path).getByText(NAME, { exact: true }))).cut).toBe(true);
+      expect(await room(field(path).getByText(what, { exact: true }))).toEqual(whole);
+    }
+    await expect(field("cat.x")).toHaveText("“猫”的左右");
+    expect(await room(field("cat.x").getByText("猫", { exact: true }))).toEqual(whole);
+    await shoot(card(page), "long-name");
+
+    // As narrow as a chat can get, what changed and its value still are all there, as far as they
+    // fit in a line at all. A number goes before the rest of it, and a short name before both. How a
+    // color is written goes after them: it shows.
+    for (const width of [260, 220, 184]) {
+      await card(page).evaluate((it, now) => (it.style.width = `${now}px`), width);
+      for (const [path, what, value] of [
+        ["her.x", "”的左右", "40"],
+        ["her.y", "”的上下", "-206.25"],
+        ["her.size", "”的大小", "125%"],
+        ["her.color", "”的颜色", width === 260 ? "#ff8800" : undefined],
+        ["cat.x", "”的左右", "5"],
+        ["cat.far", undefined, "-30"],
+      ] as const) {
+        const now = card(page)
+          .locator(`[data-field="properties.object.${path}"]`)
+          .getByTestId("chat-change-value");
+        if (value !== undefined) {
+          const written = now.getByText(value, { exact: true });
+          expect(await room(written), `${path} at ${width}`).toEqual(whole);
+        }
+        if (what === undefined || (path === "her.y" && width < 200)) continue;
+        const said = field(path).getByText(what, { exact: true });
+        expect(await room(said), `${path} at ${width}`).toEqual(whole);
+      }
+      for (const path of ["cat.x", "cat.far"]) {
+        const cat = field(path).getByText("猫", { exact: true });
+        expect(await room(cat), `${path} at ${width}`).toEqual(whole);
+      }
+      await shoot(card(page), `long-name-${width}`);
+    }
+    await card(page).evaluate((it) => it.style.removeProperty("width"));
+
+    // So it does in the list of what people changed, where the values stay readable too.
+    const params = { timeline: "main", edits: [edit("her.x", 206.25), edit("cat.x", 8)] };
+    expect(await execute(page, { type: "property.edit", params })).toBe(true);
+    // Not straight from the pictures of the card, one of which can go with the pointer on it: React
+    // then never hears that the pointer came to the tag.
+    await chat(page)
+      .getByRole("textbox", { name: /给 AI 发消息/ })
+      .hover();
+    await chat(page).getByTestId("chat-since-name").hover();
+    const list = page.getByTestId("chat-since-list");
+    await expect(list).toContainText(`“${NAME}”的左右40 → 206.25`);
+    await expect(list).toContainText("“猫”的左右5 → 8");
+    const [her, cat] = [list.getByText("”的左右").first(), list.getByText("猫", { exact: true })];
+    expect(await room(her)).toEqual(whole);
+    expect(await room(cat)).toEqual(whole);
+    await shoot(list, "long-name-since");
+  });
 });

@@ -10,6 +10,7 @@ const theme = {
   halo: "#000",
   path: "#fa0",
   muted: "#ccc",
+  onLine: "#111",
   ai: "#6ec",
   onAi: "#021",
   font: "sans-serif",
@@ -105,5 +106,19 @@ describe("the marks of AI on the picture", () => {
     expect(tags[0]?.[1]).toBeGreaterThanOrEqual(0);
     const far = drawn(mark(box(940, 100, 15, 15), "Claude Code", "changing")).tags[0]!;
     expect(far[0]! + far[2]!).toBeLessThanOrEqual(VIEW.width);
+  });
+
+  it("have their name at the highest corner of a box that is turned, on its frame", () => {
+    const turned = [
+      { x: 300, y: 100 },
+      { x: 500, y: 300 },
+      { x: 300, y: 500 },
+      { x: 100, y: 300 },
+    ];
+    const [x = 0, y = 0, width = 0, height = 0] = drawn(mark(turned, "AI", "changing")).tags[0]!;
+    // Its frame is 6 pixels away on both sides.
+    expect(x).toBeCloseTo(299, 6);
+    expect(y + height).toBeCloseTo(100 - 6 * Math.SQRT2 + 1, 6);
+    expect(width).toBe(24);
   });
 });

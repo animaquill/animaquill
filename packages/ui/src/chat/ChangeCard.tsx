@@ -2,9 +2,8 @@ import type { ChatEntry, ToolEntry } from "@animaquill/agent";
 import { aiTask } from "@animaquill/core";
 import { Check, CircleAlert, TriangleAlert } from "lucide-react";
 import { useState, useSyncExternalStore, useMemo } from "react";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useWorkbench } from "../app/context.ts";
+import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import styles from "./card.module.css";
 import {
   checkWords,
@@ -14,13 +13,13 @@ import {
   summaryOf,
   type OtherRow,
 } from "./summary.ts";
-import { fieldName, rowWords } from "./change-line.ts";
+import { rowWords } from "./change-line.ts";
 import { useDetails } from "./ChangeDetailView.tsx";
-import type { Say } from "./toolSummary.ts";
 import { Button } from "../parts/Button.tsx";
 import { Tip } from "../parts/Tip.tsx";
 import { ChangeRows, opens } from "./ChangeRows.tsx";
 import { tallyOf } from "./change-rows.ts";
+import { otherText } from "./yours.ts";
 
 /** The tools before these, which read, for the count of changes of an earlier conversation. */
 const OLD_READ_TOOLS = new Set([
@@ -30,7 +29,6 @@ const OLD_READ_TOOLS = new Set([
   "file_read",
 ]);
 const SHOWN_SAID = 3;
-const SHOWN_FIELDS = 3;
 /** How many objects the line of what others changed names. */
 const SHOWN_OTHERS = 3;
 
@@ -191,11 +189,14 @@ function OthersLine({
   readonly mine: boolean;
 }) {
   const { t } = useTranslation();
-  const say = t as unknown as Say;
+  const { describe } = useWorkbench().keyframes;
+  const { store } = useSession();
+  const state = useProject(store);
   const [open, setOpen] = useState(false);
+  const textOf = ({ change }: OtherRow) => otherText(t, change, state, describe);
   const over = rows.filter((row) => row.overwritten);
   const listed = (over.length > 0 && mine ? over : rows).slice(0, SHOWN_OTHERS);
-  const list = listed.map((row) => otherText(say, row)).join("、");
+  const list = listed.map(textOf).join("、");
   const more = rows.length > SHOWN_OTHERS ? "…" : "";
   // All of it by one other conversation of the chat: that one, by its name.
   const by = rows[0]?.change.by;
@@ -227,7 +228,7 @@ function OthersLine({
         <ul>
           {rows.map((row) => (
             <li key={row.key}>
-              {otherText(say, row)}
+              {textOf(row)}
               {row.change.removed && t("chat.card.removedMark")}
             </li>
           ))}
@@ -235,16 +236,4 @@ function OthersLine({
       )}
     </div>
   );
-}
-
-/** An object others changed, and which of its fields: "片段「标题」 位置". */
-function otherText(say: Say, row: OtherRow): string {
-  const { kind, id, name, fields } = row.change;
-  const what = `${say(`chat.kinds.${kind}`)}${name ? `「${name}」` : ` ${id}`}`;
-  const named = fields
-    .slice(0, SHOWN_FIELDS)
-    .map((path) =>
-      fieldName(say as unknown as TFunction, path, { change: { kind, id }, state: undefined }),
-    );
-  return named.length > 0 ? `${what} ${named.join("、")}` : what;
 }

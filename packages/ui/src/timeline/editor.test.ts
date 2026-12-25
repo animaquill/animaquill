@@ -205,6 +205,34 @@ describe("the view", () => {
     expect(editor.scrollX).toBe(0);
   });
 
+  it("starts at the main pictures and the first sound where not all tracks have room", async () => {
+    const { editor, store, video, audio } = await setup(undefined, { sized: false });
+    for (const kind of ["video", "caption", "audio"])
+      for (let count = 0; count < 5; count += 1)
+        store.execute({ type: "track.add", params: { timeline: "main", kind } });
+    const isInView = (id: string) => {
+      const row = editor.model?.rows.find((each) => each.id === id);
+      if (!row) throw new Error("no row");
+      const top = row.top - editor.scrollY;
+      return top >= 0 && top + row.height <= editor.height - RULER_HEIGHT;
+    };
+    editor.setViewport(WIDTH, 300);
+    expect([video, audio].map(isInView)).toEqual([true, true]);
+    expect(isInView(editor.model?.rows[0]?.id as string)).toBe(false);
+    // Afterwards it stays where people put it.
+    editor.setScroll(0, 0);
+    editor.setViewport(WIDTH, 280);
+    expect(editor.scrollY).toBe(0);
+  });
+
+  it("starts at the main pictures where there is room for one track only", async () => {
+    const { editor, store, video } = await setup(undefined, { sized: false });
+    for (let count = 0; count < 3; count += 1)
+      store.execute({ type: "track.add", params: { timeline: "main", kind: "video" } });
+    editor.setViewport(WIDTH, RULER_HEIGHT + 70);
+    expect(editor.scrollY).toBe(editor.model?.rows.find(({ id }) => id === video)?.top);
+  });
+
   it("zooms around the point under the mouse", async () => {
     const { editor } = await setup();
     const moment = editor.timeAt(600);

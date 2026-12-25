@@ -177,6 +177,7 @@ import { renameUnopened, type RenameOutcome } from "../start/rename.ts";
 import { StartList } from "../start/start-list.ts";
 import { SceneTemplates } from "../templates/scene-templates.ts";
 import { FieldFocus } from "../properties/field-focus.ts";
+import { objectSectionId } from "../properties/sections.ts";
 import { registerTimelineActions } from "../timeline/actions.ts";
 import { TimelineEditor } from "../timeline/editor.ts";
 import { formatTimecode, frameAt, frameSeconds, frameTime } from "../timeline/frames.ts";
@@ -886,7 +887,7 @@ export class Workbench {
       store: () => this.session.store,
       run: runWithFonts(this.#bringFontsSaying(), (store) => this.session.store === store),
       failed: (failure) => this.notifications.push(commandFailedText(t, failure)),
-      type: (clip) => this.typing.start(clip, { select: "all" }),
+      type: (clip) => this.typing.start(clip, { select: "all" }, { isNew: true }),
       watch: () => {
         const at = document.activeElement;
         return () => {
@@ -1053,6 +1054,7 @@ export class Workbench {
       undo: (origin) => void this.takeBackOrigin(origin, "undo"),
       tallyOf: (origin) => this.changes.tallyOf(origin),
       projectKey: () => this.session.getSnapshot().key,
+      describe: (clip) => this.keyframes.describe(clip),
     });
     this.presence = new AiPresence({
       view: () => {
@@ -1185,6 +1187,7 @@ export class Workbench {
           noteArrival: (report) => this.#noteImport(report),
           letGo: (id) => this.videos.letGoOfProject(id),
           showProblems: () => this.layout.openPanel("problems"),
+          registrations: this.registrations,
           assetFiles: {
             useNewFile: (asset) => this.media.useNewFile(asset),
             usePlace: (asset, path) => this.media.usePlace(asset, path),
@@ -1294,7 +1297,9 @@ export class Workbench {
             ? this.chat.entriesOf(origin.slice(AI_PREFIX.length))
             : [],
     });
-    this.operations = new OperationLog(this.session, this.undo);
+    this.operations = new OperationLog(this.session, this.undo, (clip) =>
+      this.keyframes.describe(clip),
+    );
     this.latest = new LatestSteps({
       session: this.session,
       trials: this.trials,
@@ -1401,10 +1406,13 @@ export class Workbench {
       trials: this.trials,
       quality: this.previewQuality,
       handles: this.sceneHandles,
+      preview: this.preview,
       ai: this.presence,
       elements: this.elementBoxes,
       registrations: this.registrations,
       describe: this.keyframes.describe,
+      nameOf: (clip) => clipName(t, this.session.store?.getState(), clip),
+      show: (clip, object) => this.fieldFocus.ask({ clip, section: objectSectionId(object) }),
       messages: { gone: () => this.notifications.push(t("notice.overlayGone")) },
     });
     this.nudge = new PositionNudge({
@@ -5402,7 +5410,7 @@ export class Workbench {
     const row = this.changes.rowsOf(origin).find(({ key }) => key === first);
     const said =
       this.changes.saidOf(origin, written) ??
-      (row && changeLine(t, row.change, state, true, row.pieces.length));
+      (row && changeLine(t, row.change, state, true, row.pieces.length, this.keyframes.describe));
     const batch = this.tools.batchOf(origin);
     const who = batch ? toolName(t, batch.client) : t("edit.ai");
     if (said === undefined) return t("edit.aiSome", { who });
@@ -5501,8 +5509,9 @@ export class Workbench {
     const goesOn = step !== undefined && said !== undefined && said === this.#aiUndone?.notice;
     if (said !== undefined && !goesOn) this.notifications.dismiss(said);
     this.#undoNotices.delete(origin);
+    const { t, notifications, dialogs } = this;
     const notice = tellTakenBack(
-      this,
+      { t, notifications, dialogs, describe: this.keyframes.describe },
       store.getState(),
       {
         direction,
@@ -5560,7 +5569,7 @@ export class Workbench {
       title: (t) => t("edit.undo"),
       detail: () => (this.voice.undoesFirst ? this.t("voice.bar") : this.#nextStepText("undo")),
       run: () => {
-        if (this.voice.undo()) return;
+        if (this.voice.undo() || this.overlay.undo()) return;
         // One of AI takes a moment.
         const stepped = this.latest.go("undo");
         if (stepped) void stepped.then(() => this.voice.undone());
@@ -5568,7 +5577,7 @@ export class Workbench {
       },
       keys: ["mod+z"],
       menu: { name: "edit", group: "history" },
-      enabled: () => this.voice.undoesFirst || this.latest.can("undo"),
+      enabled: () => this.voice.undoesFirst || this.overlay.undoesFirst || this.latest.can("undo"),
     });
     this.actions.register({
       id: "edit.redo",

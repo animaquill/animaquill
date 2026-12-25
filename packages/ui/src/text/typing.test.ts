@@ -5,7 +5,7 @@ import { TimelineEditor } from "../timeline/editor.ts";
 import { fixLength } from "../timeline/length-support.ts";
 import { MemoryLibrary, memoryAddress, memoryWindow } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
-import { TextTyping, type TypingSources } from "./typing.ts";
+import { TextTyping, sourceWith, textOf, wordsOf, type TypingSources } from "./typing.ts";
 import { runWithFonts } from "./with-fonts.ts";
 
 async function setup({ run }: Partial<Pick<TypingSources, "run">> = {}) {
@@ -192,14 +192,55 @@ describe("typing into a text", () => {
     expect(sourceOf("t")).toEqual({ kind: "text", text: "你好" });
   });
 
-  it("keeps the moments of words that are still there", async () => {
+  it("keeps the moments of words that are still there, and gives the others some", async () => {
     const { add, typing, type, sourceOf } = await setup();
     const words = ["今天", "去", "爬山"].map((text, index) => ({ text, time: String(index) }));
     add("t", { text: "今天去爬山", words });
     typing.start("t", { select: "end" });
     type("今天爬山吧");
     typing.finish();
-    expect(sourceOf("t")?.["words"]).toEqual([words[0], words[2]]);
+    expect(sourceOf("t")?.["words"]).toEqual([words[0], words[2], { text: "吧", time: "3.333" }]);
+  });
+
+  it("spreads the first words typed into a new one over all of its time", async () => {
+    const { add, typing, type, sourceOf } = await setup();
+    const words = [
+      { text: "字", time: "0" },
+      { text: "幕", time: "2" },
+    ];
+    const spread = [..."字幕组来"].map((text, index) => ({ text, time: String(index) }));
+    add("t", { text: "字幕", words });
+    typing.start("t", { select: "all" }, { isNew: true });
+    type("字幕组来");
+    expect(typing.getTyped().get("t")?.content.words).toEqual(spread);
+    typing.finish();
+    expect(sourceOf("t")?.["words"]).toEqual(spread);
+    // From then on it is one like any other.
+    await settled();
+    typing.start("t", { select: "end" });
+    type("字幕组来了");
+    typing.finish();
+    expect(sourceOf("t")?.["words"]).toEqual([...spread, { text: "了", time: "3.5" }]);
+  });
+
+  it("keeps the moments of a text of the string table that stays as it was", async () => {
+    const { add, main, store } = await setup();
+    const words = ["今天", "去", "爬山"].map((text, index) => ({ text, time: String(index) }));
+    add("t", { text: { string: "hello" }, words });
+    const now = store.getState();
+    const language = now.manifest.languages[0]?.id as string;
+    const state = { ...now, locales: { [language]: { hello: { text: "今天去爬山" } } } };
+    const clip = textOf(main().clips["t"])!;
+    const before = wordsOf(state, clip);
+    expect(sourceWith(state, clip, before, { ...before, emphasis: ["爬山"] })).toEqual({
+      kind: "text",
+      text: { string: "hello" },
+      emphasis: ["爬山"],
+      words,
+    });
+    // One that is put back has nothing to go by but what it said.
+    const nothing = { text: "", second: "", emphasis: [] };
+    expect(sourceWith(state, clip, nothing, before).words).toEqual(words);
   });
 
   it("holds the clip, so that AI waits", async () => {

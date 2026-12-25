@@ -48,8 +48,13 @@ export type Mark =
       readonly points: readonly Point[];
       readonly frames: readonly Point[];
     }
-  /** Where a code object is, and what its handles draw. */
-  | { readonly kind: "bounds"; readonly corners: readonly Point[] }
+  /** Where a code object is, by the clip and the id of its `SceneElement`, and what its handles draw. */
+  | {
+      readonly kind: "bounds";
+      readonly corners: readonly Point[];
+      readonly clip: string;
+      readonly element: string;
+    }
   | { readonly kind: "line"; readonly points: readonly Point[]; readonly closed: boolean }
   | { readonly kind: "ring"; readonly at: Point; readonly radius: number }
   /**

@@ -1,6 +1,8 @@
-import type { Point, Rect } from "@animaquill/core";
+import type { Point, Rect, Size } from "@animaquill/core";
 import type { Grip, Mark, OverlaySnapshot } from "./editor.ts";
 import { paintAiMarks } from "./ai-marks.ts";
+import { paintTag, setTagFont, tagOf } from "./name-tag.ts";
+import { elementOf, framedBy } from "./pick.ts";
 import { visibleCircle, visibleLines } from "./visible.ts";
 
 /** Canvas cannot read CSS variables, so the colours come over once. */
@@ -14,6 +16,8 @@ export interface OverlayTheme {
   readonly path: string;
   /** What is selected without handles: other clips, locked ones, where code objects are. */
   readonly muted: string;
+  /** The name of what the pointer is on, in the colour of the lines. */
+  readonly onLine: string;
   /** Where AI is, the words on that, and their font. */
   readonly ai: string;
   readonly onAi: string;
@@ -30,6 +34,7 @@ export function readOverlayTheme(element: Element): OverlayTheme {
     halo: color("halo"),
     path: color("path"),
     muted: color("muted"),
+    onLine: color("on-line"),
     ai: color("ai"),
     onAi: style.getPropertyValue("--aq-on-ai").trim(),
     font: style.getPropertyValue("--aq-font").trim(),
@@ -213,6 +218,22 @@ function paintGrip(context: Context, theme: OverlayTheme, grip: Grip, lit: boole
   }
 }
 
+/** The frame of what a press takes hold of, with its name on it. */
+function paintFramed(
+  context: Context,
+  theme: OverlayTheme,
+  area: Rect,
+  view: Size,
+  { corners, name }: { readonly corners: readonly Point[]; readonly name: string },
+): void {
+  if (corners.length === 0 || !trace(context, area, corners, true)) return;
+  stroke(context, theme, theme.line);
+  context.save();
+  setTagFont(context, theme);
+  paintTag(context, tagOf(context, theme, view, corners, name), theme.line, theme.onLine);
+  context.restore();
+}
+
 /** Draws the overlay. The canvas has as many pixels as the screen shows, and sizes are in pixels of the page. */
 export function paintOverlay(
   context: Context,
@@ -231,14 +252,20 @@ export function paintOverlay(
     width: canvas.width / ratio + MARGIN * 2,
     height: canvas.height / ratio + MARGIN * 2,
   };
-  paintAiMarks(
-    context,
-    theme,
-    { width: canvas.width / ratio, height: canvas.height / ratio },
-    scene.marks,
-  );
-  for (const mark of scene.marks) paintMark(context, theme, area, mark);
+  const view = { width: canvas.width / ratio, height: canvas.height / ratio };
+  paintAiMarks(context, theme, view, scene.marks);
+  const active = dragging ?? hovered;
+  const element = elementOf(scene, active);
+  for (const mark of scene.marks) {
+    const isFramed =
+      mark.kind === "bounds" && mark.element === element?.id && mark.clip === element.clip;
+    if (!isFramed) paintMark(context, theme, area, mark);
+  }
+  const framed = framedBy(scene, active);
+  if (framed) paintFramed(context, theme, area, view, framed);
+  // On the frame of something, the handle that moves it is what a press takes hold of.
+  const held = scene.grips.some(({ id }) => id === active) ? active : element?.move?.id;
   for (const grip of scene.grips) {
-    if (isOn(grip.at, area)) paintGrip(context, theme, grip, grip.id === (dragging ?? hovered));
+    if (isOn(grip.at, area)) paintGrip(context, theme, grip, grip.id === held);
   }
 }

@@ -15,6 +15,7 @@ import {
   isSupported,
   newId,
   parseTime,
+  toSeconds,
   type Properties,
   type PropertyValue,
 } from "@animaquill/schema";
@@ -44,6 +45,7 @@ import { firstValue } from "./render-plan.ts";
 import { fontFamilyOf, fontNames } from "./text/families.ts";
 import { FONT_PROPERTIES, usesOfFont } from "./text/fonts.ts";
 import { inherited, styledBy } from "./text/inherit.ts";
+import { wordsLikeOthers } from "./text/moments.ts";
 import { textValue } from "./text/style.ts";
 import {
   TEXT_STYLES,
@@ -247,6 +249,11 @@ export function addText(
     ...params.properties,
   };
   const enter = params.enter === undefined ? styled.enter : motionOf(params.enter, "enter", text);
+  const isCaption = entryOf(target.tracks, track)?.kind === "caption";
+  const others = Object.values(target.clips).filter((other) => other.track === track);
+  const words = isCaption
+    ? wordsLikeOthers(others)(text, toSeconds(parseTime(duration)))
+    : undefined;
   const clip = clipStateOf(
     {
       id,
@@ -257,6 +264,7 @@ export function addText(
         text,
         ...(second && { second }),
         ...(emphasis && emphasis.length > 0 && { emphasis }),
+        ...(words && { words }),
       },
       ...(Object.keys(properties).length > 0 && { properties }),
       ...(enter && { enter }),

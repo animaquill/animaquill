@@ -1319,7 +1319,7 @@ export class TimelineEditor implements TouchTarget {
     this.#height = height;
     // The panel went behind another tab or away. The mouse will not come back from there.
     if (width === 0) this.#cancelGesture();
-    if (this.#pixelsPerSecond === 0 && width > 0) this.#fit();
+    if (this.#pixelsPerSecond === 0 && width > 0) this.#showFirst();
     this.#clampScroll();
     this.#follower.resized();
     this.#viewChanged();
@@ -1493,6 +1493,21 @@ export class TimelineEditor implements TouchTarget {
     this.#pixelsPerSecond = this.#limitZoom((this.#fitWidth * FIT_SHARE) / duration);
   }
 
+  /**
+   * What people see of a project that they open for the first time here: all of its time and, where
+   * not every track has room, the lowest one of pictures with the first of sound. Those are what a
+   * film is made of. What lies in front of the pictures is above them.
+   */
+  #showFirst(): void {
+    this.#fit();
+    const rows = this.model?.rows ?? [];
+    const pictures = rows.findLast(({ track }) => track.kind === "video");
+    if (!pictures) return;
+    const last = rows.find(({ track }) => track.kind === "audio") ?? pictures;
+    const height = this.#height - RULER_HEIGHT;
+    this.#scrollY = Math.min(pictures.top, last.top + last.height - height);
+  }
+
   #clampScroll(): void {
     const { min, max } = this.#follower.range();
     this.#scrollX = clamp(this.#scrollX, min, max);
@@ -1564,7 +1579,7 @@ export class TimelineEditor implements TouchTarget {
     this.#take = undefined;
     this.pause();
     this.#refresh();
-    if (this.#pixelsPerSecond === 0 && this.#width > 0) this.#fit();
+    if (this.#pixelsPerSecond === 0 && this.#width > 0) this.#showFirst();
     this.#clampScroll();
     this.#follower.pin();
     this.#viewEmitter.emit();

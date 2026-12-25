@@ -288,7 +288,12 @@ test("a project can bring its own library of that name, and is told what there i
   await expect(problems(page)).toContainText(
     '没有这个模块：gsap。换成 import { timeline } from "aq/kit"',
   );
-  expect(said.splice(0)).toEqual([expect.stringContaining('module specifier "gsap"')]);
+  // The browser says so for every run of the scene, and the one for the small picture on its clip
+  // comes a moment later.
+  await page.goto("about:blank");
+  const all = said.splice(0);
+  expect(all.length).toBeGreaterThan(0);
+  expect(all.filter((text) => !text.includes('module specifier "gsap"'))).toEqual([]);
 });
 
 test("the usual page of three.js, with an import map to a CDN, runs with what is built in", async ({

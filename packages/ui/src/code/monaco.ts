@@ -64,7 +64,10 @@ declare const aq: {
     readonly name?: string;
     readonly properties: Readonly<Record<string, unknown>>;
     readonly parent?: string;
-    readonly bounds?: (values: any) => readonly [number, number, number, number];
+    /** Where it is: [x, y, width, height], and how far its corners are rounded, 0 without it. */
+    readonly bounds?: (values: any) => readonly [number, number, number, number, number?];
+    /** What is in front, as in CSS. */
+    readonly zIndex?: number | ((values: any) => number);
     readonly handles?: (values: any) => readonly object[];
   }): { at(seconds?: number): any };
 };

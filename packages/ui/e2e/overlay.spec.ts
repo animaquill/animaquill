@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import {
   BLACK,
@@ -12,6 +14,7 @@ import {
   typeInto,
 } from "./property-helpers.ts";
 import {
+  canCapture,
   clickFirstClip,
   importFolder,
   needsPlainStage,
@@ -401,6 +404,7 @@ test.describe("code objects", () => {
     bounds: (v) => [v.x - 50, -50, 100, 100],
     handles: (v) => [
       { kind: "move", id: "tip", at: [v.x, 0], bind: { x: "x" } },
+      { kind: "move", id: "base", at: [v.x, 200], bind: { x: "x" } },
       { kind: "rotate", id: "spin", at: [v.x, 0], radius: 200, bind: "turn" },
       { kind: "move", id: "sneaky", at: [0, 300], bind: { x: "transform.x" } },
     ],
@@ -425,11 +429,11 @@ test.describe("code objects", () => {
     await importFolder(page, projectFolder({ a: { "index.html": arm } }, [{}]));
     await clickFirstClip(page);
     await showTab(page, "properties");
-    const tip = handle(page, "手臂 的手柄 tip");
+    const tip = handle(page, "移动“手臂”（tip）");
     await expect(tip).toBeAttached();
     // What would reach outside of the object itself is left out.
-    await expect(handle(page, "手臂 的手柄 sneaky")).toHaveCount(0);
-    await expect(handle(page, "手臂 的手柄 spin")).toBeAttached();
+    await expect(handle(page, "移动“手臂”（sneaky）")).toHaveCount(0);
+    await expect(handle(page, "旋转“手臂”")).toBeAttached();
     await content(page, "preview").screenshot({ path: test.info().outputPath("object.png") });
     const per = await unitsPerPixel(page, 1920);
     const from = await middleOf(tip);
@@ -456,4 +460,317 @@ test.describe("code objects", () => {
     await expect(block).toHaveCount(1);
     await expect(block).not.toHaveText(/手臂/);
   });
+
+  /** Ten people in two rows, each a color that moves with its object. */
+  const people = `<!doctype html>
+<style>
+  body { margin: 0; background: #000 }
+  i { position: absolute; left: 860px; top: 440px; width: 200px; height: 200px; background: #f00 }
+</style>
+<script>
+  const people = Array.from({ length: 10 }, (_, index) => {
+    const home = [(index % 5) * 340 - 680, index < 5 ? -220 : 220];
+    const person = aq.object("p" + index, {
+      name: "人物 " + index,
+      properties: {
+        x: { type: "number", unit: "world", default: home[0] },
+        y: { type: "number", unit: "world", default: home[1] },
+        size: { type: "number", default: 1 },
+        turn: { type: "angle", default: 0 },
+      },
+      bounds: (v) => [v.x - 100, v.y - 100, 200, 200],
+      handles: (v) => [{ kind: "move", id: "place", at: [v.x, v.y], bind: { x: "x", y: "y" } }],
+    });
+    const box = document.createElement("i");
+    addEventListener("DOMContentLoaded", () => document.body.append(box));
+    return { person, box };
+  });
+  aq.frame((seconds) => {
+    for (const [index, { person, box }] of people.entries()) {
+      const { x, y } = person.at(seconds);
+      box.style.transform = "translate(" + x + "px, " + y + "px)";
+      document.body.dataset["p" + index] = Math.round(x) + " " + Math.round(y);
+    }
+  });
+</script>`;
+
+  test("a press anywhere on something takes hold of it, also before the clip is selected", async ({
+    page,
+  }) => {
+    await openForScenes(page);
+    await importFolder(page, projectFolder({ a: { "index.html": people } }, [{}]));
+    await showTab(page, "properties");
+    await expect.poll(() => said(page, "p7")).toBe("0 220");
+    const picture = content(page, "preview").getByLabel("预览画面上的手柄").first();
+    const box = await picture.boundingBox();
+    if (!box) throw new Error("no picture");
+    // The picture is as wide as it fits, in the middle.
+    const per = Math.max(1920 / box.width, 1080 / box.height);
+    const at = (x: number, y: number) => ({
+      x: box.x + box.width / 2 + x / per,
+      y: box.y + box.height / 2 + y / per,
+    });
+    // Nothing is selected yet. On the edge of somebody, far from the handle in the middle.
+    const from = at(70, 290);
+    await page.mouse.move(from.x, from.y);
+    await expect(picture).toHaveCSS("cursor", "default");
+    await page.mouse.move(from.x + 1, from.y);
+    await expect
+      .poll(async () => {
+        await page.mouse.move(from.x + 2, from.y);
+        await page.mouse.move(from.x, from.y);
+        return picture.evaluate((element) => (element as HTMLElement).style.cursor);
+      })
+      .toBe("move");
+    await content(page, "preview").screenshot({ path: test.info().outputPath("named.png") });
+    await drag(page, from, { x: from.x + 40, y: from.y - 30 });
+    await expect(handle(page, "人物 7 的框")).toBeAttached();
+    const place = async () => ((await said(page, "p7")) ?? "").split(" ").map(Number);
+    await expect.poll(async () => Math.abs(((await place())[0] ?? 0) - 40 * per)).toBeLessThan(2);
+    await expect
+      .poll(async () => Math.abs(((await place())[1] ?? 0) - (220 - 30 * per)))
+      .toBeLessThan(2);
+    expect(await said(page, "p6")).toBe("-340 220");
+    await content(page, "preview").screenshot({ path: test.info().outputPath("selected.png") });
+
+    // A click brings its properties up, which are far down, and folded up they open.
+    const group = panel(page).getByRole("region", { name: "人物 9", exact: true });
+    const heading = group.getByRole("button", { name: "人物 9", exact: true });
+    await expect(heading).not.toBeInViewport();
+    const last = at(680, 280);
+    await page.mouse.click(last.x, last.y);
+    await expect(heading).toBeInViewport();
+    await expect(group.getByRole("spinbutton").first()).toBeInViewport();
+    await heading.click();
+    await expect(heading).toHaveAttribute("aria-expanded", "false");
+    await page.mouse.click(last.x, last.y);
+    await expect(heading).toHaveAttribute("aria-expanded", "true");
+    expect(await said(page, "p9")).toBe("680 220");
+
+    // Between them the whole clip moves.
+    const free = at(170, 0);
+    const clip = await middleOf(handle(page, "片段框"));
+    await drag(page, free, { x: free.x + 30, y: free.y });
+    await expect
+      .poll(async () => (await middleOf(handle(page, "片段框"))).x - clip.x)
+      .toBeCloseTo(30, 0);
+    expect(await said(page, "p9")).toBe("680 220");
+  });
+
+  /** Somebody behind a phone, with a cake that it hides, and a balloon in front of a box. */
+  const party = `<!doctype html>
+<style>body { margin: 0; background: #000 }</style>
+<script>
+  // From the back to the front: where each has its middle, its size, whether it is round.
+  const things = [
+    ["person", "他", -400, 0, 500, 900, true],
+    ["cake", "蛋糕", -400, 300, 100, 100, false],
+    ["phone", "手机", -400, 200, 300, 500, false],
+    ["cup", "杯子", -400, -300, 80, 80, true],
+    ["box", "盒子", 400, 0, 600, 600, false],
+    ["balloon", "气球", 600, 0, 400, 400, true],
+  ];
+  const all = things.map(([id, name, x, y, width, height, isRound], index) => {
+    const thing = aq.object(id, {
+      name,
+      properties: { x: { type: "number", default: x }, y: { type: "number", default: y } },
+      zIndex: index,
+      bounds: (v) => {
+        const place = [v.x - width / 2, v.y - height / 2, width, height];
+        return isRound ? [...place, Math.min(width, height) / 2] : place;
+      },
+      handles: (v) => [{ kind: "move", id: "place", at: [v.x, v.y], bind: { x: "x", y: "y" } }],
+    });
+    const mark = document.createElement("i");
+    mark.style.cssText = "position: absolute; left: 50%; top: 50%; width: " + width + "px; height: "
+      + height + "px; margin: " + -height / 2 + "px " + -width / 2 + "px; background: hsl("
+      + index * 60 + " 70% 50%); border-radius: " + (isRound ? 999 : 0) + "px";
+    addEventListener("DOMContentLoaded", () => document.body.append(mark));
+    return { id, thing, mark };
+  });
+  aq.frame((seconds) => {
+    for (const { id, thing, mark } of all) {
+      const { x, y } = thing.at(seconds);
+      mark.style.transform = "translate(" + x + "px, " + y + "px)";
+      document.body.dataset[id] = Math.round(x) + " " + Math.round(y);
+    }
+  });
+</script>`;
+
+  test("what is round leaves its corners to what is behind, and nothing hidden gets in the way", async ({
+    page,
+  }) => {
+    await openForScenes(page);
+    await importFolder(page, projectFolder({ a: { "index.html": party } }, [{}]));
+    await showTab(page, "properties");
+    await expect.poll(() => said(page, "phone")).toBe("-400 200");
+    const picture = content(page, "preview").getByLabel("预览画面上的手柄").first();
+    const box = await picture.boundingBox();
+    if (!box) throw new Error("no picture");
+    const per = Math.max(1920 / box.width, 1080 / box.height);
+    const at = (x: number, y: number) => ({
+      x: box.x + box.width / 2 + x / per,
+      y: box.y + box.height / 2 + y / per,
+    });
+    const lit = handle(page, / 的框$/).last();
+    const over = async (x: number, y: number, name: string) => {
+      const place = at(x, y);
+      await expect(async () => {
+        await page.mouse.move(place.x + 1, place.y);
+        await page.mouse.move(place.x, place.y);
+        await expect(lit).toHaveAccessibleName(`${name} 的框`, { timeout: 1000 });
+      }).toPass();
+    };
+    // All of what is square, out to its corners, and not what it hides.
+    await over(-265, 435, "手机");
+    await over(-400, 310, "手机");
+    await over(-535, -30, "手机");
+    // Something small in front, and who it is in front of in the corners it does not fill.
+    await over(-400, -300, "杯子");
+    await over(-366, -334, "他");
+    await over(600, 0, "气球");
+    await over(415, -185, "盒子");
+    await content(page, "preview").screenshot({ path: test.info().outputPath("corner.png") });
+
+    // The menu asks about the same, and a drag from there moves the same.
+    const corner = at(-265, 435);
+    await page.mouse.click(corner.x, corner.y, { button: "right" });
+    await page.getByRole("menuitem", { name: /AI/ }).first().click();
+    const block = page.getByTestId("ask-box").getByRole("listitem");
+    await expect(block).toHaveText([/手机/]);
+    await page.keyboard.press("Escape");
+    await drag(page, corner, { x: corner.x - 40, y: corner.y });
+    await expect(page.getByRole("contentinfo")).toContainText("改了“手机”的位置");
+    await expect.poll(async () => (await said(page, "phone"))?.split(" ")[1]).toBe("200");
+    expect(await said(page, "cake")).toBe("-400 300");
+    const gap = at(415, -185);
+    await drag(page, gap, { x: gap.x, y: gap.y + 30 });
+    await expect(page.getByRole("contentinfo")).toContainText("改了“盒子”的位置");
+    expect(await said(page, "balloon")).toBe("600 0");
+  });
+
+  /** The people, with a small scene and a title in front of them, the title over somebody. */
+  function peopleBehind(
+    small: Readonly<Record<string, unknown>> = {
+      "transform.scale": 0.1,
+      "transform.x": 780,
+      "transform.y": -460,
+    },
+    pen = arm,
+  ): string {
+    const folder = projectFolder({ a: { "index.html": people }, pen: { "index.html": pen } }, [
+      { id: "crowd" },
+      { id: "pen", scene: "pen", above: true, properties: small },
+    ]);
+    const path = join(folder, "timelines/main/timeline.json");
+    const timeline = JSON.parse(readFileSync(path, "utf8")) as { tracks: object[] };
+    const title = {
+      id: "title",
+      name: "片名",
+      start: "0",
+      duration: "10",
+      source: { kind: "text", text: "生日" },
+      properties: { "text.size": 100, "text.place": "center", "transform.y": 220 },
+    };
+    timeline.tracks.push({ id: "words", kind: "video", clips: [title] });
+    writeFileSync(path, JSON.stringify(timeline));
+    return folder;
+  }
+
+  test("what the pointer is on lights up and is what moves, whatever is selected", async ({
+    page,
+  }) => {
+    await openForScenes(page);
+    await importFolder(page, peopleBehind());
+    await showTab(page, "properties");
+    const placeOf = async (person: string) => {
+      for (const frame of sceneFrames(page)) {
+        const place = await frame
+          .evaluate((name) => document.body.dataset[name], person)
+          .catch(() => undefined);
+        if (place !== undefined) return place.split(" ").map(Number);
+      }
+      return undefined;
+    };
+    await expect.poll(() => placeOf("p7")).toEqual([0, 220]);
+    const picture = content(page, "preview").getByLabel("预览画面上的手柄").first();
+    const box = await picture.boundingBox();
+    if (!box) throw new Error("no picture");
+    const per = Math.max(1920 / box.width, 1080 / box.height);
+    const at = (x: number, y: number) => ({
+      x: box.x + box.width / 2 + x / per,
+      y: box.y + box.height / 2 + y / per,
+    });
+    const over = async (place: Place, name: string) => {
+      await page.mouse.move(place.x + 1, place.y);
+      await page.mouse.move(place.x, place.y);
+      await expect(handle(page, `${name} 的框`)).toBeAttached();
+    };
+
+    // The small scene is selected, and somebody in the one behind it is dragged.
+    const pen = at(780, -460);
+    await page.mouse.click(pen.x, pen.y);
+    await expect(handle(page, "旋转“手臂”")).toBeAttached();
+    const from = at(-300, 220);
+    await over(from, "人物 6");
+    await expect(handle(page, "旋转“手臂”")).toBeAttached();
+    await content(page, "preview").screenshot({ path: test.info().outputPath("other.png") });
+    await drag(page, from, { x: from.x, y: from.y + 30 });
+    await expect
+      .poll(async () => Math.abs(((await placeOf("p6"))?.[1] ?? 0) - (220 + 30 * per)))
+      .toBeLessThan(2);
+    await expect(field(page, "位置 Y")).toHaveValue("0");
+    await expect(page.getByRole("contentinfo")).toContainText("改了“人物 6”的位置");
+
+    // Now the scene that covers the picture is, and the title in front of somebody is dragged.
+    // Not on the handle of who is behind it: handles go first.
+    const title = at(70, 230);
+    await over(title, "片名");
+    await content(page, "preview").screenshot({ path: test.info().outputPath("title.png") });
+    await drag(page, title, { x: title.x, y: title.y - 40 });
+    await expectNear(page, "位置 Y", 220 - 40 * per);
+    expect(await placeOf("p7")).toEqual([0, 220]);
+  });
+
+  for (const { backing, isClear } of [
+    { backing: "nothing", isClear: true },
+    { backing: "a black page", isClear: false },
+  ])
+    test(`with ${backing} around it, a scene in front ${isClear ? "lets through to somebody" : "is what lights up"}`, async ({
+      page,
+    }) => {
+      test.skip(isClear && !canCapture, "needs a browser that can capture");
+      await openForScenes(page);
+      // In front in the middle, half as large as the picture, with a small thing in its middle.
+      const pen = isClear ? arm.replace("background: #000", "") : arm;
+      await importFolder(page, peopleBehind({ "transform.scale": 0.5 }, pen));
+      await showTab(page, "properties");
+      const picture = content(page, "preview").getByLabel("预览画面上的手柄").first();
+      const box = await picture.boundingBox();
+      if (!box) throw new Error("no picture");
+      const per = Math.max(1920 / box.width, 1080 / box.height);
+      const at = (x: number, y: number) => ({
+        x: box.x + box.width / 2 + x / per,
+        y: box.y + box.height / 2 + y / per,
+      });
+      const beside = at(850, 0);
+      await page.mouse.click(beside.x, beside.y);
+      await expect(handle(page, "人物 6 的框")).toBeAttached();
+      const from = at(-400, 240);
+      await page.mouse.move(from.x + 1, from.y);
+      await page.mouse.move(from.x, from.y);
+      const front = handle(page, "场景 pen 的框");
+      if (!isClear) {
+        // Nobody can see who is behind it there, though it said nothing of having something there.
+        await expect(front).toBeAttached();
+        await page.mouse.click(from.x, from.y);
+        await expect(handle(page, "旋转“手臂”")).toBeAttached();
+        return;
+      }
+      // Until the picture of the one in front is known, all of it lights up.
+      await expect(front).toHaveCount(0);
+      await drag(page, from, { x: from.x, y: from.y + 30 });
+      await expect(page.getByRole("contentinfo")).toContainText("改了“人物 6”的位置");
+      await expect(field(page, "位置 Y")).toHaveValue("0");
+    });
 });

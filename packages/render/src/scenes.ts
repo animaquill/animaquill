@@ -31,6 +31,7 @@ import {
   sceneKey,
   type FromCompositor,
   type FullPicture,
+  type PictureCover,
   type PlayBase,
   type SceneSetup,
   type SceneStatus,
@@ -38,6 +39,7 @@ import {
   hungKey,
   isHung,
 } from "./index.ts";
+import { coverOf } from "./cover.ts";
 import { StillFailed } from "./still.ts";
 import type { SceneNow } from "./health.ts";
 import type { FrameBudget } from "./frame-budget.ts";
@@ -64,6 +66,16 @@ export const PICTURE_GRACE_MS = 5000;
 const MOST_REPEATS = 10;
 
 const GRACE_STEP_MS = 250;
+
+/**
+ * How often the editor hears where the picture of a layer has something, at most, while a drag has
+ * its scene draw again and again. Where that takes long, as without a graphics card, it is so many
+ * times as long apart, and the drag goes on.
+ */
+export const COVER_EVERY_MS = 100;
+const COVER_PAUSE = 5;
+const NOTHING: PictureCover = { columns: 1, rows: 1, cells: Uint8Array.of(0) };
+const EVERYTHING: PictureCover = { columns: 1, rows: 1, cells: Uint8Array.of(255) };
 
 /** What a canvas can have. A clip box can be anything, and a scene is not worth losing the tab. */
 const MAX_PICTURE_SIDE = 8192;
@@ -123,6 +135,11 @@ export interface SceneLayersOptions {
   readonly linger?: (run: () => void, ms: number) => () => void;
   /** Runs something after a while of the page being on the screen. */
   readonly grace?: (run: () => void, ms: number) => () => void;
+  /** Where a picture has something. */
+  readonly cover?: (picture: ImageBitmap) => PictureCover | undefined;
+  readonly now?: () => number;
+  /** Runs something a moment later. */
+  readonly later?: (run: () => void, ms: number) => () => void;
 }
 
 /** One picture of a scene, which stays usable for as long as somebody holds on to it. */
@@ -171,6 +188,8 @@ interface SceneContent {
 /** A scene that was started for a layer, in one state of the project. */
 interface Run {
   readonly key: string;
+  /** Of the code it runs. */
+  readonly revision: string;
   readonly host: Host;
   /** How many pixels of its pictures a unit of the world should take now. */
   capture: number;
@@ -212,6 +231,16 @@ interface Entry {
   reel: SceneReel | undefined;
   /** See `SceneReel.late`. Pausing ends a reel, and the next one is no faster. */
   late: number;
+  /** What the editor heard last of where its picture has something, and when it can hear more. */
+  covered:
+    | {
+        readonly picture: HeldPicture;
+        readonly cover: PictureCover | undefined;
+        readonly next: number;
+      }
+    | undefined;
+  /** Stops what is going to say it of the newest picture. */
+  stopCover: (() => void) | undefined;
 }
 
 /** What failed for good, which stays out until it changes or somebody asks, wherever people go. */
@@ -395,8 +424,8 @@ export class SceneLayers {
     { readonly plan: RenderPlan; readonly layers: Map<string, RenderLayer> } | undefined;
   #seconds = 0;
   #base: PlayBase | undefined;
-  /** The layer whose scene says where the objects of its code are. */
-  #handlesFor: string | undefined;
+  /** The layers whose scenes say where the objects of their code are. */
+  #handlesFor: ReadonlySet<string> = new Set();
   /** The elements whose places scenes say, by layer. */
   #elementsOf: ReadonlyMap<string, readonly string[]> = new Map();
   /** False once a page said that this browser cannot capture. */
@@ -441,14 +470,18 @@ export class SceneLayers {
       case "pause":
         this.#pause();
         return true;
-      case "handles":
-        this.#handlesFor = message.layer ?? undefined;
+      case "handles": {
+        const before = this.#handlesFor;
+        this.#handlesFor = new Set(message.layers);
         for (const entry of this.#entries.values()) {
-          const on = entry.layer.id === this.#handlesFor;
+          const { id } = entry.layer;
+          const on = this.#handlesFor.has(id);
           entry.current?.host.handles(on);
           entry.next?.host.handles(on);
+          if (on && !before.has(id)) this.#sayCover(entry);
         }
         return true;
+      }
       case "elements":
         this.#elementsOf = message.of;
         for (const entry of this.#entries.values()) {
@@ -769,6 +802,7 @@ export class SceneLayers {
 
   #close(entry: Entry): void {
     entry.stopLingering?.();
+    entry.stopCover?.();
     this.#endReel(entry);
     entry.current?.host.close();
     entry.next?.host.close();
@@ -860,6 +894,8 @@ export class SceneLayers {
       exact: undefined,
       reel: undefined,
       late: 0,
+      covered: undefined,
+      stopCover: undefined,
     };
     this.#entries.set(layer.id, entry);
     this.#options.send({ type: "scene-status", layer: layer.id, status: entry.status });
@@ -887,12 +923,63 @@ export class SceneLayers {
     this.#endReel(entry);
     entry.current?.host.close();
     entry.next?.host.close();
+    entry.reached = undefined;
+    if (entry.picture) this.#dropPicture(entry);
     entry.current = undefined;
     entry.next = undefined;
-    if (!entry.picture) return;
-    entry.picture.replace();
+  }
+
+  /** There is a placeholder from here on. */
+  #dropPicture(entry: Entry): void {
+    entry.picture?.replace();
     entry.picture = undefined;
+    entry.covered = undefined;
     this.#options.redraw();
+    this.#sayCover(entry);
+  }
+
+  /**
+   * Says where the picture of a layer has something, if the editor asks for that. Not while it
+   * plays, where nobody can point at anything and each frame counts, nor of a picture from before
+   * the scene got to the frame it is asked for: another one is on its way. Once it got there without
+   * one, as where its page is hidden, that is the one people see, or they see nothing of it.
+   */
+  #sayCover(entry: Entry): void {
+    const { layer, current, picture, covered } = entry;
+    if (this.#base || !this.#handlesFor.has(layer.id) || current?.frame === undefined) return;
+    const { revision, frame } = current;
+    const say = (cover: PictureCover | undefined) =>
+      this.#options.send({ type: "scene-cover", layer: layer.id, revision, frame, cover });
+    const isThere = entry.reached === frame;
+    if (!picture) {
+      // What stands in for one that does not get any is all over its frame, see `showsPlaceholder`.
+      const seen = this.#isOut(entry) ? EVERYTHING : NOTHING;
+      say(isThere ? seen : undefined);
+      return;
+    }
+    // One that stayed a little ahead stands for the frame, see `#stayIfAhead`.
+    if (picture.frame !== frame && !current.ahead && !isThere) return;
+    if (covered?.picture === picture) {
+      say(covered.cover);
+      return;
+    }
+    const now = this.#options.now ?? (() => performance.now());
+    const startedAt = now();
+    const wait = (covered?.next ?? startedAt) - startedAt;
+    if (wait > 0) {
+      const later = this.#options.later ?? this.#lingerByTimer;
+      // Of whatever is the newest picture by then.
+      entry.stopCover ??= later(() => {
+        entry.stopCover = undefined;
+        this.#sayCover(entry);
+      }, wait);
+      return;
+    }
+    const cover = (this.#options.cover ?? coverOf)(picture.image);
+    const took = now() - startedAt;
+    const next = startedAt + took + Math.max(COVER_EVERY_MS, took * COVER_PAUSE);
+    entry.covered = { picture, cover, next };
+    say(cover);
   }
 
   /**
@@ -999,8 +1086,8 @@ export class SceneLayers {
       },
       onHandles: (frame, handles) => {
         const { id } = entry.layer;
-        // Only the clip that asked, which may have stopped asking on the way.
-        if (id !== this.#handlesFor) return;
+        // Only a clip that is asked, which may have stopped on the way.
+        if (!this.#handlesFor.has(id)) return;
         const { revision } = source;
         this.#options.send({ type: "scene-handles", layer: id, revision, frame, handles });
       },
@@ -1011,10 +1098,11 @@ export class SceneLayers {
       },
     };
     const host = (this.#options.makeHost ?? ((all) => new SceneHost(all)))(options);
-    const started: Run = { key, host, capture, frame: undefined, sent: new Map() };
+    const { revision } = source;
+    const started: Run = { key, revision, host, capture, frame: undefined, sent: new Map() };
     run = started;
     try {
-      if (layer.id === this.#handlesFor) host.handles(true);
+      if (this.#handlesFor.has(layer.id)) host.handles(true);
       const elements = this.#elementsOf.get(layer.id);
       if (elements) host.elements?.(elements);
       void host.open();
@@ -1134,6 +1222,8 @@ export class SceneLayers {
       if (reached && run.frame === frame) {
         entry.reached = frame;
         this.#expectPicture(entry);
+        // A picture of it comes before this, see `PICTURE_GRACE_MS`.
+        if (entry.picture?.frame !== frame) this.#sayCover(entry);
       }
       return reached;
     });
@@ -1177,6 +1267,8 @@ export class SceneLayers {
       }
     }
     this.#follow();
+    // One that is there already gets no other picture.
+    for (const entry of this.#entries.values()) this.#sayCover(entry);
   }
 
   /**
@@ -1271,6 +1363,7 @@ export class SceneLayers {
       wait.got(picture.hold());
     }
     this.#options.redraw();
+    this.#sayCover(entry);
   }
 
   #takeOver(entry: Entry, run: Run): void {
@@ -1305,9 +1398,7 @@ export class SceneLayers {
       entry.next = undefined;
       return;
     }
-    entry.picture?.replace();
-    entry.picture = undefined;
-    this.#options.redraw();
+    this.#dropPicture(entry);
   }
 
   #confirm(entry: Entry, run: Run): void {

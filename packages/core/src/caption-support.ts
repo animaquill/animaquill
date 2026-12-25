@@ -20,6 +20,8 @@ export function withCaptions(
   colors: readonly (readonly [id: string, start: string, duration: string])[] = [],
   /** What another language says instead, by caption: the source of each. */
   english: Readonly<Record<string, object>> = {},
+  /** The string table of the project, by key. */
+  strings: Readonly<Record<string, string>> = {},
 ): ProjectStore {
   const files = writeProject(createProject({ name: "字幕" }));
   const timeline = JSON.parse(files.get(MAIN) as string);
@@ -61,6 +63,11 @@ export function withCaptions(
       "timelines/main/overrides/language.en.json",
       JSON.stringify({ scope: { language: "en" }, clips }),
     );
+  }
+  if (Object.keys(strings).length > 0) {
+    const [language] = JSON.parse(files.get("animaquill.json") as string).languages;
+    const said = Object.entries(strings).map(([key, text]) => [key, { text }]);
+    files.set(`locales/${language.id}.json`, JSON.stringify({ strings: Object.fromEntries(said) }));
   }
   const { store, problems } = ProjectStore.open(files);
   if (!store) throw new Error(JSON.stringify(problems));

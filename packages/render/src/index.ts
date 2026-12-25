@@ -278,6 +278,16 @@ export interface FullPicture extends Pick<RenderPlan, "width" | "height"> {
   readonly camera?: RenderPlan["camera"];
 }
 
+/**
+ * Where a picture has something, small: how much of each of its cells is covered, on average, from 0,
+ * where it is clear, to 255. Row after row, from the top left.
+ */
+export interface PictureCover {
+  readonly columns: number;
+  readonly rows: number;
+  readonly cells: Uint8Array;
+}
+
 /** From the editor to the compositor. */
 export type ToCompositor =
   | ({ readonly type: "setup" } & SceneSetup)
@@ -352,10 +362,11 @@ export type ToCompositor =
   /** Somebody wants to give a scene that stopped another chance. */
   | { readonly type: "scene-retry"; readonly layer: string }
   /**
-   * The clip whose scene says where the objects of its code are, from now on, while it stands
-   * still, see `scene-handles`. One at a time, null for none.
+   * The clips whose scenes say where the objects of their code are, from now on, while they stand
+   * still, see `scene-handles`. The editor also hears where their pictures have something, see
+   * `scene-cover`. All of them each time; the scenes of other clips stop.
    */
-  | { readonly type: "handles"; readonly layer: string | null }
+  | { readonly type: "handles"; readonly layers: readonly string[] }
   /**
    * The elements of the pages of scenes, by layer, whose places are said from now on while they
    * stand still, see `scene-elements`. All of them each time; the scenes of other layers stop.
@@ -450,6 +461,19 @@ export type FromCompositor =
       readonly revision: string;
       readonly frame: number;
       readonly handles: unknown;
+    }
+  /**
+   * Where the picture has something that a scene shows on a frame of it, in the state it came from,
+   * so that people reach what is behind it where it is clear. A scene that got there without a
+   * picture has what people see of it then. Without a cover there is no picture that this could be
+   * said of.
+   */
+  | {
+      readonly type: "scene-cover";
+      readonly layer: string;
+      readonly revision: string;
+      readonly frame: number;
+      readonly cover: PictureCover | undefined;
     }
   /** Where elements of the page of a scene are, on a frame of it, as far as it has them. */
   | {

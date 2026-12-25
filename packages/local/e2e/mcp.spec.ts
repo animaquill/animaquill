@@ -567,17 +567,20 @@ test.describe("AI tools on this computer", () => {
       await expect(editor).toContainText("已连接", { timeout: 15_000 });
       await editor.getByRole("button", { name: "断开" }).click();
       await expect(editor).toContainText("还没连接");
-      const openGuide = () => chooseFromMenu(page, "帮助", "连接电脑上的 AI 工具");
-      await page.reload();
-      await openGuide();
+      const reloadAndOpenGuide = async () => {
+        await page.reload();
+        // The project comes back by itself, and the menus of the start page close when it does.
+        await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
+        await chooseFromMenu(page, "帮助", "连接电脑上的 AI 工具");
+      };
+      await reloadAndOpenGuide();
       // Longer than it takes to connect by itself.
       await page.waitForTimeout(3_000);
       await expect(editor).toContainText("还没连接");
       // Connecting again is for the next time too.
       await editor.getByRole("button", { name: "连接" }).click();
       await expect(editor).toContainText("已连接", { timeout: 15_000 });
-      await page.reload();
-      await openGuide();
+      await reloadAndOpenGuide();
       await expect(editor).toContainText("已连接", { timeout: 15_000 });
     } finally {
       await Promise.all(tools.clients.map((client) => client.close()));

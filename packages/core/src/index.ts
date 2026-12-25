@@ -79,6 +79,7 @@ export {
 } from "./text-edits.ts";
 export { inherited, type Inherited } from "./text/inherit.ts";
 export { joinTexts, shareBefore } from "./text/divide.ts";
+export { wordsAfter, wordsSpread } from "./text/moments.ts";
 export { captionsOf, isBilingualScript, readingTime, textWidth } from "./text/script.ts";
 export { readingSeconds } from "./problems/text.ts";
 export {

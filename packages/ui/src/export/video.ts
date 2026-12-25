@@ -182,7 +182,7 @@ export interface VideoExportOptions extends ExportSite {
   readonly soundSupport?: SoundSupportCheck;
   readonly soundEncoder?: MakeAudioEncoder;
   /** Where sounds made by code come from. */
-  readonly sounds: Pick<MadeSounds, "whenMade">;
+  readonly sounds: Pick<MadeSounds, "whenMade" | "retryFailed">;
   readonly mixer?: (plan: MixPlan, source: SoundSource) => PieceMixer;
   /** How much room the browser has for what an export keeps. */
   readonly storage?: () => Promise<StorageEstimate | undefined>;
@@ -625,6 +625,8 @@ export class VideoExport {
 
   /** Same as going on: from where it was kept. What went wrong should be put right by then. */
   retry(id: string): void {
+    // A sound that failed stays that way until people ask for it again, which they do with this.
+    this.#options.sounds.retryFailed();
     this.goOn(id);
   }
 

@@ -292,6 +292,18 @@ test.describe("shortcuts", () => {
     await expect(layoutMenu(page, "音频")).toBeVisible();
   });
 
+  test("a panel has its keys as soon as the keyboard is back in it", async ({ page }) => {
+    const snapping = content(page, "timeline").getByRole("button", { name: "吸附", exact: true });
+    await expect(snapping).toHaveAttribute("aria-pressed", "true");
+    // There and back in one go: too short to be noted, as on a page that is busy.
+    await page.evaluate(() => {
+      for (const type of ["timeline", "preview", "timeline"])
+        document.querySelector<HTMLElement>(`[data-panel="${type}"]`)?.focus();
+    });
+    await page.keyboard.press("s");
+    await expect(snapping).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("recording catches keys before anything else does", async ({ page }) => {
     await openShortcuts(page);
     await startRecording(page, "view.open.timeline");

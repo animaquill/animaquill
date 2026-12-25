@@ -8,6 +8,7 @@ import {
   effectiveProperties,
   handleReach,
   invert,
+  isInside,
   multiply,
   naturalSizeOf,
   objectKey,
@@ -31,6 +32,7 @@ import {
   type Point,
   type ProjectState,
   type ProjectStore,
+  type Rect,
   type Registration,
   type RenderLayer,
   type Size,
@@ -48,9 +50,11 @@ import {
   type PropertySpec,
   type PropertyValue,
 } from "@animaquill/schema";
+import type { SceneStatus } from "@animaquill/render";
 import type { PropertyWriter } from "../properties/writer.ts";
 import type { TrialSession } from "../properties/trial.ts";
 import type { QualitySnapshot } from "../preview/quality.ts";
+import type { PreviewSnapshot } from "../preview/status.ts";
 import { withShown } from "../preview/link.ts";
 import type { TextLayout } from "@animaquill/core/text";
 import type { TextSizes } from "../text/sizes.ts";
@@ -76,7 +80,9 @@ import type { ElementBoxes } from "./element-boxes.ts";
 import type { SceneHandles } from "./scene-handles.ts";
 import { worldToScreen, placePicture } from "./screen.ts";
 import { PropertyBinds, numberIn, specsOf, bindsOf, type BindPlace } from "./binds.ts";
+import { frameAround, type Cover } from "./cover.ts";
 import { REACH } from "./pick.ts";
+import { SQUARE, roundingOf, type Rounding } from "./round-frame.ts";
 
 /** The editing of the kinds of objects the editor knows, by their type. */
 const EXTENSIONS: ReadonlyMap<string, EditorExtension> = new Map(
@@ -92,6 +98,10 @@ export interface Grip {
   readonly clip: string;
   /** The name of the object a handle of code is of. */
   readonly object?: string;
+  /** What a handle of code does to its object. `detail` is empty where no other one does the same. */
+  readonly does?: "move" | "rotate" | "scale";
+  /** It scales one number, so that both directions change alike with or without Shift. */
+  readonly isUniform?: boolean;
   /** Where it is on the overlay. */
   readonly at: Point;
   readonly look: GripLook;
@@ -105,9 +115,40 @@ export interface Grip {
 export interface Body {
   readonly clip: string;
   readonly corners: readonly Point[];
+  /** Whether it covers all of the picture, as a background does, or a scene with a few things on it. */
+  readonly fills: boolean;
+  /** Whether it covers most of it, as such a scene still does when it is moved a bit. */
+  readonly isLarge: boolean;
+  /**
+   * What it is called on the timeline, where it gets a frame with that on it under the pointer, as a
+   * press selects and moves it. What is selected shows already, and the frame of one that covers the
+   * picture would only be its edges.
+   */
+  readonly name?: string;
+  /** That frame, where a scene shows less than all of its own: around what it shows. */
+  readonly frame?: readonly Point[];
+  /**
+   * The lines of a text without a background, each with its corners: all else of its frame is clear,
+   * which can be most of it where the text has a width of its own.
+   */
+  readonly lines?: readonly (readonly Point[])[];
+  /** Of a scene that runs: most of its frame may be clear. One that does not is all of its frame. */
+  readonly isScene?: true;
+  /** There is no picture yet of the code it has now, which can take a while. */
+  readonly isOpening?: true;
+  /**
+   * Nobody can tell yet what there is to grab in its scene on the frame it shows: that has not said
+   * where things are, or not what it registered, which can come a moment later.
+   */
+  readonly isSilent?: true;
+  /**
+   * Where the picture of a scene has something, over all of its frame, for the one with handles and
+   * those the pointer is on, see `OverlayView.over`. Nothing until that is known.
+   */
+  readonly cover?: Cover | undefined;
 }
 
-/** Something a scene registered and says where it is, of the clip with handles. */
+/** Something a scene registered and says where it is. */
 export interface SceneElement {
   readonly clip: string;
   /** What it is in the project: its properties are `<id>.…`. */
@@ -115,20 +156,31 @@ export interface SceneElement {
   readonly name: string;
   /** Around it; none where it only has handles. */
   readonly corners: readonly Point[];
+  /** How far the corners of that are rounded, which is where the pointer is on it. */
+  readonly round: Rounding;
+  /** What the scene said of what is in front, as in CSS; 0 where it said nothing. */
+  readonly zIndex: number;
   /** The ids of its handles. */
   readonly grips: readonly string[];
+  /** The handle that moves it, which a press anywhere in its frame takes hold of. */
+  readonly move?: Grip | undefined;
 }
 
 export interface OverlayScene {
   readonly marks: readonly Mark[];
   /** In the order they are drawn: the last is on top. */
   readonly grips: readonly Grip[];
-  /** The clips on the picture, front first. */
+  /** The clips on the picture that a press selects, front first. It goes through locked tracks. */
   readonly bodies: readonly Body[];
-  /** The clip with handles. */
+  /** The clip with handles, as it is in `bodies`. */
   readonly target: Body | undefined;
-  /** What is in it, in the order it is drawn. */
+  /**
+   * What is in it, from the back to the front as its scene says it (`ObjectPlaces.at`), which is all
+   * that is known here of what covers what.
+   */
   readonly elements: readonly SceneElement[];
+  /** The same of the clips under the pointer without handles, see `OverlayView.over`. */
+  readonly ahead: readonly SceneElement[];
   /** The text people type into, which has no handles meanwhile. */
   readonly typing?: TextOnPicture | undefined;
 }
@@ -159,16 +211,25 @@ export interface OverlaySources {
     subscribe(listener: () => void): () => void;
   };
   readonly elements?: ElementBoxes;
+  /** How scenes are doing, by clip. */
+  readonly preview?: {
+    getSnapshot(): Pick<PreviewSnapshot, "scenes">;
+    subscribe(listener: () => void): () => void;
+  };
   readonly registrations: SceneRegistry & {
     subscribe(listener: () => void): () => void;
     getVersion(): number;
   };
   /** What a clip offers beyond what the editor knows by itself, as the properties tab has it. */
   readonly describe: (clip: ClipState) => ClipDescription | undefined;
+  /** What a clip is called on the timeline. */
+  readonly nameOf: (clip: ClipState) => string;
   /** The boxes of texts. */
   readonly textSizes?: Pick<TextSizes, "sizeOf" | "layoutOf" | "subscribe" | "getVersion">;
   /** Typing right on the picture. */
   readonly typing?: Pick<TextTyping, "getSnapshot" | "getTyped" | "subscribe" | "start">;
+  /** People clicked on something in the scene of a clip: its properties come into view. */
+  readonly show?: (clip: string, object: string) => void;
   readonly messages: OverlayMessages;
 }
 
@@ -184,6 +245,7 @@ export const EMPTY: OverlayScene = {
   bodies: [],
   target: undefined,
   elements: [],
+  ahead: [],
 };
 
 /** What the scene depends on that the overlay knows by itself. */
@@ -193,6 +255,12 @@ export interface OverlayView {
   readonly height: number;
   /** Clips something else points at now. */
   readonly pointed: ReadonlySet<string>;
+  /**
+   * The clips with scenes under the pointer, as far as a press can go to them, front first. What is
+   * in them and where their pictures have something is known before that, also while another scene
+   * has the handles, so that the same press can take hold of it, or go past one that is clear there.
+   */
+  readonly over: readonly string[];
 }
 
 /** What is the same about every clip while one picture is worked out. */
@@ -206,6 +274,8 @@ interface Frame {
   readonly settled: ReadonlyMap<string, RenderLayer>;
   readonly toScreen: Matrix;
   readonly toWorld: Matrix;
+  /** Where the picture is on the overlay. */
+  readonly picture: Rect;
 }
 
 /** A clip on the picture. */
@@ -218,6 +288,30 @@ interface Placed {
   /** From its box to the overlay. */
   readonly boxToScreen: Matrix;
   readonly corners: readonly Point[];
+}
+
+const isScene = ({ layer }: Placed): boolean => layer.source.kind === "scene";
+
+/** What a scene is while it shows nothing and is not going to, until people do something about it. */
+const NOT_RUNNING: ReadonlySet<SceneStatus["state"]> = new Set([
+  "off",
+  "stopped",
+  "too-new",
+  "unsupported",
+]);
+
+/** Eight places along a side, in the middle of as many parts of it. */
+const PLACES = Array.from({ length: 8 }, (_, index) => (index + 0.5) / 8);
+
+/** A clip on the picture as clicks see it. It still fills the picture where a pixel is left over. */
+function bodyOf({ layer, corners }: Placed, { picture: { x, y, width, height } }: Frame): Body {
+  const inside = { x: x + 1, y: y + 1, width: width - 2, height: height - 2 };
+  const fills = cornersOf([1, 0, 0, 1, 0, 0], inside).every((corner) => isInside(corners, corner));
+  const on = PLACES.flatMap((across) =>
+    PLACES.filter((down) => isInside(corners, { x: x + across * width, y: y + down * height })),
+  );
+  const isLarge = fills || on.length > (PLACES.length * PLACES.length) / 2;
+  return { clip: layer.id, corners, fills, isLarge };
 }
 
 /** What a clip shows: its properties with what is being tried or dragged on top. */
@@ -250,13 +344,13 @@ export class OverlaySceneMaker {
     this.#binds = new PropertyBinds(sources);
   }
 
-  /** Also says which scene has to tell where the objects of its code are, for the next time. */
+  /** Also says which scenes have to tell where the objects of their code are, for the next time. */
   scene(view: OverlayView): OverlayScene {
     const frame = this.#frame(view);
     const { handles, timeline } = this.#sources;
     const safe = this.#safeArea(view);
     if (!frame) {
-      handles.want(undefined);
+      handles.want([]);
       this.#sources.elements?.want(new Map());
       return safe ? { ...EMPTY, marks: [safe] } : EMPTY;
     }
@@ -266,23 +360,44 @@ export class OverlaySceneMaker {
     const selected = placed.filter(({ layer }) => selection.has(layer.id));
     // Handles are for one clip with a picture, as the properties tab is, wherever the others are.
     const pictures = frame.plan.layers.filter(({ id }) => selection.has(id)).length;
+    const isLocked = ({ layer }: Placed) =>
+      frame.model.rowOfClip.get(layer.id)?.track.locked === true;
+    const [only] = selected;
+    const target = pictures === 1 && only && this.#isChangeable(only) ? only : undefined;
     const bodies = placed
+      .filter((one) => !isLocked(one))
       .filter(({ layer }) => selection.has(layer.id) || shownAt(layer, frame.seconds) > 0)
-      .map(({ layer, corners }) => ({ clip: layer.id, corners }))
+      .map((one): Body => {
+        const lines = this.#linesOf(frame, one);
+        const isAsked = one === target || view.over.includes(one.layer.id);
+        const cover = isAsked ? this.#coverOf(frame, one) : undefined;
+        const runs = isScene(one) && this.#isRunning(one);
+        const body: Body = {
+          ...bodyOf(one, frame),
+          ...(lines && { lines }),
+          ...(runs && { isScene: true }),
+          ...(isAsked && this.#isOpening(one) && { isOpening: true }),
+          ...(runs && this.#isSilent(one) && { isSilent: true }),
+          ...(cover && { cover }),
+        };
+        if (selection.has(body.clip) || !this.#isChangeable(one)) return body;
+        const name = this.#sources.nameOf(one.box.clip);
+        const around = cover?.isMost ? undefined : cover?.around;
+        const framed = around && frameAround(around, body.corners);
+        if (framed) return { ...body, name, frame: framed };
+        return body.fills ? body : { ...body, name };
+      })
       .toReversed();
     const marks: Mark[] = [...(safe ? [safe] : []), ...this.#aiMarks(frame, placed)];
     const grips: Grip[] = [];
     const elements: SceneElement[] = [];
-    const [only] = selected;
-    const target = pictures === 1 && only && this.#isChangeable(only) ? only : undefined;
     for (const one of selected) {
       if (one === target) continue;
-      const locked = frame.model.rowOfClip.get(one.layer.id)?.track.locked === true;
       marks.push({
         kind: "outline",
         clip: one.layer.id,
         corners: one.corners,
-        style: locked ? "locked" : "selected",
+        style: isLocked(one) ? "locked" : "selected",
       });
     }
     // What the chat points at shows as if selected, while the pointer is on it.
@@ -296,13 +411,24 @@ export class OverlaySceneMaker {
       const { layer, corners } = typing;
       marks.push({ kind: "outline", clip: layer.id, corners, style: "target" });
     } else if (target) this.#targetScene(frame, target, marks, grips, elements);
-    handles.want(target?.layer.source.kind === "scene" ? target.layer.id : undefined);
+    const ahead: SceneElement[] = [];
+    const others = placed.filter(
+      (one) => view.over.includes(one.layer.id) && one !== target && isScene(one),
+    );
+    // Only what a press takes hold of counts there: their handles come once they are selected.
+    for (const one of others) {
+      if (this.#isChangeable(one)) this.#codeHandles(frame, one, [], [], ahead);
+    }
+    const asked = target && isScene(target) ? [target, ...others] : others;
+    handles.want(asked.map(({ layer }) => layer.id));
     return {
       marks,
       grips,
       bodies,
-      target: target && { clip: target.layer.id, corners: target.corners },
+      target:
+        target && (bodies.find(({ clip }) => clip === target.layer.id) ?? bodyOf(target, frame)),
       elements,
+      ahead,
       typing: typing && this.#textOf(frame, typing),
     };
   }
@@ -313,6 +439,50 @@ export class OverlaySceneMaker {
     const layer = frame?.plan.layers.find(({ id }) => id === clip);
     const placed = frame && layer && this.#placed(frame, layer);
     return placed && this.#textOf(frame, placed);
+  }
+
+  /** See `Body.lines`. */
+  #linesOf(frame: Frame, placed: Placed): Body["lines"] {
+    const text = this.#textOf(frame, placed);
+    if (!text || text.look.background) return undefined;
+    return text.layout.lines
+      .filter(({ width }) => width > 0)
+      .map((line) => cornersOf(text.toScreen, line));
+  }
+
+  #isRunning(one: Placed): boolean {
+    const state = this.#stateOf(one);
+    return state === undefined || !NOT_RUNNING.has(state);
+  }
+
+  #isOpening(one: Placed): boolean {
+    const { id, source } = one.layer;
+    if (source.kind !== "scene") return false;
+    const state = this.#stateOf(one);
+    if (state !== undefined) return state === "opening" || state === "retrying";
+    // It runs, which it does for a while before it has drawn anything. After a change of its code the
+    // picture of what it was before stays until then.
+    return !this.#sources.handles.hasPicture(id, source.revision);
+  }
+
+  /** See `Body.isSilent`. */
+  #isSilent({ layer: { id, source } }: Placed): boolean {
+    const { handles, registrations } = this.#sources;
+    if (source.kind !== "scene") return false;
+    return !handles.hasSaid(id) || !registrations.registrationOf(source.revision, () => "");
+  }
+
+  /** How the scene of a clip is doing. Nothing where it is fine. */
+  #stateOf({ layer }: Placed): SceneStatus["state"] | undefined {
+    return this.#sources.preview?.getSnapshot().scenes.get(layer.id)?.state;
+  }
+
+  /** See `Body.cover`. */
+  #coverOf(frame: Frame, { layer }: Placed): Body["cover"] {
+    const { source } = layer;
+    if (source.kind !== "scene") return undefined;
+    const sceneFrame = scenePositionAt(layer, frame.seconds, frame.plan.scenes.fps);
+    return this.#sources.handles.coverOf(layer.id, source.revision, sceneFrame);
   }
 
   #textOf(
@@ -374,6 +544,7 @@ export class OverlaySceneMaker {
       settled: new Map(settledPlan.layers.map((layer) => [layer.id, layer])),
       toScreen,
       toWorld,
+      picture: placePicture(sizes.frame, size),
     };
   }
 
@@ -602,12 +773,15 @@ export class OverlaySceneMaker {
       };
       const name = registered.name ?? registered.id;
       let corners: readonly Point[] = [];
+      let round = SQUARE;
       if (entry.bounds) {
-        const [x, y, width, height] = entry.bounds;
+        const [x, y, width, height, radius = 0] = entry.bounds;
+        round = roundingOf(width, height, radius);
         corners = cornersOf(sceneToScreen, { x, y, width, height });
-        marks.push({ kind: "bounds", corners });
+        marks.push({ kind: "bounds", corners, clip: layer.id, element: own.id });
       }
       const mine: string[] = [];
+      const movers: Grip[] = [];
       for (const handle of entry.handles) {
         const grip = this.#codeGrip(frame, target, entry, handle, {
           name,
@@ -621,8 +795,22 @@ export class OverlaySceneMaker {
         if (!grip) continue;
         grips.push(grip);
         mine.push(grip.id);
+        if (handle.kind === "move") movers.push(grip);
       }
-      elements.push({ clip: layer.id, id: own.id, name, corners, grips: mine });
+      // With several, as at both ends of a line, or one outside of it, none of them is all of it.
+      const [mover, another] = movers;
+      const move = mover && !another && isInside(corners, mover.at) ? mover : undefined;
+      const { zIndex = 0 } = entry;
+      elements.push({
+        clip: layer.id,
+        id: own.id,
+        name,
+        corners,
+        round,
+        zIndex,
+        grips: mine,
+        move,
+      });
     }
   }
 
@@ -663,6 +851,7 @@ export class OverlaySceneMaker {
       look = "knob";
     }
     const { layer } = target;
+    const isOnly = entry.handles.filter(({ kind }) => kind === handle.kind).length === 1;
     const cursor =
       handle.kind === "scale"
         ? resizeCursor(at.x - onScreen(handle.center).x, at.y - onScreen(handle.center).y)
@@ -672,9 +861,11 @@ export class OverlaySceneMaker {
     return {
       id: `${layer.id} object ${entry.object} ${handle.id}`,
       role: "object",
-      detail: handle.id,
+      detail: isOnly ? "" : handle.id,
       clip: layer.id,
       object: name,
+      does: handle.kind,
+      ...(handle.kind === "scale" && { isUniform: typeof handle.bind === "string" }),
       at,
       look,
       angle: 0,

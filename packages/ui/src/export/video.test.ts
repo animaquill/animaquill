@@ -374,7 +374,7 @@ function setup(
     soundEncoder,
     windows,
     exports,
-    sounds: { whenMade: async () => ({ state: "ready" }) },
+    sounds: { whenMade: async () => ({ state: "ready" }), retryFailed: () => {} },
     mixer: () => {
       // The sound is mixed once to measure it, and then for the file: the last one counts.
       mixed.length = 0;
@@ -976,12 +976,14 @@ describe("a sound that code makes", () => {
   it("is waited for, with the export saying so, and stops it where it does not come", async () => {
     const asked: string[] = [];
     const made = Promise.withResolvers<{ state: "failed"; reason: "time" }>();
+    const retryFailed = vi.fn();
     const context = setup({
       sounds: {
         whenMade: (sound, state) => {
           asked.push(`${sound.sound}@${state.manifest.name}`);
           return made.promise;
         },
+        retryFailed,
       },
       mixer: (plan, source) => ({
         mix: async (_: number, frames: number) => {
@@ -1007,6 +1009,11 @@ describe("a sound that code makes", () => {
     expect(shown.message).toContain("sound.failed.time");
     expect(shown.message).toContain("铃");
     expect(shown.message).toContain('"frame":31');
+    // Trying the export again has to make the sound again: it would be where it was otherwise.
+    expect(retryFailed).not.toHaveBeenCalled();
+    context.videos.retry(context.videos.queue.getSnapshot()[0]?.id ?? "");
+    expect(retryFailed).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
   });
 });
 

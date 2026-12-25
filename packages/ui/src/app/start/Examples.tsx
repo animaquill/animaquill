@@ -7,23 +7,25 @@ import { durationText } from "../start-view.ts";
 import { useWidth } from "./useWidth.ts";
 import styles from "./Examples.module.css";
 
-const GAP = 3;
-const ROW = 126;
-/** All of them alike, so that there is room for each name: a picture of another shape has edges. */
-const RATIO = 16 / 9;
-/** As high as `--strip` in the styles. */
-const WORDS = 26;
+/**
+ * Between two pictures, how high its rows are, how wide a place is so that a name has room, and the
+ * words under. Higher than the wall of the projects: most are upright, and people choose by them.
+ */
+const WALL = { gap: 3, row: 224, least: 176, words: 26 } as const;
 
 const isVideo = (url: string) => /\.(mp4|webm)$/i.test(url);
 
 function Tile({
   example,
   style,
+  hasSides,
   busy,
   onOpen,
 }: {
   example: Example;
   style: CSSProperties;
+  /** The picture leaves room at its sides, where a blur of it goes. */
+  hasSides: boolean;
   busy: boolean;
   onOpen: () => void;
 }) {
@@ -43,6 +45,7 @@ function Tile({
         onBlur={() => setNear(false)}
       >
         <span className={styles.picture}>
+          {hasSides && <img className={styles.sides} src={cover} alt="" draggable={false} />}
           <img src={cover} alt="" draggable={false} loading="lazy" />
           {plays &&
             (isVideo(preview) ? (
@@ -98,8 +101,8 @@ function Wall({
 }) {
   const [list, width] = useWidth<HTMLUListElement>();
   const { tiles, height } = wallOf(
-    listed.map(() => RATIO),
-    { width, gap: GAP, row: ROW, words: WORDS },
+    listed.map(({ ratio }) => ratio),
+    { width, ...WALL },
   );
   return (
     <ul ref={list} className={styles.wall} style={{ height }}>
@@ -112,11 +115,12 @@ function Wall({
             example={example}
             busy={busy}
             onOpen={() => onOpen(example)}
+            hasSides={example.ratio * tile.picture < tile.width - 1}
             style={{
               left: tile.left,
               top: tile.top,
               width: tile.width,
-              height: tile.picture + WORDS,
+              height: tile.picture + WALL.words,
             }}
           />
         );

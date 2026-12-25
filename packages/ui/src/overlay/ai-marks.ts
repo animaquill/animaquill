@@ -1,13 +1,12 @@
 import type { Point, Size } from "@animaquill/core";
 import type { Mark } from "./extension.ts";
+import { paintTag, setTagFont, tagOf, type NameTag } from "./name-tag.ts";
 import type { OverlayTheme } from "./paint.ts";
 
 /** How far outside of what AI is at its mark goes: past the handles, which people still grab. */
 const AWAY = 6;
 /** How long the corners are around what it changed last, at most. */
 const CORNER = 16;
-const TAG_PADDING = 6;
-const TAG_MOST = 160;
 /** From the edge of the picture. */
 const EDGE = 2;
 
@@ -77,24 +76,7 @@ function stroke(context: Context, theme: OverlayTheme, width: number): void {
   context.setLineDash([]);
 }
 
-function shortened(context: Context, text: string, room: number): string {
-  if (context.measureText(text).width <= room) return text;
-  const letters = [...text];
-  while (letters.length > 1 && context.measureText(`${letters.join("")}…`).width > room) {
-    letters.pop();
-  }
-  return `${letters.join("")}…`;
-}
-
-interface Tag {
-  readonly text: string;
-  readonly x: number;
-  y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-const meet = (a: Tag, b: Tag) =>
+const meet = (a: NameTag, b: NameTag) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /**
@@ -111,11 +93,8 @@ export function paintAiMarks(
   const all = marks.filter((mark): mark is AiMarkOnPicture => mark.kind === "ai");
   if (all.length === 0) return;
   context.save();
-  const size = 11 * theme.fontScale;
-  context.font = `600 ${size}px ${theme.font}`;
-  context.textBaseline = "middle";
-  const height = Math.round(size + 6);
-  const tags: Tag[] = [];
+  setTagFont(context, theme);
+  const tags: NameTag[] = [];
   for (const { corners, mark } of all) {
     const box = around(corners, AWAY, view);
     if (mark.doing === "looking") {
@@ -127,33 +106,15 @@ export function paintAiMarks(
     if (mark.doing === "changing") outline(context, box);
     else brackets(context, box);
     stroke(context, theme, 2);
-    const left = Math.min(...box.map(({ x }) => x));
-    const top = Math.min(...box.map(({ y }) => y));
-    const text = shortened(context, mark.label, TAG_MOST);
-    const width = Math.ceil(context.measureText(text).width) + TAG_PADDING * 2;
-    // On the frame; inside of it, past the handle of the corner, where there is no room above.
-    const isAbove = top - height >= 0;
-    const tag: Tag = {
-      text,
-      x: Math.min(Math.max(left - 1 + (isAbove ? 0 : CORNER + 4), 0), view.width - width),
-      y: isAbove ? top - height + 1 : top,
-      width,
-      height,
-    };
+    // Inside of the frame it goes past the handle of the corner.
+    let tag = tagOf(context, theme, view, box, mark.label, CORNER + 4);
     const other = tags.find((each) => meet(each, tag));
     if (other?.text === tag.text) continue;
     for (let tries = 0; tries < tags.length && tags.some((each) => meet(each, tag)); tries++) {
-      tag.y += height + 2;
+      tag = { ...tag, y: tag.y + tag.height + 2 };
     }
     tags.push(tag);
   }
-  for (const { text, x, y, width } of tags) {
-    context.fillStyle = theme.ai;
-    context.beginPath();
-    context.roundRect(x, y, width, height, 3);
-    context.fill();
-    context.fillStyle = theme.onAi;
-    context.fillText(text, x + TAG_PADDING, y + height / 2 + 0.5);
-  }
+  for (const tag of tags) paintTag(context, tag, theme.ai, theme.onAi);
   context.restore();
 }

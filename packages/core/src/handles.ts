@@ -61,8 +61,16 @@ export type GrabHandle = Extract<HandleSpec, { readonly id: string }>;
 export interface ObjectHandles {
   /** The id it registered with: its properties are `object.<id>.<property>`. */
   readonly object: string;
-  /** x, y, width and height in the coordinates of its scene. */
-  readonly bounds?: readonly [number, number, number, number];
+  /**
+   * x, y, width and height in the coordinates of its scene, and how far its corners are rounded, as
+   * `roundRect` of a canvas has it: half of the short side at most, 0 without it.
+   */
+  readonly bounds?: readonly [number, number, number, number, number?];
+  /**
+   * What it said of what is in front, as in CSS. Without it, it is 0: the scene said nothing, and
+   * only the order is known.
+   */
+  readonly zIndex?: number;
   readonly handles: readonly HandleSpec[];
 }
 
@@ -132,8 +140,11 @@ const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown
 const field = (value: unknown, name: string): unknown =>
   isPlainObject(value) && Object.hasOwn(value, name) ? value[name] : undefined;
 
+const isReal = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
 const isPlace = (value: unknown, reach: number): value is number =>
-  typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= reach;
+  isReal(value) && Math.abs(value) <= reach;
 
 function pointOf(value: unknown, reach: number): HandlePoint | undefined {
   if (!Array.isArray(value) || value.length !== 2) return undefined;
@@ -277,11 +288,15 @@ function readHandle(raw: unknown, reading: Reading): HandleSpec | undefined {
 }
 
 function readBounds(raw: unknown, reach: number): ObjectHandles["bounds"] {
-  if (!Array.isArray(raw) || raw.length !== 4) return undefined;
-  const [x, y, width, height] = raw as unknown[];
+  if (!Array.isArray(raw) || (raw.length !== 4 && raw.length !== 5)) return undefined;
+  const [x, y, width, height, radius] = raw as unknown[];
   const fits =
     isPlace(x, reach) && isPlace(y, reach) && isPlace(width, reach) && isPlace(height, reach);
-  return fits && width >= 0 && height >= 0 ? [x, y, width, height] : undefined;
+  if (!fits || width < 0 || height < 0) return undefined;
+  if (raw.length === 4) return [x, y, width, height];
+  // However large it is, it only ever means all round, so `reach` has nothing to say about it.
+  if (!isReal(radius) || radius < 0) return undefined;
+  return [x, y, width, height, Math.min(radius, width / 2, height / 2)];
 }
 
 export interface ReadHandles {
@@ -297,7 +312,7 @@ const MAX_PROBLEMS = 50;
  * it registered: a handle can only bind numbers of its own object, which keeps it away from other
  * objects, other clips and the transform of its clip. What comes out is new data that only has what
  * makes sense, cut down to `HANDLE_LIMITS` and to `reach`, see `handleReach`, and every problem
- * says what got left out.
+ * says what got left out. The objects stay in the order they came in, from the back to the front.
  */
 export function readHandles(
   raw: unknown,
@@ -351,7 +366,13 @@ export function readHandles(
       room.handles -= 1;
     }
     if (handles.length > 0 || bounds) {
-      objects.push({ object: descriptor.id, ...(bounds && { bounds }), handles });
+      const zIndex = field(entry, "zIndex");
+      objects.push({
+        object: descriptor.id,
+        ...(bounds && { bounds }),
+        ...(isReal(zIndex) && zIndex !== 0 && { zIndex }),
+        handles,
+      });
     }
   }
   return { objects, problems };

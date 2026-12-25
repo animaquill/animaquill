@@ -362,7 +362,7 @@ export class SceneHost {
 
   /**
    * Asks it to say where the objects of its code are, from now on, whenever that changes while it
-   * stands still, or to stop. Only for the clip that somebody has selected.
+   * stands still, or to stop. Only for clips that somebody has selected or points at.
    */
   handles(on: boolean): void {
     if (on === this.#handles) return;

@@ -287,11 +287,17 @@ export function DockArea() {
   };
 
   /**
+   * The group the keyboard comes into is the one in use. Dockview sees to that itself, except where
+   * it takes a group to have had the keyboard all along: it waits for a timer before it believes
+   * that the keyboard left, and on a busy page people are back sooner, as from typing a title.
+   *
    * Down a side, the keys that move along the tabs also switch to them, as in Edge. Dockview moves
    * the focus. Clicks and Tab land on the tab that is showing already.
    */
   const followFocus = (event: FocusEvent) => {
     const target = event.target as HTMLElement;
+    const group = groupAt(target);
+    if (group && group !== api.current?.activeGroup) group.activePanel?.api.setActive();
     if (target.getAttribute("role") !== "tab") return;
     const panel = panelOf(target);
     if (!panel || panel.group.activePanel === panel || strips.stripOf(panel.group) === "top")

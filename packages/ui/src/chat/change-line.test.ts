@@ -160,6 +160,21 @@ describe("a value, as the editor shows it elsewhere", () => {
     for (const path of ["effects", "link", "presets.x", "whatever", "enter.duration"]) {
       expect(fieldName(t, path, about)).not.toMatch(/[a-z]{3}/i);
     }
+    const spec = { path: "object.her.scale", name: "大小", type: "number" as const, default: 1 };
+    const described = () => ({
+      objects: [{ id: "object.her", name: "她", properties: [{ ...spec, unit: "ratio" }] }],
+    });
+    const scale = { path: "properties.object.her.scale", before: "none", after: "1.25" };
+    expect(fieldName(t, scale.path, { ...about, describe: described })).toBe("“她”的大小");
+    const { id, timeline } = about.change;
+    const scaled = change({ id, ...(timeline !== undefined && { timeline }), fields: [scale] });
+    expect(changeLine(t, scaled, state, false, 0, described)).toBe(
+      "把片段「标题」的“她”的大小从 100% 改成 125%",
+    );
+    // The row can cut the name of the thing short and keep what changed of it.
+    const [row] = rowsOf([scaled]);
+    const said = { object: "标题", what: "“她”的大小", of: "她" };
+    expect(row && rowWords(t, row, state, false, described)).toMatchObject(said);
     expect(fieldName(t, "properties.transform.y")).toBe("位置 Y");
     expect(fieldName(t, "properties.transform.width")).toBe("大小 宽");
     expect(fieldName(t, "properties.opacity")).toBe("不透明度");

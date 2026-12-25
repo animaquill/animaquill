@@ -8,7 +8,7 @@ import { clipLabelOf } from "../chat/find.ts";
 import type { ChatRef } from "../chat/refs.ts";
 import type { Anchor } from "../chat/inline/place.ts";
 import type { OverlayPointer } from "./gestures.ts";
-import { boundsOf, elementAt } from "./pick.ts";
+import { boundsOf, clickedClip, elementAt } from "./pick.ts";
 import type { SceneElement } from "./scene-of.ts";
 
 /**
@@ -42,13 +42,13 @@ export function usePreviewMenu(stage: RefObject<HTMLElement | null>) {
     if (overlay.isDragging || !timeline.model) return;
     overlay.hover(pointer);
     const { hovered, scene } = overlay.getSnapshot();
-    // A handle is of the clip it is on.
-    const clip = hovered?.startsWith("body ")
-      ? hovered.slice("body ".length)
-      : hovered && scene.target?.clip;
-    if (clip === undefined) timeline.clearSelection();
-    else if (!timeline.getSnapshot().selection.has(clip)) timeline.selectOnly(clip);
-    setAt({ x, y, element: elementAt(scene, pointer, hovered) });
+    const clip = clickedClip(scene, pointer, hovered, overlay.isTouch);
+    // Nothing can be pointed at while it plays, so that is no way to select nothing either.
+    const { playing, selection } = timeline.getSnapshot();
+    if (clip === undefined) {
+      if (!playing) timeline.clearSelection();
+    } else if (!selection.has(clip)) timeline.selectOnly(clip);
+    setAt({ x, y, element: elementAt(scene, pointer, hovered, overlay.isTouch) });
   };
   const { model } = timeline;
   const ids = [...timeline.getSnapshot().selection];

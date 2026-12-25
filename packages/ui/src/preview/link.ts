@@ -280,8 +280,8 @@ export class PreviewLink {
   #serial = 0;
   /** Goes up with each file sent for an id, so that one that took a while does not come after. */
   readonly #sending = new Map<string, number>();
-  /** Which clip was last asked to say where its objects are. */
-  #handlesFor: string | undefined;
+  /** Which clips were last asked to say where their objects are. */
+  #handlesFor: readonly string[] = [];
   readonly #elements: ElementBoxes | undefined;
   /** What the last plan was drawn at. */
   #drawn: Size | undefined;
@@ -444,7 +444,7 @@ export class PreviewLink {
       this.#lastSeconds = undefined;
       this.#playingSince = undefined;
       this.#recording = false;
-      this.#handlesFor = undefined;
+      this.#handlesFor = [];
       this.#sent.clear();
       this.#failedStandIns.clear();
       this.#watch.ready();
@@ -487,6 +487,8 @@ export class PreviewLink {
       }
     } else if (data.type === "scene-handles") {
       this.#handles?.note(data.layer, data.revision, data.frame, data.handles);
+    } else if (data.type === "scene-cover") {
+      this.#handles?.noteCover(data.layer, data.revision, data.frame, data.cover);
     } else if (data.type === "scene-elements") {
       this.#elements?.note(data.layer, data.revision, data.boxes);
     } else if (data.type === "scene-objects") {
@@ -601,12 +603,13 @@ export class PreviewLink {
     if (starting.length > 0) this.#status.noteStarting(starting);
   }
 
-  /** Only the scene of one clip says where its objects are, and only while somebody looks. */
+  /** Only a few scenes say where their objects are, and only while somebody looks. */
   #sendHandles = (): void => {
-    const wanted = this.#handles?.wanted;
-    if (!this.#ready || wanted === this.#handlesFor) return;
+    const wanted = this.#handles?.wanted ?? [];
+    const asked = this.#handlesFor;
+    if (!this.#ready || wanted === asked || (wanted.length === 0 && asked.length === 0)) return;
     this.#handlesFor = wanted;
-    this.#send({ type: "handles", layer: wanted ?? null });
+    this.#send({ type: "handles", layers: wanted });
   };
 
   #sendElements = (): void => {

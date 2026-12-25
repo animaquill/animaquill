@@ -73,19 +73,33 @@ export function parseExamples(value: unknown, base: string): readonly Example[] 
 
 type Fetch = (url: string) => Promise<Response>;
 
-/** The project folder of an example, whose files come as they are read. */
+/**
+ * The project folder of an example. All its files are asked for as the first one is read: a film has
+ * a hundred small ones, and one after the other each would wait for its own way to the server.
+ */
 export function folderOfExample(example: Example, get: Fetch = (url) => fetch(url)): SourceFolder {
+  const fetched = async ({ path, url }: Example["files"][number]): Promise<File> => {
+    const response = await get(url);
+    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    return new File([await response.blob()], path.split("/").at(-1) as string);
+  };
+  let coming: ReadonlyMap<string, Promise<File>> | undefined;
+  const all = () =>
+    new Map(
+      example.files.map((file) => {
+        const one = fetched(file);
+        // Whoever reads it hears of it; nobody may, where one before it has stopped the reading.
+        one.catch(() => {});
+        return [file.path, one] as const;
+      }),
+    );
   return {
     name: example.name,
     async *files() {
-      for (const { path, url } of example.files) {
+      for (const { path } of example.files) {
         const file: FolderFile = {
           path,
-          read: async () => {
-            const response = await get(url);
-            if (!response.ok) throw new Error(`${path}: ${response.status}`);
-            return new File([await response.blob()], path.split("/").at(-1) as string);
-          },
+          read: () => (coming ??= all()).get(path) as Promise<File>,
         };
         yield file;
       }

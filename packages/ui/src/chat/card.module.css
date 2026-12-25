@@ -130,8 +130,11 @@
   min-height: calc(26px * var(--aq-size-scale));
 }
 
+/* `--beside` is all there is in a line next to its names and its value. */
 .changes .open,
 .still {
+  --beside: 16px;
+
   display: flex;
   flex: 1;
   gap: 8px;
@@ -147,6 +150,8 @@
 }
 
 .changes .open {
+  --beside: 30px;
+
   gap: 5px;
   cursor: pointer;
   min-height: inherit;
@@ -184,9 +189,13 @@
   transform: rotate(90deg);
 }
 
+/* What it is, and what changed of it: the shorter one stays whole and the longer one gives way.
+   Where both are long, each gets half. */
 .label {
-  display: flex;
+  display: grid;
   flex: 0 1 auto;
+  grid-auto-columns: minmax(0, max-content);
+  grid-auto-flow: column;
   gap: 8px;
   min-width: 0;
   max-width: 64%;
@@ -197,22 +206,45 @@
 }
 
 .object {
-  flex: 0 1 auto;
-  min-width: 2em;
   overflow: hidden;
   color: var(--aq-text-strong);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* The name of the object gives way first, then what changed of it. */
 .what {
-  flex: 0 0.001 auto;
-  min-width: 0;
   overflow: hidden;
   color: var(--aq-text-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Of what is said of a thing in a scene, the name of the thing gives way, but for a character or two
+   of it, and only then what it has. Not a hair of that before: it would get dots for it. */
+.inScene {
+  display: flex;
+}
+
+.inScene > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.inScene > :first-child {
+  flex-shrink: 0;
+}
+
+.inScene > :nth-child(2) {
+  flex-shrink: 1000000;
+  min-width: 2em;
+}
+
+.inScene > [data-short] {
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 .fields {
@@ -231,16 +263,22 @@
 }
 
 /* One line high: where both values do not fit in it, the one that is not in the project goes to the
-   next, which nobody sees. */
+   next, which nobody sees. The other one has its room (`--columns`), however narrow the chat is. */
 .values {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: calc(var(--columns) * 1ch);
   height: calc(18px * var(--aq-size-scale));
   overflow: hidden;
   line-height: calc(18px * var(--aq-size-scale));
   font-size: var(--aq-font-12);
   font-family: var(--aq-font-num);
   font-variant-numeric: tabular-nums;
+}
+
+/* What still says it once it is cut, as a color does as long as it shows, leaves the names their
+   room (`--names`, two columns of it to a character). */
+.values[data-gives] {
+  min-width: max(3ch, min(var(--columns) * 1ch, 100% - var(--names) * 0.5em - var(--beside)));
 }
 
 .pair {

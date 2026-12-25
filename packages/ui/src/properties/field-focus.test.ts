@@ -1,6 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { FieldFocus } from "./field-focus.ts";
 
+describe("the group that comes into view next", () => {
+  it("is the one asked for, and no field of the same name", () => {
+    const fields = new FieldFocus(() => 0);
+    fields.ask({ clip: "c", section: "object:object.arm" });
+    expect(fields.isSectionAsked("c", "object:object.arm")).toBe(true);
+    expect(fields.isSectionAsked("c", "transform")).toBe(false);
+    expect(fields.isSectionAsked("d", "object:object.arm")).toBe(false);
+    expect(fields.isAsked("c", "object:object.arm")).toBe(false);
+    fields.done();
+    expect(fields.isSectionAsked("c", "object:object.arm")).toBe(false);
+  });
+});
+
 describe("the field the keyboard goes to next", () => {
   it("is the one asked for, until it has it", () => {
     const fields = new FieldFocus(() => 0);

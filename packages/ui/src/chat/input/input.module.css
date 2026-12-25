@@ -585,8 +585,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A long name leaves the values their room. */
 .sinceField > :first-child {
   flex: none;
+  max-width: 190px;
 }
 
 .sinceValue {

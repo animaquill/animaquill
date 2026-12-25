@@ -153,11 +153,44 @@ describe("what a scene says about handles", () => {
 
   it("drops bounds that are no box, and keeps the handles", () => {
     const move = { kind: "move", id: "m", at: [0, 0], bind: { x: "x" } };
-    for (const bounds of [[0, 0, -1, 5], [0, 0, 5], [0, 0, 5, Number.NaN], "box"]) {
+    for (const bounds of [
+      [0, 0, -1, 5],
+      [0, 0, 5],
+      [0, 0, 5, Number.NaN],
+      [0, 0, 5, 5, -1],
+      [0, 0, 5, 5, Number.NaN],
+      [0, 0, 5, 5, "2"],
+      [0, 0, 5, 5, undefined],
+      [0, 0, 5, 5, 1, 1],
+      "box",
+    ]) {
       const { objects, problems } = read([{ object: "arm", bounds, handles: [move] }]);
       expect(objects).toEqual([{ object: "arm", handles: [move] }]);
       expect(problems).toEqual([{ code: "handle-bounds", target: "arm" }]);
     }
+  });
+
+  it("takes how far the corners of bounds are rounded, up to half of the short side", () => {
+    const boundsOf = (bounds: unknown) => {
+      const { objects, problems } = read([{ object: "arm", bounds }]);
+      expect(problems).toEqual([]);
+      return objects[0]?.bounds;
+    };
+    expect(boundsOf([1, 2, 30, 20])).toEqual([1, 2, 30, 20]);
+    expect(boundsOf([1, 2, 30, 20, 0])).toEqual([1, 2, 30, 20, 0]);
+    expect(boundsOf([1, 2, 30, 20, 8])).toEqual([1, 2, 30, 20, 8]);
+    expect(boundsOf([1, 2, 30, 20, 1e9])).toEqual([1, 2, 30, 20, 10]);
+    expect(boundsOf([1, 2, 30, 0, 5])).toEqual([1, 2, 30, 0, 0]);
+  });
+
+  it("takes what a scene says of what is in front, and nothing else for it", () => {
+    const zIndexOf = (zIndex: unknown) =>
+      read([{ object: "arm", bounds: [0, 0, 1, 1], zIndex }]).objects[0]?.zIndex;
+    expect([3, -0.5, 0].map(zIndexOf)).toEqual([3, -0.5, undefined]);
+    for (const odd of ["3", Number.NaN, Infinity, null, {}]) expect(zIndexOf(odd)).toBeUndefined();
+    // The scene reads what its code said, and the editor reads that again.
+    const once = read([{ object: "arm", bounds: [0, 0, 4, 2, 9], zIndex: 3 }]).objects;
+    expect(read(once).objects).toEqual(once);
   });
 
   it("cuts down what is too much, keeps what came first, and says so", () => {

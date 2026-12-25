@@ -83,6 +83,7 @@ async function manyKeys() {
     },
     handles: new SceneHandles(),
     registrations,
+    nameOf: ({ id }) => id,
     describe: (clip) => describeClip(store.getState(), clip, registrations),
     messages: { gone: vi.fn() },
   });

@@ -33,7 +33,9 @@ interface Clip {
     readonly text: string;
     readonly second?: string;
     readonly emphasis?: string[];
+    readonly words?: readonly { readonly text: string; readonly time: string }[];
   };
+  readonly duration: string;
   readonly properties?: Properties;
 }
 
@@ -151,10 +153,32 @@ test("a double click types right there, and one step takes all of it back", asyn
   await page.keyboard.press("Escape");
   await expect(field(page)).toHaveCount(0);
   await expect.poll(() => textOf(page)).toBe("你好，世界！\nabc");
+  // Its font came into the project with it, which is not what people did.
+  await expect(page.getByRole("contentinfo")).toContainText("改了“你好，世界！ abc”的文字");
   await undo(page);
   await expect.poll(() => textOf(page)).toBe("你好世界");
   await undo(page);
   await expect.poll(async () => Object.keys(await clips(page))).toEqual([]);
+});
+
+test("a double click types into a title in front of the selected clip", async ({ page }) => {
+  await run(page, "track.add", { id: "back", kind: "video" });
+  const source = { kind: "color", color: "#203040" };
+  await run(page, "clip.add", { track: "back", id: "color", start: "0", duration: "5", source });
+  await addText(page, { text: "标题" });
+  await goTo(page, "0:01/00");
+  const area = await picture(page).boundingBox();
+  if (!area) throw new Error("no picture");
+  // Under the title there is only what fills the picture.
+  await expect(async () => {
+    await page.mouse.click(area.x + area.width / 2, area.y + area.height * 0.75);
+    await expect(box(page)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const whole = await box(page).boundingBox();
+  if (!whole) throw new Error("no box");
+  expect(whole.height).toBeGreaterThan(area.height * 0.6);
+  await page.mouse.dblclick(whole.x + whole.width / 2, whole.y + whole.height / 2);
+  await expect(field(page)).toHaveValue("标题");
 });
 
 test("an input method keeps its Enter and Escape, and ends in what it says", async ({ page }) => {
@@ -350,6 +374,26 @@ test("a reload in the middle of a word keeps what was typed", async ({ page }) =
   await page.reload();
   await expect(content(page, "timeline")).toBeVisible();
   await expect.poll(() => textOf(page), { timeout: 20_000 }).toBe("一二三");
+});
+
+test("a caption added with the key lights up like the rest of its track", async ({ page }) => {
+  const words = [{ text: "一", time: "0" }];
+  await addText(page, { text: "一", words }, { track: "said", kind: "caption", duration: "1" });
+  await goTo(page, "0:02/00");
+  await content(page, "properties").click();
+  await page.keyboard.press("Shift+T");
+  await expect(field(page)).toHaveValue("字幕");
+  await page.keyboard.type("字幕组来了");
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toHaveCount(0);
+  const added = async () =>
+    Object.values(await clips(page)).find(({ source: { text } }) => text === "字幕组来了");
+  await expect.poll(added).toMatchObject({ track: "said" });
+  const { source, duration } = (await added()) as Clip;
+  expect(source.words?.map(({ text }) => text)).toEqual([..."字幕组来了"]);
+  source.words?.forEach(({ time }, index) =>
+    expect(Number(time)).toBeCloseTo((Number(duration) * index) / 5, 2),
+  );
 });
 
 test("T and Shift+T add a text and type into it, from anywhere", async ({ page }) => {

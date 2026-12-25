@@ -14,6 +14,7 @@ import {
   rational,
   subtract,
   fromSeconds,
+  toSeconds,
   type ClipSource,
   type Rational,
 } from "@animaquill/schema";
@@ -48,8 +49,10 @@ import { deepEqual } from "./patch.ts";
 import { oneFrame } from "./ripple-edits.ts";
 import { isOneWord, joinTexts, shareBefore, type SaidWord } from "./text/divide.ts";
 import { spokenRanges } from "./text/layout.ts";
+import { wordsAfter, wordsLikeOthers } from "./text/moments.ts";
 import { newCaptionLook } from "./text/caption-place.ts";
 import { captionsOf, readingTime, shortSeconds, spreadOver } from "./text/script.ts";
+import { textContentOf } from "./text/source.ts";
 import { laterSubtitle, readSubtitles, type Subtitle } from "./text/subtitles.ts";
 
 /*
@@ -297,19 +300,30 @@ function addCaptionTrack(draft: Draft, timeline: string): string {
 const firstCaptionTrack = (timeline: TimelineState): string | undefined =>
   orderedTracks(timeline).find(({ kind }) => kind === "caption")?.id;
 
-/** Puts captions on a track where they are free to go. */
+/**
+ * Puts captions on a track where they are free to go. `others` are there or were until now, see
+ * `wordsLikeOthers`.
+ */
 function putCaptions(
   draft: Draft,
   timeline: string,
   track: string,
   captions: readonly { readonly text: string; readonly second?: string | undefined }[],
   spans: readonly Span[],
+  others: readonly ClipState[],
 ): readonly string[] {
+  const wordsFor = wordsLikeOthers(others);
   let end = ZERO;
   const ids = captions.map(({ text, second }, index) => {
     const { from, to } = spans[index] as Span;
     const id = newId("clip");
-    const source: TextSource = { kind: "text", text, ...(second && { second }) };
+    const words = wordsFor(text, toSeconds(subtract(to, from)));
+    const source: TextSource = {
+      kind: "text",
+      text,
+      ...(second && { second }),
+      ...(words && { words }),
+    };
     draft.set(clipPath(timeline, id), {
       id,
       track,
@@ -378,15 +392,17 @@ export function addCaptions(
     track === undefined ? [] : captionsOn(timelineOf(draft, timeline), track).map(existing);
   const spans = settled([...placings, ...stay]);
   const home = track ?? addCaptionTrack(draft, timeline);
-  const ids = putCaptions(draft, timeline, home, items, spans);
+  const ids = putCaptions(draft, timeline, home, items, spans, others);
   return { track: home, ids, ...(removed.length > 0 && { captionsRemoved: removed }) };
 }
 
-/** What a caption says after its texts changed: only the words that are still there keep moments. */
+/** What a caption says after its texts changed. */
 function withTexts(
-  source: TextSource,
+  state: ProjectState,
+  clip: ClipState & { readonly source: TextSource },
   changes: { readonly text?: string | undefined; readonly second?: string | undefined },
 ): TextSource {
+  const { source } = clip;
   const { text, second } = changes;
   const next = { ...source };
   if (second === "") delete next.second;
@@ -394,9 +410,11 @@ function withTexts(
   if (text === undefined || text === source.text) return next;
   next.text = text;
   if (source.words) {
-    const there = new Set(spokenRanges({ text, words: source.words }).map(({ index }) => index));
-    const words = source.words.filter((_, index) => there.has(index));
-    if (words.length > 0) next.words = words;
+    const { text: before } = textContentOf(state, clip);
+    const from = clipOffset(clip);
+    const until = add(from, subtract(clipEnd(clip), clipStart(clip)));
+    const words = wordsAfter(before, source.words, text, toSeconds(until), toSeconds(from));
+    if (words.length > 0) next.words = [...words];
     else delete next.words;
   }
   return next;
@@ -435,12 +453,13 @@ export function updateCaptions(
   }
   let end = ZERO;
   for (const { item, clip, moves, span } of changed) {
-    const path = clipPath(timeline, clip.id);
-    const source = withTexts(clip.source, item);
-    if (!deepEqual(source, clip.source)) draft.set([...path, "source"], source);
-    if (!moves) continue;
-    placeCaption(draft, timeline, clip.id, span);
-    if (compare(span.to, end) > 0) end = span.to;
+    if (moves) placeCaption(draft, timeline, clip.id, span);
+    // New words get their moments in the time that it has from now on, on the clock of then.
+    const placed = captionOf(timelineOf(draft, timeline), clip.id);
+    const source = withTexts(draft.state, placed, item);
+    if (!deepEqual(source, placed.source))
+      draft.set([...clipPath(timeline, clip.id), "source"], source);
+    if (moves && compare(span.to, end) > 0) end = span.to;
   }
   extendToFit(draft, timeline, end);
 }
@@ -808,7 +827,7 @@ export function importCaptions(
       }));
       spans = [...settled([...own, ...captionsOn(target, home).map(existing)])];
     }
-    putCaptions(draft, timeline, home, lane, spans);
+    putCaptions(draft, timeline, home, lane, spans, captionsOn(target, home));
   });
   return { tracks, count: subtitles.length, skipped };
 }
@@ -854,7 +873,7 @@ export function captionsFromScript(
   const stay = track === undefined ? [] : captionsOn(target, track).map(existing);
   const placed = settled([...own, ...stay]);
   const home = track ?? addCaptionTrack(draft, timeline);
-  putCaptions(draft, timeline, home, captions, placed);
+  putCaptions(draft, timeline, home, captions, placed, captionsOn(target, home));
   return { track: home, count: captions.length };
 }
 

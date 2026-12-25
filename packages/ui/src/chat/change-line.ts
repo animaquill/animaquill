@@ -12,8 +12,10 @@ import {
   fieldName,
   fieldsToTell,
   isNone,
+  thingOf,
   toldWords,
   type About,
+  type Describe,
   type ValueWords,
 } from "./change-value.ts";
 import { changeName } from "./objectName.ts";
@@ -31,6 +33,8 @@ type Field = Pick<FieldRow, "path" | "before" | "after">;
 /** One field of an object: what it is called, and what it held before and holds now. */
 export interface FieldWords {
   readonly name: string;
+  /** The thing in a scene it is of, as `name` has it: that gives way first where there is no room. */
+  readonly of?: string;
   readonly before?: ValueWords;
   readonly after?: ValueWords;
   /** Instead of values that nobody can tell in a line: "改了", "去掉了". */
@@ -41,14 +45,15 @@ export interface FieldWords {
 export function fieldWords(t: TFunction, field: Field, about: About, pending = false): FieldWords {
   const words = pending ? "chat.card.rowPending" : "chat.card.row";
   const { path } = field;
-  const name = fieldName(t, path, about);
+  const of = thingOf(path, about);
+  const called = { name: fieldName(t, path, about), ...(of !== undefined && { of }) };
   const before = toldWords(t, path, field.before, about);
   const after = toldWords(t, path, field.after, about);
   if (after === undefined) {
     const isGone = isNone(field.after) && !isNone(field.before);
-    return { name, what: t(isGone ? `${words}.cleared` : `${words}.changed`) };
+    return { ...called, what: t(isGone ? `${words}.cleared` : `${words}.changed`) };
   }
-  return { name, ...(before && { before }), after };
+  return { ...called, ...(before && { before }), after };
 }
 
 /** How one change goes in words, see `changeLine`. */
@@ -89,6 +94,7 @@ export function changeLine(
   state: ProjectState | undefined,
   pending = false,
   pieces = 0,
+  describe?: Describe,
 ): string {
   // A change people are asked about is not made yet: "新加标记", not "新加了标记".
   const words = pending ? "localAi.changePending" : "localAi.change";
@@ -103,7 +109,7 @@ export function changeLine(
   const fields = fieldsToTell(change);
   const [first] = fields;
   if (!first) return say("changed");
-  const about = { change, state };
+  const about = { change, state, describe };
   const field = spaced(fieldName(t, first.path, about));
   const told = fieldWords(t, first, about);
   const line =
@@ -126,6 +132,8 @@ export interface RowWords {
   readonly object: string;
   /** What became of it: a field ("位置 Y"), "新加的片段", "3 处属性". Empty over lines of fields. */
   readonly what: string;
+  /** The thing in a scene that field is of, see `FieldWords`. */
+  readonly of?: string;
   readonly before?: ValueWords;
   readonly after?: ValueWords;
   /** Its fields, each in a line under it, where they are few enough to see all of them. */
@@ -155,10 +163,11 @@ export function rowWords(
   { change, pieces, fields }: Pick<ChangeRow, "change" | "pieces" | "fields">,
   state: ProjectState | undefined,
   pending = false,
+  describe?: Describe,
 ): RowWords {
   const words = pending ? "chat.card.rowPending" : "chat.card.row";
   const kind = t(`chat.kinds.${change.kind}`);
-  const about = { change, state };
+  const about = { change, state, describe };
   if (change.kind === "file") {
     const file = fileWords(t, change.id, state);
     const { added = 0, removed = 0 } = change.lines ?? {};
@@ -196,6 +205,7 @@ export function rowWords(
   return {
     object,
     what: only.what === undefined ? only.name : `${only.name} ${only.what}`,
+    ...(only.of !== undefined && { of: only.of }),
     ...(only.before && { before: only.before }),
     ...(only.after && { after: only.after }),
     fields: [],

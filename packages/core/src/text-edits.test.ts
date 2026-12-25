@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { done, main, run, withCaptions } from "./caption-support.ts";
+import { done, main, run, withCaptions, wordsOf } from "./caption-support.ts";
 import type { TrackState } from "./model.ts";
 import type { ProjectStore } from "./store.ts";
 import { fontFamilyOf } from "./text/families.ts";
@@ -53,6 +53,24 @@ describe("text.add", () => {
     const store = withCaptions([]);
     expect(done(store, "text.add", { text: "结尾", start: "58" }).track).toBe("V1");
     expect(Object.values(main(store).sections)[0]!.duration).toBe("62");
+  });
+
+  it("lights up like the rest on a track of captions with moments, as caption.add does", () => {
+    const words = [{ text: "一", time: "0" }];
+    const store = withCaptions([["a", "0", "1", "一", { words }]]);
+    const params = { track: "C1", text: "字幕", start: "2", duration: "2" };
+    const { id } = done(store, "text.add", params);
+    expect(wordsOf(clip(store, id))).toEqual([
+      { text: "字", time: "0" },
+      { text: "幕", time: "1" },
+    ]);
+    const { ids } = done(store, "caption.add", { items: [{ start: "5", end: "7", text: "你好" }] });
+    expect(wordsOf(clip(store, ids[0]))).toHaveLength(2);
+    // Not a title, and not among captions without them.
+    const title = done(store, "text.add", { text: "标题", start: "0" });
+    expect(wordsOf(clip(store, title.id))).toBeUndefined();
+    const plain = withCaptions([["a", "0", "1", "一"]]);
+    expect(wordsOf(clip(plain, done(plain, "text.add", params).id))).toBeUndefined();
   });
 
   it("has a style bring its look, its place and its motion, and what is said goes first", () => {

@@ -77,7 +77,7 @@ export const SCENE_API_TEXTS: Readonly<Record<SceneApiCode, Words>> = {
   "handle-bind": (target) =>
     `the handle${named(target)} binds what is no number of its object; bind takes the name of a property of the same aq.object, of type number or angle ("x", or { x: "x", y: "y" })`,
   "handle-bounds": (target) =>
-    `the bounds of the object${named(target)} are not used; they are [x, y, width, height] in numbers, with width and height of 0 or more`,
+    `the bounds of the object${named(target)} are not used; they are [x, y, width, height] or [x, y, width, height, radius of the corners] in numbers, with width, height and radius of 0 or more`,
   "handle-id": (target) =>
     `the id of the handle${named(target)} is not usable; an id has letters, digits, _ and - only, and is there once in an object`,
   "handle-kind": (target) =>

@@ -268,8 +268,19 @@ export class MadeSounds {
   /** Makes a sound that failed again, without anything having to change. */
   retry(clip: ClipState): void {
     const made = this.#store && madeSoundOf(this.#store.getState(), clip);
-    if (!made || this.#states.get(made.file)?.state !== "failed") return;
-    this.#states.delete(made.file);
+    if (made) this.#makeAgain([made.file]);
+  }
+
+  /** The same for all sounds of the open project, for something that needs them all. */
+  retryFailed(): void {
+    this.#makeAgain([...this.#states.keys()]);
+  }
+
+  /** Those of `files` that failed. */
+  #makeAgain(files: readonly string[]): void {
+    const failed = files.filter((file) => this.#states.get(file)?.state === "failed");
+    if (failed.length === 0) return;
+    for (const file of failed) this.#states.delete(file);
     this.#version += 1;
     this.#emitter.emit();
     this.#next();
@@ -289,8 +300,8 @@ export class MadeSounds {
    * by `project`, or is not going to be. It gets made from `state`, like an export needs it, and
    * stays wanted until then, even when the project changes or another one opens meanwhile. A sound
    * of the open project that failed before is failed: making it again is up to people, see
-   * `retry`. When the signal says stop, it rejects, and the sound goes on only if something else
-   * needs it.
+   * `retry` and `retryFailed`. When the signal says stop, it rejects, and the sound goes on only if
+   * something else needs it.
    */
   whenMade(
     made: MadeSound,
@@ -486,12 +497,24 @@ export class MadeSounds {
     }
     if (open() && this.#wanted.has(file)) this.#set(file, { state: "making" });
     let told = 0;
-    const run = this.#options.run(this.#loadOf(state, made), (problem) => {
-      told += 1;
-      if (told <= MAX_PROBLEMS_TOLD && open()) this.#options.messages.problem(made.sound, problem);
-    });
-    busy.cancel = run.cancel;
-    const outcome = await run.outcome;
+    const start = () => {
+      const started = this.#options.run(this.#loadOf(state, made), (problem) => {
+        told += 1;
+        if (told <= MAX_PROBLEMS_TOLD && open()) {
+          this.#options.messages.problem(made.sound, problem);
+        }
+      });
+      busy.cancel = started.cancel;
+      return started;
+    };
+    let run = start();
+    let outcome = await run.outcome;
+    // Nothing was heard from where it runs. A browser with a lot to do, such as an export, can be
+    // late with that, which says nothing about the sound: like a scene, it gets another go.
+    if (outcome && !outcome.ok && outcome.reason === "silent" && stillWanted()) {
+      run = start();
+      outcome = await run.outcome;
+    }
     if (!outcome || !stillWanted()) return;
     if (!outcome.ok) {
       this.#fail(job, outcome.reason, outcome.reason === "error" && told > 0);

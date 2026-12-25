@@ -132,11 +132,12 @@ export function KeysChart({
   readonly seen: BeforeAfter;
   readonly change: TurnChange;
 }) {
+  const { describe } = useWorkbench().keyframes;
   const field = detail.fields.find((each) => each.path === path);
   if (!field || !hasKeys(field)) return null;
   const abouts = {
-    before: { change, state: seen.before },
-    after: { change, state: seen.after },
+    before: { change, state: seen.before, describe },
+    after: { change, state: seen.after, describe },
   };
   const chart = keysChart(field, detail.clock, abouts);
   const lists = (
@@ -269,11 +270,16 @@ export function ChangedField({
   readonly seen: BeforeAfter;
 }) {
   const { t } = useTranslation();
+  const { describe } = useWorkbench().keyframes;
   const { path } = field;
+  const abouts = {
+    before: { change, state: seen.before, describe },
+    after: { change, state: seen.after, describe },
+  };
   const sides = (["before", "after"] as const).map((side) => ({
     side,
     value: field[side],
-    about: { change, state: seen[side] },
+    about: abouts[side],
   }));
   if (!hasKeys(field)) {
     return (
@@ -291,10 +297,7 @@ export function ChangedField({
       </span>
     );
   }
-  const chart = keysChart(field, undefined, {
-    before: { change, state: seen.before },
-    after: { change, state: seen.after },
-  });
+  const chart = keysChart(field, undefined, abouts);
   return (
     <div className={styles.keys}>
       {chart && <KeysCurves chart={chart} name="" />}

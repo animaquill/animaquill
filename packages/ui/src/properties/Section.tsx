@@ -1,11 +1,21 @@
 import type { PropertySpec } from "@animaquill/schema";
-import { memo, useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import { AiGroupDot } from "../app/AiDot.tsx";
+import { useWorkbench } from "../app/context.ts";
 import { LineRow } from "./LineRow.tsx";
 import { linesOf, type LinePart } from "./lines.ts";
 import styles from "./PropertiesPanel.module.css";
 import type { PropertyRows } from "./rows.ts";
-import { SectionHeading, useFolded } from "./SectionHeading.tsx";
+import { SectionHeading, useFolded, useUnfold } from "./SectionHeading.tsx";
 
 /** How tall a row is, for what is not on screen yet. A row that says more is taller. */
 const ROW_HEIGHT = 25;
@@ -32,6 +42,43 @@ function useNearScreen(ref: RefObject<HTMLElement | null>, eager: boolean): bool
     return () => observer.disconnect();
   }, [ref]);
   return near;
+}
+
+/** Scrolls to the top of a group, unless all of it is on the screen. */
+function bringIntoView(section: HTMLElement): void {
+  const scroll = section.closest<HTMLElement>("[data-scroll]");
+  if (!scroll) return;
+  const all = scroll.getBoundingClientRect();
+  const { top, bottom } = section.getBoundingClientRect();
+  if (top < all.top || bottom > all.bottom) scroll.scrollTop += top - all.top;
+}
+
+/**
+ * Opens a group and brings it into view when something elsewhere asks for it, see `FieldFocus`:
+ * people clicked on what it is about.
+ */
+function useAskedFor(
+  ref: RefObject<HTMLElement | null>,
+  clip: string | undefined,
+  fold: string | undefined,
+): void {
+  const { fieldFocus } = useWorkbench();
+  const unfold = useUnfold();
+  const asked = useSyncExternalStore(
+    fieldFocus.subscribe,
+    () => clip !== undefined && fold !== undefined && fieldFocus.isSectionAsked(clip, fold),
+  );
+  useEffect(() => {
+    if (!asked || fold === undefined) return;
+    unfold([fold]);
+    // Once it is open, and again once what is above has the height that it shows with.
+    const show = () => ref.current && bringIntoView(ref.current);
+    requestAnimationFrame(() => {
+      show();
+      requestAnimationFrame(show);
+    });
+    fieldFocus.done();
+  }, [asked, fieldFocus, fold, ref, unfold]);
 }
 
 interface SectionProps {
@@ -68,6 +115,7 @@ export const Section = memo(function Section({
   const near = (useNearScreen(element, eager) || focused) && !folded;
   const lines = useMemo(() => linesOf(parts), [parts]);
   const cells = useMemo(() => parts.flatMap((part) => part.cells), [parts]);
+  useAskedFor(element, cells[0]?.clip, fold);
   const byClip = useMemo(() => {
     const specs = new Map<string, PropertySpec[]>();
     for (const { clip, spec } of cells) {

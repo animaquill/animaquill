@@ -4,6 +4,8 @@ import {
   nameKeyOf,
   projectFrameRate,
   valueWithout,
+  type ClipDescription,
+  type ClipState,
   type ProjectState,
 } from "@animaquill/core";
 import {
@@ -17,6 +19,7 @@ import {
   parameterOf,
   parseTime,
   toSeconds,
+  type ObjectDescriptor,
   type PropertySpec,
   type PropertyValue,
   type TransitionRef,
@@ -41,10 +44,15 @@ import type { TurnChange } from "./summary.ts";
 /** Text from a project is text, whatever it looks like. */
 const asText = { interpolation: { escapeValue: false } } as const;
 
+/** What a clip offers, with what the code of its scene registered: only the editor knows that. */
+export type Describe = (clip: ClipState) => ClipDescription | undefined;
+
 /** What a field is of: an object of the project, as it is now. */
 export interface About {
   readonly change: Pick<TurnChange, "kind" | "id" | "timeline">;
   readonly state: ProjectState | undefined;
+  /** Without it, the properties of things in scenes go by the names they have in the code. */
+  readonly describe?: Describe | undefined;
 }
 
 export interface ValueWords {
@@ -107,6 +115,33 @@ function paramOf(about: About | undefined, id: string) {
   return manifest?.params?.find((param) => param.id === id);
 }
 
+const OBJECT = "object.";
+
+/** What the scene of a clip registered that has a property, by its path without `properties.`. */
+export function registeredOf(
+  property: string,
+  about: About | undefined,
+): { readonly object: ObjectDescriptor; readonly spec: PropertySpec } | undefined {
+  if (!property.startsWith(OBJECT)) return undefined;
+  const clip = clipOf(about);
+  for (const object of (clip && about?.describe?.(clip)?.objects) ?? []) {
+    const spec = object.properties.find(({ path }) => path === property);
+    if (spec) return { object, spec };
+  }
+  return undefined;
+}
+
+/** What something in a scene is called: as its code says, or else its id there. */
+export const objectNameOf = ({ name, id }: ObjectDescriptor): string =>
+  name ?? (id.startsWith(OBJECT) ? id.slice(OBJECT.length) : id);
+
+/** The thing in a scene a field is of, by the name that `fieldName` says with it. */
+export function thingOf(path: string, about: About | undefined): string | undefined {
+  const [top, ...rest] = path.split(".");
+  const registered = top === "properties" ? registeredOf(rest.join("."), about) : undefined;
+  return registered && objectNameOf(registered.object);
+}
+
 /** What is known of a property of a clip or a track, by its path without `properties.`. */
 function specOf(property: string, about: About | undefined): PropertySpec | undefined {
   if (Object.hasOwn(BUILT_IN_PROPERTIES, property)) return BUILT_IN_PROPERTIES[property];
@@ -121,7 +156,7 @@ function specOf(property: string, about: About | undefined): PropertySpec | unde
     const effect = builtInEffect(effectTypeOf(about, id));
     return effect && parameterOf(effect, inner);
   }
-  return undefined;
+  return registeredOf(property, about)?.spec;
 }
 
 /**
@@ -144,7 +179,8 @@ export function unsetValue(
 
 /**
  * What a field of an object is called. The X of a position says so, since a clip has two of them,
- * and what an effect takes goes with the name of the effect.
+ * what an effect takes goes with the name of the effect, and what something in a scene has with the
+ * name of that: "“她”的大小".
  */
 export function fieldName(t: TFunction, path: string, about?: About): string {
   if (isSpeed(path, about)) return t("chat.fields.speed");
@@ -152,6 +188,17 @@ export function fieldName(t: TFunction, path: string, about?: About): string {
     const property = path.slice("properties.".length);
     const [head, id = ""] = property.split(".");
     if (head === "param") return paramOf(about, id)?.name ?? id;
+    const registered = registeredOf(property, about);
+    if (registered) {
+      const { object, spec } = registered;
+      const inner = property.split(".").at(-1) ?? property;
+      const name = [spec.group && groupOf(t, spec.group), spec.name ?? inner];
+      return t("chat.fields.inScene", {
+        object: objectNameOf(object),
+        name: name.filter(Boolean).join(" "),
+        ...asText,
+      });
+    }
     const spec = specOf(property, about);
     const name = spec
       ? nameOf(t, { ...spec, path: property })

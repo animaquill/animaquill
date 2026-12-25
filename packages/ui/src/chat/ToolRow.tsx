@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronRight, LoaderCircle, Minus, X } from "lucide
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useProject, useSession, useWorkbench } from "../app/context.ts";
 import styles from "./ChatPanel.module.css";
 import { useNow } from "./clock.ts";
 import { useOpened } from "./expanded.ts";
@@ -60,6 +61,10 @@ export function ToolRow({
   const say = t as unknown as Say;
   const why = heldWhy(result);
   const held = why !== undefined;
+  const { store } = useSession();
+  const { describe } = useWorkbench().keyframes;
+  // Only one that came upon a change of somebody else says what that is of.
+  const project = useProject(why === "conflict" ? store : undefined);
   const code = result && !result.ok && !held ? toolErrorCode(result) : undefined;
   const changedWhileAsked = result?.data?.changedWhileAsked === true;
   // Not open by itself where it failed: AI mostly reads again and goes on.
@@ -82,7 +87,9 @@ export function ToolRow({
         ? t("chat.phase.hands")
         : doing
       : why
-        ? heldLine(t, why, result)
+        ? why === "conflict"
+          ? conflictLine(t, result.data?.conflict, project, describe)
+          : heldLine(t, why, result)
         : result.ok
           ? to !== undefined
             ? say(`chat.agents.done.${sentHow(call.name, result)}`, { name: to })
@@ -227,9 +234,12 @@ function ToolBody({
   );
 }
 
-/** What the line of a change that did not happen says, see `heldWhy`. */
-function heldLine(t: TFunction, why: NonNullable<ReturnType<typeof heldWhy>>, result: ToolEntry) {
-  if (why === "conflict") return conflictLine(t, result.data?.conflict);
+/** What the line of a change that did not happen says where nothing else changed, see `heldWhy`. */
+function heldLine(
+  t: TFunction,
+  why: Exclude<NonNullable<ReturnType<typeof heldWhy>>, "conflict">,
+  result: ToolEntry,
+) {
   if (why === "busy") return busyLine(t, result.data?.busy);
   return t(`chat.heldStep.${why}`);
 }

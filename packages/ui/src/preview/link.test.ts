@@ -985,27 +985,29 @@ describe("what a scene works out itself", () => {
 describe("where the objects of a scene are", () => {
   it("is asked of the clip that wants it, once the compositor is there, and only when that changes", () => {
     const handles = new SceneHandles();
-    handles.want("c");
+    handles.want(["c"]);
     const { hello, ofType } = setup(undefined, { handles });
     expect(ofType("handles")).toEqual([]);
     hello();
-    expect(ofType("handles")).toEqual([{ type: "handles", layer: "c" }]);
-    handles.want("c");
-    handles.want(undefined);
+    expect(ofType("handles")).toEqual([{ type: "handles", layers: ["c"] }]);
+    handles.want(["c"]);
+    handles.want([]);
     expect(ofType("handles")).toEqual([
-      { type: "handles", layer: "c" },
-      { type: "handles", layer: null },
+      { type: "handles", layers: ["c"] },
+      { type: "handles", layers: [] },
     ]);
     // A compositor that loaded again knows nothing.
-    handles.want("c");
+    handles.want(["c"]);
     hello();
-    expect(ofType("handles").at(-1)).toEqual({ type: "handles", layer: "c" });
+    expect(ofType("handles").at(-1)).toEqual({ type: "handles", layers: ["c"] });
     expect(ofType("handles")).toHaveLength(4);
+    handles.want(["c", "d"]);
+    expect(ofType("handles").at(-1)).toEqual({ type: "handles", layers: ["c", "d"] });
   });
 
   it("goes where the handles are kept, as raw as it came", () => {
     const handles = new SceneHandles({ schedule: (run) => (run(), () => {}) });
-    handles.want("c");
+    handles.want(["c"]);
     const registration = {
       objects: [{ id: "arm", properties: [{ path: "x", type: "number" as const }] }],
       elements: [],
@@ -1020,6 +1022,38 @@ describe("where the objects of a scene are", () => {
     fromCompositor({ type: "scene-handles", layer: "c", revision: "r1", frame: 4, handles: raw });
     expect(handles.getVersion()).toBe(1);
     expect(handles.of("c", "r1", 4, registration)).toEqual([{ object: "arm", handles: [move] }]);
+  });
+
+  it("comes with where its picture has something, of the frame that shows and in its size", () => {
+    const handles = new SceneHandles({ schedule: (run) => (run(), () => {}) });
+    handles.want(["c"]);
+    const { hello, fromCompositor } = setup(undefined, { handles });
+    hello();
+    const cover = { columns: 2, rows: 1, cells: Uint8Array.of(0, 255) };
+    const said = { type: "scene-cover", layer: "c", revision: "r1", frame: 4 } as const;
+    expect(handles.coverOf("c", "r1", 4)).toBeUndefined();
+    fromCompositor({ ...said, cover });
+    expect(handles.getVersion()).toBe(1);
+    expect(handles.coverOf("c", "r1", 4)).toMatchObject(cover);
+    // Of another frame, another state of the scene or another clip it says nothing.
+    expect(handles.coverOf("c", "r1", 5)).toBeUndefined();
+    expect(handles.coverOf("c", "r2", 4)).toBeUndefined();
+    expect(handles.coverOf("d", "r1", 4)).toBeUndefined();
+    // One of a frame that does not show is no reason to look again.
+    expect(handles.coverOf("c", "r1", 4)).toMatchObject(cover);
+    fromCompositor({ ...said, frame: 5, cover });
+    expect(handles.getVersion()).toBe(1);
+    fromCompositor({ ...said, cover });
+    // What is no cover is no better than none, and neither is one without a picture.
+    for (const wrong of [{ ...cover, rows: 2 }, undefined]) {
+      expect(handles.coverOf("c", "r1", 4)).toMatchObject(cover);
+      fromCompositor({ ...said, cover: wrong });
+      expect(handles.coverOf("c", "r1", 4)).toBeUndefined();
+      fromCompositor({ ...said, cover });
+    }
+    // Only a clip that is asked.
+    fromCompositor({ ...said, layer: "d", cover });
+    expect(handles.coverOf("d", "r1", 4)).toBeUndefined();
   });
 });
 

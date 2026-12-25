@@ -1,4 +1,5 @@
 import {
+  clipEnd,
   clipFileOf,
   clipOffset,
   clipStart,
@@ -7,8 +8,9 @@ import {
   entryOf,
   fontsLackedBy,
   mergeText,
-  spokenRanges,
   textContentOf,
+  wordsAfter,
+  wordsSpread,
   type ClipState,
   type CommandCall,
   type CommandFailure,
@@ -27,6 +29,7 @@ import {
   isAnimation,
   newId,
   subtract,
+  toSeconds,
   type PropertyValue,
 } from "@animaquill/schema";
 import { clampedFrame } from "../properties/inspect.ts";
@@ -90,6 +93,8 @@ interface Now {
   readonly base: Words;
   /** The clip and its track as they were last, should somebody take them away. */
   readonly last: { readonly clip: ClipState; readonly track: TrackState };
+  /** The source of a text that is new, which only stands in for what people type. */
+  readonly standIn?: TextSource | undefined;
 }
 
 export type TypingStart = { readonly select: "all" | "end" } | { readonly at: TextSpot };
@@ -189,22 +194,46 @@ function mergeWords(base: Words, ours: Words, theirs: Words) {
 }
 
 type TextSource = Extract<ClipState["source"], { kind: "text" }>;
+type TextClip = ClipState & { readonly source: TextSource };
 
-/** The words with a moment that are still in the text, one after another. */
-function keptMoments({ words }: TextSource, text: string): TextSource["words"] {
-  if (!words) return undefined;
-  const kept = spokenRanges({ text, words }).flatMap(({ index }) => words[index] ?? []);
-  return kept.length > 0 ? kept : undefined;
+/**
+ * The words with moments of a text that says something else, see `wordsAfter`. What stands in for
+ * what people are about to type was never said: the first they type gets all of the time.
+ */
+function momentsWith(
+  state: ProjectState,
+  clip: TextClip,
+  text: string,
+  standIn?: TextSource,
+): TextSource["words"] {
+  const { source } = clip;
+  if (!source.words) return undefined;
+  const { text: before } = wordsOf(state, clip);
+  if (text === before) return source.words;
+  const from = toSeconds(clipOffset(clip));
+  const until = from + toSeconds(subtract(clipEnd(clip), clipStart(clip)));
+  const words =
+    standIn && deepEqual(standIn, source)
+      ? wordsSpread(text, from, until)
+      : wordsAfter(before, source.words, text, until, from);
+  return words.length > 0 ? [...words] : undefined;
 }
 
 /**
  * The source of a text that says something else. A text that stays as it was stays a string of the
  * string table, where it is one.
  */
-export function sourceWith(source: TextSource, before: Words, words: Words): TextSource {
+export function sourceWith(
+  state: ProjectState,
+  clip: TextClip,
+  before: Words,
+  words: Words,
+  standIn?: TextSource,
+): TextSource {
+  const { source } = clip;
   const { text, second, emphasis: _emphasis, words: _words, ...rest } = source;
   const under = words.second === before.second ? second : words.second;
-  const moments = keptMoments(source, words.text);
+  const moments = momentsWith(state, clip, words.text, standIn);
   const stands = words.emphasis.filter(
     (word) => words.text.includes(word) || words.second.includes(word),
   );
@@ -235,7 +264,7 @@ interface Aside {
 
 /** A clip as a text, where it is one. */
 export const textOf = (clip: ClipState | undefined) =>
-  clip?.source.kind === "text" ? (clip as ClipState & { readonly source: TextSource }) : undefined;
+  clip?.source.kind === "text" ? (clip as TextClip) : undefined;
 
 /**
  * Typing into a text right on the picture. What is typed is here and nowhere else until people are
@@ -327,8 +356,11 @@ export class TextTyping {
     );
   }
 
-  /** Types into the text of a clip, on the picture or in a field beside it; says whether it does. */
-  start(clip: string, how: TypingStart, { beside = false } = {}): boolean {
+  /**
+   * Types into the text of a clip, on the picture or in a field beside it; says whether it does. A
+   * new one only says something for people to type over.
+   */
+  start(clip: string, how: TypingStart, { beside = false, isNew = false } = {}): boolean {
     if (this.#now?.state.clip === clip) {
       this.#update({ beside });
       this.#place(how);
@@ -348,7 +380,9 @@ export class TextTyping {
     if (frame !== timeline.shownFrame) timeline.seek(frame);
     this.#sources.show();
     const base = wordsOf(store.getState(), state);
-    this.#open({ timeline: model.id, clip: state, track: row.track, base, own: base, beside });
+    const standIn = isNew ? textOf(state)?.source : undefined;
+    const { track } = row;
+    this.#open({ timeline: model.id, clip: state, track, base, own: base, beside, standIn });
     this.#place(how);
     return true;
   }
@@ -361,6 +395,7 @@ export class TextTyping {
     own,
     values = NO_VALUES,
     beside = false,
+    standIn,
   }: {
     readonly timeline: string;
     readonly clip: ClipState;
@@ -369,6 +404,7 @@ export class TextTyping {
     readonly own: Words;
     readonly values?: Values;
     readonly beside?: boolean;
+    readonly standIn?: TextSource | undefined;
   }): void {
     this.#undo = [];
     this.#redo = [];
@@ -393,6 +429,7 @@ export class TextTyping {
       values,
       base,
       last: { clip, track },
+      standIn,
     };
     this.#changed();
   }
@@ -479,20 +516,15 @@ export class TextTyping {
     return true;
   }
 
-  #write(
-    store: ProjectStore,
-    now: Now,
-    current: ClipState & { readonly source: TextSource },
-    theirs: Words,
-    words: Words,
-  ): void {
+  #write(store: ProjectStore, now: Now, current: TextClip, theirs: Words, words: Words): void {
     const { clip } = now.state;
-    const { timeline, values } = now;
+    const { timeline, values, standIn } = now;
+    const state = store.getState();
     const calls: CommandCall[] = [];
     if (words.text.trim() === "" && words.second.trim() === "") {
       calls.push({ type: "clip.remove", params: { timeline, clips: [clip] } });
     } else {
-      const source = sourceWith(current.source, theirs, words);
+      const source = sourceWith(state, current, theirs, words, standIn);
       if (!deepEqual(source, current.source)) {
         calls.push({ type: "clip.update", params: { timeline, clip, changes: { source } } });
       }
@@ -503,7 +535,7 @@ export class TextTyping {
       this.#end();
       return;
     }
-    const typed: Typed = { content: contentOf(words, current.source), values };
+    const typed: Typed = { content: contentOf(state, words, current, standIn), values };
     this.#going.set(clip, typed);
     this.#now = undefined;
     this.#changed();
@@ -848,7 +880,7 @@ export class TextTyping {
     const added = {
       ...rest,
       id: newId("clip"),
-      source: sourceWith(clip.source, { text: "", second: "", emphasis: [] }, words),
+      source: sourceWith(store.getState(), clip, { text: "", second: "", emphasis: [] }, words),
       ...(colors.length > 0 && {
         properties: { ...file.properties, ...Object.fromEntries(colors) },
       }),
@@ -997,22 +1029,24 @@ export class TextTyping {
     const now = this.#now;
     this.#remember();
     const typed = new Map(this.#going);
+    const state = this.#store?.getState();
     const other = this.#elsewhere;
     const theirs = other && textOf(this.#sources.timeline.model?.boxes.get(other.clip)?.clip);
-    if (other && theirs && now?.state.clip !== other.clip) {
-      const source = theirs.source as TextSource;
+    if (state && other && theirs && now?.state.clip !== other.clip) {
       const { text, second } = other;
-      const content = contentOf({ text, second, emphasis: source.emphasis ?? [] }, source);
+      const { emphasis = [] } = theirs.source;
+      const content = contentOf(state, { text, second, emphasis }, theirs);
       const before = this.#typed.get(other.clip);
       const same = before && deepEqual(before.content, content);
       typed.set(other.clip, same ? before : { content, values: NO_VALUES });
     }
-    if (now) {
+    if (state && now) {
       const values = this.#trying?.values ?? now.values;
       const emphasis = this.#trying?.emphasis ?? now.state.emphasis;
-      const source = textOf(now.last.clip)?.source as TextSource;
+      const clip = textOf(now.last.clip) as TextClip;
       const before = this.#typed.get(now.state.clip);
-      const content = contentOf({ ...onlyWords(now.state), emphasis }, source);
+      const words = { ...onlyWords(now.state), emphasis };
+      const content = contentOf(state, words, clip, now.standIn);
       const same = before?.values === values && deepEqual(before.content, content);
       typed.set(now.state.clip, same ? before : { content, values });
     }
@@ -1025,8 +1059,13 @@ export class TextTyping {
 }
 
 /** What a text says as it is drawn. */
-function contentOf({ text, second, emphasis }: Words, source: TextSource): TextContent {
-  const words = keptMoments(source, text);
+function contentOf(
+  state: ProjectState,
+  { text, second, emphasis }: Words,
+  clip: TextClip,
+  standIn?: TextSource,
+): TextContent {
+  const words = momentsWith(state, clip, text, standIn);
   return {
     text,
     ...(second !== "" && { second }),

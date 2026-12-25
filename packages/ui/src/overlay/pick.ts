@@ -1,23 +1,208 @@
 import { isInside, type Point } from "@animaquill/core";
-import type { OverlayScene, Grip, SceneElement } from "./scene-of.ts";
+import { isCovered, isNear } from "./cover.ts";
+import { isInRoundFrame } from "./round-frame.ts";
+import type { Body, OverlayScene, Grip, SceneElement } from "./scene-of.ts";
 
-/** How far from a handle the pointer can be and still grab it, in pixels. A finger needs more. */
+/**
+ * How far from a handle, or from a thin line, the pointer can be and still be on it, in pixels. A
+ * finger needs more.
+ */
 export const REACH = 7;
 const TOUCH_REACH = 16;
+const reachOf = (touch: boolean) => (touch ? TOUCH_REACH : REACH);
+
+/** At most this many scenes are asked at once what is in them, the ones in front first. */
+const MOST_ASKED = 8;
 
 /** What is under the pointer. */
 export interface Hit {
-  /** A grip, or `body <clip>`, see `OverlaySnapshot`. */
+  /** A grip, `element <clip> <id>` or `body <clip>`, see `OverlaySnapshot`. */
   readonly what: string;
   readonly cursor: string;
-  /** The grip, if it is one. */
+  /** The grip, if it is one, or the one that moves the element. */
   readonly grip?: Grip;
-  /** The clip, if it is one: pressing it selects it unless it is the one with handles. */
+  /**
+   * The clip, also where the pointer is on an element of its scene: pressing it selects it unless
+   * it is the one with handles.
+   */
   readonly body?: { readonly clip: string; readonly isTarget: boolean };
 }
 
+/** With its clip: two scenes can have something by the same id. */
+const whatOf = ({ clip, id }: SceneElement): string => `element ${clip} ${id}`;
+const whatOfBody = ({ clip }: Pick<Body, "clip">): string => `body ${clip}`;
+
+/** The element that `what` is about, by one of its handles or its frame, see `Hit`. */
+export function elementOf(
+  { elements, ahead }: OverlayScene,
+  what: string | undefined,
+): SceneElement | undefined {
+  if (what === undefined) return undefined;
+  return [...elements, ...ahead].find(
+    (element) => element.grips.includes(what) || whatOf(element) === what,
+  );
+}
+
+/** What has a frame with its name on it while the pointer is on `what`: what a press takes hold of. */
+export function framedBy(
+  scene: OverlayScene,
+  what: string | undefined,
+): { readonly name: string; readonly corners: readonly Point[] } | undefined {
+  const element = elementOf(scene, what);
+  if (element) return element;
+  const body = scene.bodies.find((one) => one.name !== undefined && whatOfBody(one) === what);
+  // One that may turn out to be clear there waits for that, or its frame would come and go.
+  if (body?.name === undefined || (body.isScene && !body.cover)) return undefined;
+  return { name: body.name, corners: body.frame ?? body.corners };
+}
+
+const middleOf = (corners: readonly Point[]): Point => ({
+  x: corners.reduce((sum, { x }) => sum + x, 0) / corners.length,
+  y: corners.reduce((sum, { y }) => sum + y, 0) / corners.length,
+});
+
+/** Whether a frame goes around all of another one, as that of a background does, up to a pixel. */
+function goesAround(frame: readonly Point[], inner: readonly Point[]): boolean {
+  const middle = middleOf(inner);
+  return inner.every(({ x, y }) => {
+    const [dx, dy] = [middle.x - x, middle.y - y];
+    const length = Math.hypot(dx, dy) || 1;
+    return isInside(frame, { x: x + (dx / length) * 2, y: y + (dy / length) * 2 });
+  });
+}
+
+/** Twice the area of a frame, which can be turned. */
+function sizeOf([a, b, , d]: readonly Point[]): number {
+  if (!a || !b || !d) return 0;
+  return Math.abs((b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x));
+}
+
 /**
- * What is under the pointer: a handle first, then the clip with handles, then any clip, front first.
+ * The one of these elements that the pointer is on: of those whose shape it is on the one in front,
+ * which is the later one, as a scene lists them from the back to the front (`aq.object` has `zIndex`
+ * for that); where it is only in the corners that they round off, the one in front there. But what
+ * is all within the frame of that one, as what somebody holds, is what people mean when they point
+ * at it: nothing else of it could be pointed at. Not where the scene says that it is further back:
+ * then it is hidden behind that one, and nobody sees it there.
+ */
+function pointedAt(elements: readonly SceneElement[], pointer: Point): SceneElement | undefined {
+  const within = elements.filter(({ corners }) => isInside(corners, pointer));
+  const on = within.filter(({ corners, round }) => isInRoundFrame(corners, round, pointer));
+  const front = on.at(-1) ?? within.at(-1);
+  if (!front) return undefined;
+  let found = front;
+  let smallest = sizeOf(front.corners);
+  for (const element of on) {
+    if (element.zIndex < front.zIndex) continue;
+    const size = sizeOf(element.corners);
+    // Only a smaller one: of two of a size the one in front stays.
+    if (size >= sizeOf(front.corners) || size > smallest) continue;
+    if (!goesAround(front.corners, element.corners)) continue;
+    found = element;
+    smallest = size;
+  }
+  return found;
+}
+
+/**
+ * What a press takes hold of in the scene of a clip: something that has a handle to move it. One
+ * that goes around all of the clip leaves the press to the clip, and keeps its handle.
+ */
+function graspedIn(
+  { clip, corners }: Body,
+  elements: readonly SceneElement[],
+  pointer: Point,
+): SceneElement | undefined {
+  const movable = elements.filter(
+    (element) => element.clip === clip && element.move && !goesAround(element.corners, corners),
+  );
+  return pointedAt(movable, pointer);
+}
+
+/** What a press on a clip takes hold of: something in its scene, or else all of it. */
+function bodyHit(
+  body: Body,
+  isTarget: boolean,
+  elements: readonly SceneElement[],
+  pointer: Point,
+): Hit {
+  const on = { clip: body.clip, isTarget };
+  const element = graspedIn(body, elements, pointer);
+  if (element?.move) return { what: whatOf(element), cursor: "move", grip: element.move, body: on };
+  const isFramed = isTarget || body.name !== undefined;
+  return { what: whatOfBody(body), cursor: isFramed ? "move" : "default", body: on };
+}
+
+/**
+ * Whether a clip has something where the pointer is: this is what each press, click and menu goes
+ * by, so that what is behind it can be reached where it is clear. Of a scene that is something it
+ * said the place of, or what its picture shows there, of a text its lines, and of anything else all
+ * of its frame. Undefined for a scene whose picture is not known yet, which may have something
+ * anywhere.
+ */
+function hasSomethingAt(
+  body: Body,
+  { elements, ahead }: OverlayScene,
+  pointer: Point,
+  touch: boolean,
+): boolean | undefined {
+  const { clip, corners, lines, isScene, cover } = body;
+  if (!isInside(corners, pointer)) return false;
+  const reach = reachOf(touch);
+  if (lines) return lines.some((line) => isNear(line, pointer, reach));
+  if (!isScene) return true;
+  // What goes around all of the clip, as all that is in it does, says nothing about this place.
+  const isOn = (element: SceneElement) =>
+    element.clip === clip &&
+    isInRoundFrame(element.corners, element.round, pointer) &&
+    !goesAround(element.corners, corners);
+  return (
+    elements.some(isOn) || ahead.some(isOn) || (cover && isCovered(cover, corners, pointer, reach))
+  );
+}
+
+/**
+ * Whether a clip has something over most of the picture, as a background, a grain or a vignette does.
+ * A scene that fills the picture with a few words on it does not: it does as far as nobody knows yet.
+ */
+const isAllOver = ({ fills, lines, cover }: Body): boolean =>
+  fills && !lines && (cover?.isMost ?? true);
+
+/** Whether it is what other things are in front of, rather than one of them. */
+const isBackground = (body: Body): boolean => isAllOver({ ...body, fills: body.isLarge });
+
+/**
+ * Whether people work in the picture with this clip, rather than in a frame that they see: it covers
+ * the picture, or most of it with something only here and there, as a title does that was moved a
+ * bit. `undefined` while nobody knows what it shows.
+ */
+const isOpen = ({ fills, isLarge, isScene, cover }: Body): boolean | undefined =>
+  fills || (isLarge && isScene === true && cover && !cover.isMost);
+
+/**
+ * The clip that people see where the pointer is, which is within the frame of the one with handles:
+ * the first from the front that has something there. What is all over the picture in front of that
+ * one stays out of it, or nothing behind it could be worked on. What is behind that one counts where
+ * it is clear there, see `isOpen`.
+ */
+function seenAt(scene: OverlayScene, pointer: Point, touch: boolean): Body | undefined {
+  const { bodies, target } = scene;
+  let isBehind = false;
+  for (const body of bodies) {
+    if (body.clip === target?.clip) {
+      isBehind = true;
+      if (!isOpen(body)) return body;
+    } else if (!isBehind && isAllOver(body)) continue;
+    if (hasSomethingAt(body, scene, pointer, touch) !== false) return body;
+  }
+  return undefined;
+}
+
+/**
+ * What is under the pointer: a handle first, then the clip with handles, then the first clip from
+ * the front that has something there, and of a clip what there is of its scene. Where people work in
+ * the picture with the clip with handles (`isOpen`), what they see there goes first, in front of it
+ * or behind where it is clear, but for a place where there is only a background to see.
  * The anchor starts in the middle of the picture, which is where people take hold of it to move it.
  * So it lets the pointer through, unless `anchors` says that people work with it.
  */
@@ -27,7 +212,7 @@ export function pickAt(
   { touch, anchors }: { readonly touch: boolean; readonly anchors: boolean },
 ): Hit | undefined {
   let best: Grip | undefined;
-  let nearest = touch ? TOUCH_REACH : REACH;
+  let nearest = reachOf(touch);
   for (const grip of scene.grips) {
     if (grip.role === "anchor" && !anchors) continue;
     const distance = Math.hypot(grip.at.x - pointer.x, grip.at.y - pointer.y);
@@ -38,35 +223,130 @@ export function pickAt(
     }
   }
   if (best) return { what: best.id, cursor: best.cursor, grip: best };
-  const { target } = scene;
+  const { target, elements, ahead, bodies } = scene;
   if (target && isInside(target.corners, pointer)) {
-    return {
-      what: `body ${target.clip}`,
-      cursor: "move",
-      body: { clip: target.clip, isTarget: true },
-    };
+    // The same as a click goes to, so that what lights up is what either of them takes hold of.
+    const seen = isOpen(target) ? seenAt(scene, pointer, touch) : undefined;
+    if (seen && seen.clip !== target.clip) {
+      const hit = bodyHit(seen, false, ahead, pointer);
+      if (hit.grip || !isBackground(seen)) return hit;
+    }
+    return bodyHit(target, true, elements, pointer);
   }
-  const body = scene.bodies.find(({ corners }) => isInside(corners, pointer));
-  if (!body) return undefined;
-  return {
-    what: `body ${body.clip}`,
-    cursor: "default",
-    body: { clip: body.clip, isTarget: false },
-  };
+  const body = bodies.find((one) => hasSomethingAt(one, scene, pointer, touch) !== false);
+  return body && bodyHit(body, false, ahead, pointer);
 }
 
 /**
- * The element of the scene with handles that is under the pointer, whose hit is `what`: the one its
- * handle is of, else the front one the pointer is in, as far as nothing else is over the clip there.
+ * Whether it may turn out that the pointer is not on this after all, or not on nothing, but on
+ * something else there, as nobody knows yet all that a scene has there which would go first: its
+ * picture is not known, or shows nothing there, or only a background, where the scene can still say
+ * that something of it is.
  */
-export function elementAt(
-  { elements, target }: OverlayScene,
+export function isUnsure(
+  scene: OverlayScene,
+  pointer: Point,
+  hit: Hit | undefined,
+  touch: boolean,
+): boolean {
+  const { bodies, target } = scene;
+  const body = hit?.body;
+  // A handle is on top of everything, and so is all within the frame of the clip with handles.
+  if (hit && (!body || (body.isTarget && target && isOpen(target) === false))) return false;
+  let isInFront = target !== undefined && isInside(target.corners, pointer);
+  for (const one of bodies) {
+    if (one.clip === target?.clip) isInFront = false;
+    const has = hasSomethingAt(one, scene, pointer, touch);
+    if (has === undefined) return true;
+    if (isInFront && isAllOver(one)) continue;
+    // A background leaves the press to the clip with handles, but not what is in it.
+    if (has) return one.isSilent === true && one.clip !== body?.clip;
+    if (one.isSilent && isInside(one.corners, pointer)) return true;
+  }
+  return false;
+}
+
+/**
+ * What a press on this clip takes hold of there in its scene, by what that has said since: only that,
+ * and never a handle, which was not there to be seen when the press began.
+ */
+export function pickInside(
+  { target, elements }: OverlayScene,
+  clip: string,
+  pointer: Point,
+): Hit | undefined {
+  if (target?.clip !== clip) return undefined;
+  const hit = bodyHit(target, true, elements, pointer);
+  return hit.grip && hit;
+}
+
+/**
+ * What people see where the pointer is instead of the clip with handles, which a click selects: a
+ * drag still moves the clip with handles where that has a frame that people see, or where there is
+ * only a background to see.
+ */
+export function insteadOfTarget(
+  scene: OverlayScene,
+  pointer: Point,
+  touch: boolean,
+): string | undefined {
+  const { target } = scene;
+  if (!target || !isInside(target.corners, pointer)) return undefined;
+  const seen = seenAt(scene, pointer, touch)?.clip;
+  return seen === target.clip ? undefined : seen;
+}
+
+/**
+ * The clips whose scenes have to say what is in them and where they have something, to tell what a
+ * press goes to there: all that it may go through, down to what is never clear within its frame.
+ * They are asked together, whatever is known of the ones in front, or that would go back and forth.
+ */
+export function clipsToAsk({ bodies, target }: OverlayScene, pointer: Point): readonly string[] {
+  // See `seenAt`.
+  let isInFront = target !== undefined && isInside(target.corners, pointer);
+  const clips: string[] = [];
+  for (const { clip, corners, fills, isLarge, lines, isScene } of bodies) {
+    if (clips.length === MOST_ASKED) break;
+    if (!isInside(corners, pointer)) continue;
+    if (isInFront && clip === target?.clip) {
+      // It is asked anyway.
+      if (!(isScene ? isLarge : fills && lines)) break;
+      isInFront = false;
+    } else if (isScene) clips.push(clip);
+    else if (!lines && !(isInFront && fills)) break;
+  }
+  return clips;
+}
+
+/** The clip a click selects where the pointer is on `what`, see `Hit`. A handle is of the clip it is on. */
+export function clickedClip(
+  scene: OverlayScene,
   pointer: Point,
   what: string | undefined,
+  touch = false,
+): string | undefined {
+  if (what === undefined) return undefined;
+  const target = scene.target?.clip;
+  if (scene.grips.some(({ id }) => id === what)) return target;
+  const clip = elementOf(scene, what)?.clip ?? what.slice("body ".length);
+  return clip === target ? (insteadOfTarget(scene, pointer, touch) ?? clip) : clip;
+}
+
+/**
+ * The element of a scene that is under the pointer, whose hit is `what`: the one its handle is of,
+ * else the one it is on, as far as nothing else is over the clip there.
+ */
+export function elementAt(
+  scene: OverlayScene,
+  pointer: Point,
+  what: string | undefined,
+  touch = false,
 ): SceneElement | undefined {
-  const held = elements.find(({ grips }) => what !== undefined && grips.includes(what));
-  if (held || !target || what !== `body ${target.clip}`) return held;
-  return elements.findLast(({ corners }) => corners.length > 0 && isInside(corners, pointer));
+  const { elements, grips, target } = scene;
+  const held = elementOf(scene, what);
+  if (grips.some(({ id }) => id === what)) return held;
+  if (clickedClip(scene, pointer, what, touch) !== (held?.clip ?? target?.clip)) return undefined;
+  return held ?? pointedAt(elements, pointer);
 }
 
 /** The box around points. */

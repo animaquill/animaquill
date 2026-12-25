@@ -465,8 +465,9 @@ describe("trying again", () => {
     addClip();
     const sounds = make();
     await settle();
-    runs[0]?.finish({ ok: false, reason: "silent" });
+    runs[0]?.finish({ ok: false, reason: "time" });
     await settle();
+    expect(sounds.stateOf(clip())).toEqual({ state: "failed", reason: "time" });
     sounds.retry(clip());
     await settle();
     expect(runs).toHaveLength(2);
@@ -474,6 +475,66 @@ describe("trying again", () => {
     runs[1]?.finish(silence());
     await settle();
     expect(sounds.stateOf(clip())).toEqual({ state: "ready" });
+  });
+
+  it("makes all that failed again, and leaves the others as they are", async () => {
+    const { make, runs, addSound, addClip, clip } = await setup();
+    addSound();
+    for (const [index, id] of ["a", "b", "c"].entries()) addClip(id, "s", 1 + index, `${index}`);
+    const sounds = make();
+    for (const [index, reason] of (["time", undefined, "error"] as const).entries()) {
+      await settle();
+      runs[index]?.finish(reason ? { ok: false, reason } : silence());
+    }
+    await settle();
+    expect(["a", "b", "c"].map((id) => sounds.stateOf(clip(id))?.state)).toEqual([
+      "failed",
+      "ready",
+      "failed",
+    ]);
+    sounds.retryFailed();
+    for (const index of [3, 4]) {
+      await settle();
+      runs[index]?.finish(silence());
+    }
+    await settle();
+    expect(runs).toHaveLength(5);
+    expect(["a", "b", "c"].map((id) => sounds.stateOf(clip(id))?.state)).toEqual([
+      "ready",
+      "ready",
+      "ready",
+    ]);
+  });
+
+  it("starts one over by itself when nothing was heard from where it runs", async () => {
+    const { make, runs, addSound, addClip, clip, messages } = await setup();
+    addSound();
+    addClip();
+    const sounds = make();
+    await settle();
+    runs[0]?.finish({ ok: false, reason: "silent" });
+    await settle();
+    expect(runs).toHaveLength(2);
+    expect(sounds.stateOf(clip())).toEqual({ state: "making" });
+    runs[1]?.finish(silence());
+    await settle();
+    expect(sounds.stateOf(clip())).toEqual({ state: "ready" });
+    expect(messages.failed).not.toHaveBeenCalled();
+  });
+
+  it("does that once, and then says so", async () => {
+    const { make, runs, addSound, addClip, clip, messages } = await setup();
+    addSound();
+    addClip();
+    const sounds = make();
+    for (const index of [0, 1]) {
+      await settle();
+      runs[index]?.finish({ ok: false, reason: "silent" });
+    }
+    await settle();
+    expect(runs).toHaveLength(2);
+    expect(sounds.stateOf(clip())).toEqual({ state: "failed", reason: "silent" });
+    expect(messages.failed).toHaveBeenCalledExactlyOnceWith("s", "silent");
   });
 
   it("does nothing for a sound that did not fail", async () => {

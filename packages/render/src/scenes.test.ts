@@ -17,6 +17,7 @@ import {
   SceneLayers,
   viewOf,
   type Host,
+  type SceneLayersOptions,
 } from "./scenes.ts";
 import { StillFailed, type StillFailure } from "./still.ts";
 
@@ -191,7 +192,10 @@ const CONTENT: Extract<ToCompositor, { type: "scene-files" }> = {
   assets: new Map(),
 };
 
-function setup(setupMessage: Partial<Extract<ToCompositor, { type: "setup" }>> = {}) {
+function setup(
+  setupMessage: Partial<Extract<ToCompositor, { type: "setup" }>> = {},
+  more: Partial<SceneLayersOptions> = {},
+) {
   const hosts: FakeHost[] = [];
   const sent: FromCompositor[] = [];
   const redraw = vi.fn();
@@ -216,6 +220,9 @@ function setup(setupMessage: Partial<Extract<ToCompositor, { type: "setup" }>> =
       graces.push(grace);
       return () => graces.splice(graces.indexOf(grace), 1);
     },
+    // Only a browser can look at a picture.
+    cover: () => undefined,
+    ...more,
   });
   scenes.handle({
     type: "setup",
@@ -334,15 +341,32 @@ describe("where the objects of a scene are", () => {
     const { scenes, hosts } = setup();
     scenes.follow(planOf(layer("a"), layer("b")), 12);
     scenes.handle(CONTENT);
-    scenes.handle({ type: "handles", layer: "b" });
+    scenes.handle({ type: "handles", layers: ["b"] });
     expect(hosts.map(({ asked }) => asked)).toEqual([[false], [true]]);
-    scenes.handle({ type: "handles", layer: null });
+    scenes.handle({ type: "handles", layers: [] });
     expect(hosts[1]?.asked).toEqual([true, false]);
+  });
+
+  it("is asked of several clips at a time, each on its own", () => {
+    const { scenes, hosts, sent } = setup();
+    scenes.follow(planOf(layer("a"), layer("b")), 12);
+    scenes.handle(CONTENT);
+    scenes.handle({ type: "handles", layers: ["a", "b"] });
+    expect(hosts.map(({ asked }) => asked.at(-1))).toEqual([true, true]);
+    hosts[0]?.options.onHandles?.(1, []);
+    hosts[1]?.options.onHandles?.(1, []);
+    const from = () =>
+      sent.flatMap((message) => (message.type === "scene-handles" ? [message.layer] : []));
+    expect(from()).toEqual(["a", "b"]);
+    scenes.handle({ type: "handles", layers: ["b"] });
+    expect(hosts.map(({ asked }) => asked.at(-1))).toEqual([false, true]);
+    hosts[0]?.options.onHandles?.(1, []);
+    expect(from()).toEqual(["a", "b"]);
   });
 
   it("is asked of a scene that starts after the clip wanted it", () => {
     const { scenes, hosts } = setup();
-    scenes.handle({ type: "handles", layer: "a" });
+    scenes.handle({ type: "handles", layers: ["a"] });
     scenes.follow(planOf(layer("a")), 12);
     scenes.handle(CONTENT);
     expect(hosts[0]?.asked).toEqual([true]);
@@ -350,7 +374,7 @@ describe("where the objects of a scene are", () => {
 
   it("goes to the editor with the clip and the state it is of, as long as that clip wants it", () => {
     const { scenes, hosts, sent } = showing();
-    scenes.handle({ type: "handles", layer: "a" });
+    scenes.handle({ type: "handles", layers: ["a"] });
     hosts[0]?.options.onHandles?.(60, [{ object: "arm" }]);
     expect(sent).toContainEqual({
       type: "scene-handles",
@@ -359,10 +383,252 @@ describe("where the objects of a scene are", () => {
       frame: 60,
       handles: [{ object: "arm" }],
     });
-    scenes.handle({ type: "handles", layer: null });
+    scenes.handle({ type: "handles", layers: [] });
     const before = sent.length;
     hosts[0]?.options.onHandles?.(61, []);
     expect(sent).toHaveLength(before);
+  });
+});
+
+describe("where the picture of a scene has something", () => {
+  /** Two clips with a scene at 12 seconds, which is their frame 60, and what is said of them. */
+  function asked(...layers: string[]) {
+    let now = 1000;
+    /** How long it takes to look at a picture. */
+    let takes = 1;
+    const later: { readonly run: () => void; readonly at: number }[] = [];
+    const looked: unknown[] = [];
+    const context = setup(
+      {},
+      {
+        cover: (picture) => {
+          looked.push(picture);
+          now += takes;
+          return { columns: 1, rows: 1, cells: Uint8Array.of(looked.length) };
+        },
+        now: () => now,
+        later: (run, ms) => {
+          const timer = { run, at: now + ms };
+          later.push(timer);
+          return () => void later.splice(later.indexOf(timer), 1);
+        },
+      },
+    );
+    const { scenes, sent } = context;
+    const plan = planOf(layer("a"), layer("b"));
+    scenes.follow(plan, 12);
+    scenes.handle(CONTENT);
+    if (layers.length > 0) scenes.handle({ type: "handles", layers });
+    // That there is no picture yet is no news.
+    sent.length = 0;
+    return {
+      ...context,
+      plan,
+      looked,
+      setTakes: (ms: number) => (takes = ms),
+      /** Time goes on, and what was to run by then runs. */
+      pass: (ms: number) => {
+        now += ms;
+        for (const timer of later.filter(({ at }) => at <= now)) {
+          later.splice(later.indexOf(timer), 1);
+          timer.run();
+        }
+      },
+      ask: (...ids: string[]) => scenes.handle({ type: "handles", layers: ids }),
+      /** Which look at a picture each clip was told, with its frame. */
+      covers: (id = "a") =>
+        sent.flatMap((message) =>
+          message.type === "scene-cover" && message.layer === id
+            ? [[message.frame, message.cover?.cells[0]]]
+            : [],
+        ),
+    };
+  }
+
+  it("is said at once of the clips that are asked, and of each picture after that", () => {
+    const { hosts, ask, covers, pass, looked, sent } = asked();
+    const [a, b] = hosts;
+    a?.picture(60);
+    b?.picture(60);
+    expect(looked).toEqual([]);
+    ask("a");
+    expect(covers()).toEqual([[60, 1]]);
+    expect(covers("b")).toEqual([]);
+    expect(sent).toContainEqual(expect.objectContaining({ type: "scene-cover", revision: "r1" }));
+    pass(200);
+    // The same frame again, as when somebody drags something in it.
+    a?.picture(60);
+    expect(covers()).toEqual([
+      [60, 1],
+      [60, 2],
+    ]);
+    ask();
+    pass(200);
+    a?.picture(60);
+    expect(covers()).toHaveLength(2);
+  });
+
+  it("does not take another look for who asks again about the same picture", () => {
+    const { hosts, ask, covers, looked } = asked("a");
+    hosts[0]?.picture(60);
+    ask("a", "b");
+    expect(covers()).toHaveLength(1);
+    ask("b");
+    ask("a", "b");
+    expect(covers()).toEqual([
+      [60, 1],
+      [60, 1],
+    ]);
+    expect(looked).toHaveLength(1);
+  });
+
+  it("is only of the frame it is asked for, not of one from before it got there", () => {
+    const { scenes, plan, hosts, covers, pass } = asked("a");
+    hosts[0]?.picture(60);
+    pass(200);
+    scenes.follow(plan, 13);
+    hosts[0]?.picture(60);
+    hosts[0]?.picture(75);
+    expect(covers()).toEqual([[60, 1]]);
+    hosts[0]?.picture(90);
+    expect(covers()).toEqual([
+      [60, 1],
+      [90, 2],
+    ]);
+  });
+
+  it("is of what people see once it got there without a picture, as where its page is hidden", async () => {
+    const { scenes, plan, hosts, covers, pass, looked } = asked("a");
+    const gotThere = () => new Promise((resolve) => setTimeout(resolve));
+    await gotThere();
+    expect(covers()).toEqual([[60, 0]]);
+    hosts[0]?.picture(60);
+    expect(covers()).toEqual([
+      [60, 0],
+      [60, 1],
+    ]);
+    pass(200);
+    scenes.follow(plan, 13);
+    expect(covers()).toHaveLength(2);
+    await gotThere();
+    // The one from before stays, and needs no other look.
+    expect(covers().at(-1)).toEqual([90, 1]);
+    expect(looked).toHaveLength(1);
+    hosts[0]?.picture(90);
+    expect(covers().at(-1)).toEqual([90, 2]);
+  });
+
+  it("is of all of the frame where something stands in for a picture that never comes", async () => {
+    const { scenes, sent } = setup({ stage: "plain" });
+    scenes.follow(planOf(layer("a")), 12);
+    scenes.handle(CONTENT);
+    scenes.handle({ type: "handles", layers: ["a"] });
+    await new Promise((resolve) => setTimeout(resolve));
+    const cover = { columns: 1, rows: 1, cells: Uint8Array.of(255) };
+    expect(sent.at(-1)).toMatchObject({ type: "scene-cover", layer: "a", frame: 60, cover });
+  });
+
+  it("comes a tenth of a second apart, each clip on its own, and the last one always comes", () => {
+    const { hosts, covers, pass, looked } = asked("a", "b");
+    const [a, b] = hosts;
+    a?.picture(60);
+    for (let step = 0; step < 9; step += 1) {
+      pass(10);
+      a?.picture(60);
+    }
+    expect(covers()).toEqual([[60, 1]]);
+    b?.picture(60);
+    expect(covers("b")).toEqual([[60, 2]]);
+    const last = a?.picture(60);
+    pass(10);
+    expect(covers()).toEqual([
+      [60, 1],
+      [60, 3],
+    ]);
+    expect(looked.at(-1)).toBe(last);
+    pass(1000);
+    expect(covers()).toHaveLength(2);
+  });
+
+  it("comes less often where a look takes long", () => {
+    const { hosts, covers, pass, setTakes } = asked("a");
+    setTakes(60);
+    hosts[0]?.picture(60);
+    hosts[0]?.picture(60);
+    pass(299);
+    expect(covers()).toHaveLength(1);
+    pass(1);
+    expect(covers()).toHaveLength(2);
+  });
+
+  it("is not looked for while it plays, and comes once it stops", () => {
+    const { scenes, plan, hosts, ask, covers, pass, looked } = asked("a");
+    const [a] = hosts;
+    a?.picture(60);
+    a?.picture(60);
+    scenes.handle({ type: "play", seconds: 12, at: 0, rate: 1, jump: true });
+    // Also not the one that was to come.
+    pass(200);
+    a?.picture(61);
+    ask("a", "b");
+    a?.picture(62);
+    expect(looked).toHaveLength(1);
+    scenes.follow(plan, 13);
+    a?.picture(90);
+    scenes.handle({ type: "pause" });
+    expect(covers()).toEqual([
+      [60, 1],
+      [90, 2],
+    ]);
+  });
+
+  it("is of the picture that stayed a little ahead, as of the frame it stopped at", () => {
+    const { scenes, plan, hosts, covers, pass } = asked("a");
+    const host = hosts[0] as FakeHost;
+    scenes.handle({ type: "play", seconds: 12, at: 0, rate: 1, jump: true });
+    host.stateful = true;
+    host.position = 93;
+    host.picture(93);
+    pass(200);
+    scenes.follow(plan, 13);
+    scenes.handle({ type: "pause" });
+    expect(covers()).toEqual([[90, 1]]);
+  });
+
+  it("is of the code that shows, and nothing is said of a clip that is gone", () => {
+    const { scenes, hosts, covers, sent, pass, timers } = asked("a");
+    hosts[0]?.picture(60);
+    pass(200);
+    scenes.follow(planOf(layer("a", { source: source({ revision: "r2" }) })), 12);
+    scenes.handle({ ...CONTENT, revision: "r2" });
+    const next = hosts.at(-1) as FakeHost;
+    next.picture(60);
+    expect(sent.at(-1)).toMatchObject({ type: "scene-cover", revision: "r2", frame: 60 });
+    next.picture(60);
+    scenes.follow(planOf(), 12);
+    for (const run of timers.splice(0)) run();
+    const count = covers().length;
+    pass(200);
+    expect(covers()).toHaveLength(count);
+  });
+
+  it("is not known any more once there is no picture", async () => {
+    const { hosts, covers } = asked("a");
+    hosts[0]?.picture(60);
+    hosts[0]?.fail({ reason: "failed", retrying: false });
+    expect(covers()).toEqual([
+      [60, 1],
+      [60, undefined],
+    ]);
+    // The same once it had got there, where it is turned off.
+    const off = asked("a");
+    off.hosts[0]?.picture(60);
+    await new Promise((resolve) => setTimeout(resolve));
+    off.scenes.handle({ type: "skip", scenes: ["s@r1"] });
+    expect(off.covers()).toEqual([
+      [60, 1],
+      [60, undefined],
+    ]);
   });
 });
 

@@ -86,8 +86,17 @@ declare namespace AnimaQuill {
     readonly presence?: string;
     /** Ids it had before, whose keyframes it takes. */
     readonly aliases?: readonly string[];
-    /** Where it is on the picture: [x, y, width, height], in scene coordinates. */
-    readonly bounds?: (values: Values) => readonly [number, number, number, number];
+    /**
+     * Where it is on the picture: [x, y, width, height], in scene coordinates, and how far its
+     * corners are rounded, 0 without it: half of the short side is all round. What is behind it is
+     * reached in those corners.
+     */
+    readonly bounds?: (values: Values) => readonly [number, number, number, number, number?];
+    /**
+     * What is in front where objects overlap, as in CSS: 0 without it, then the later one, and a
+     * small one all within a larger one before that.
+     */
+    readonly zIndex?: number | ((values: Values) => number);
     /** What people drag on the picture to change it. */
     readonly handles?: (values: Values) => readonly Handle[];
   }

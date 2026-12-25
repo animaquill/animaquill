@@ -58,14 +58,16 @@ function Side({
  * at once, back and forth. Each is a step to undo.
  */
 export function BothChangedDialog({ request }: { readonly request: Request }) {
-  const { dialogs } = useWorkbench();
+  const { dialogs, registrations } = useWorkbench();
   const { t } = useTranslation();
   const { title, store, conflicts, state } = request;
   useSyncExternalStore(store.subscribe, store.getState);
+  // The names of what is in scenes come up when those have run.
+  useSyncExternalStore(registrations.subscribe, registrations.getVersion);
   const dismiss = () => dialogs.answer(undefined);
 
   const rowOf = (conflict: MergeConflict, index: number) => {
-    const row = describeBoth(t, state, conflict);
+    const row = describeBoth(t, state, conflict, registrations);
     const now = sideOf(store, conflict);
     const hasLabels = row.details.some(({ label }) => label !== undefined);
     return (

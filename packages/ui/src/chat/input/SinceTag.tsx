@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useProject, useSession, useWorkbench } from "../../app/context.ts";
+import { FieldLabel } from "../FieldLabel.tsx";
 import { useShownChat } from "../shown.ts";
 import { yoursRow } from "../yours.ts";
 import styles from "./input.module.css";
@@ -121,6 +122,7 @@ function List(props: {
 }) {
   const { since, bare, anchor } = props;
   const { t } = useTranslation();
+  const { keyframes } = useWorkbench();
   const { store } = useSession();
   const state = useProject(store);
   const box = useRef<HTMLDivElement>(null);
@@ -134,7 +136,9 @@ function List(props: {
     element.style.left = `${left}px`;
     element.style.top = `${above >= MARGIN ? above : at.bottom + GAP}px`;
   });
-  const rows = since.slice(0, LISTED).map((change) => yoursRow(t, change, state));
+  const rows = since
+    .slice(0, LISTED)
+    .map((change) => yoursRow(t, change, state, keyframes.describe));
   const more = since.length - rows.length;
   return createPortal(
     <div ref={box} className={styles.sinceList} role="tooltip" data-testid="chat-since-list">
@@ -144,9 +148,9 @@ function List(props: {
             {object}
             {did !== undefined && <span className={styles.sinceDid}>{did}</span>}
           </div>
-          {fields.slice(0, FIELDS).map(({ name, before, after, between }) => (
+          {fields.slice(0, FIELDS).map(({ name, of, before, after, between }) => (
             <div key={name} className={styles.sinceField}>
-              <span>{name}</span>
+              <FieldLabel text={name} of={of} />
               {!bare && after !== undefined && (
                 <span className={styles.sinceValue}>
                   {before !== undefined && `${before} → `}

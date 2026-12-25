@@ -160,6 +160,30 @@ describe("a place that changed in the editor and outside of it", () => {
     expect(all.every(isTakeable)).toBe(true);
   });
 
+  it("names what is in a scene as its code does, also in the numbers", async () => {
+    const { before, conflict } = await both(
+      (store) => run(store, "property.edit", setTo("object.her.scale", 1.25)),
+      ({ properties }) => {
+        properties["object.her.scale"] = 0.5;
+      },
+    );
+    const scale = {
+      path: "scale",
+      name: "大小",
+      type: "number",
+      unit: "ratio",
+      default: 1,
+    } as const;
+    const objects = [{ id: "her", name: "她", properties: [scale] }];
+    const registration = { objects, elements: [], complete: true, params: {} };
+    const registry = { registrationOf: () => ({ registration, exact: true }) };
+    const said = describeBoth(t, before, conflict, registry);
+    expect(said.name).toBe("片段「标题」的“她”的大小");
+    expect(said.details).toEqual([{ ours: "125%", theirs: "50%" }]);
+    // The scene did not run here.
+    expect(describeBoth(t, before, conflict).name).toBe("片段「标题」的scale");
+  });
+
   it("goes to the other side and back, until somebody changes it again", async () => {
     const { store, conflict } = await both(
       (its) => run(its, "property.edit", setTo("param.size", 80)),

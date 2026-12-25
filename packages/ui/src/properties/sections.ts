@@ -27,6 +27,9 @@ function pictureGroupOf(path: string): "transform" | "opacity" | "speed" | undef
 
 const PICTURE_GROUPS = ["transform", "opacity", "speed"] as const;
 
+/** The group of an object that is no built-in kind, such as what a scene registered. */
+export const objectSectionId = (object: string): string => `object:${object}`;
+
 /** An effect folds up by its type: the same for every clip of a kind that has one. */
 export const effectSectionId = (type: string): string => `effect:${type}`;
 
@@ -66,7 +69,7 @@ function sectionsOfObject(object: ObjectDescriptor): readonly PropertySection[] 
     // What nothing here knows, such as what a project writes itself, stays with its object.
     if (rest.length > 0) {
       sections.push({
-        id: `object:${object.id}`,
+        id: objectSectionId(object.id),
         kind: "object",
         object: { ...object, properties: rest },
       });
@@ -83,7 +86,7 @@ function sectionsOfObject(object: ObjectDescriptor): readonly PropertySection[] 
   } else if (object.type === "mix.master") {
     sections.push({ id: "master", kind: "master", object });
   } else {
-    sections.push({ id: `object:${object.id}`, kind: "object", object });
+    sections.push({ id: objectSectionId(object.id), kind: "object", object });
   }
   ofObject.set(object, sections);
   return sections;

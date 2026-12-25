@@ -13,7 +13,7 @@ import { aiMarkOf, aiText } from "../workbench/ai-words.ts";
 import type { Grip, Side } from "./editor.ts";
 import type { BoxSide, OverlayPointer } from "./gestures.ts";
 import { paintOverlay, readOverlayTheme, type OverlayTheme } from "./paint.ts";
-import { boundsOf } from "./pick.ts";
+import { boundsOf, elementOf, framedBy } from "./pick.ts";
 import { usePreviewMenu } from "./PreviewMenu.tsx";
 import { TextTypingLayer } from "./TextTypingLayer.tsx";
 import { typesOnEnter } from "../text/enter.ts";
@@ -43,8 +43,15 @@ function nameOf(t: TFunction, grip: Grip): string {
       return t(`overlay.grip.width.${grip.detail as "e" | "w"}`);
     case "key":
       return t("overlay.grip.key", { time: grip.detail });
-    case "object":
-      return t("overlay.grip.object", { object: grip.object ?? "", handle: grip.detail });
+    case "object": {
+      const plain = { interpolation: { escapeValue: false } };
+      const does = t(`overlay.grip.object.${grip.does ?? "move"}`, {
+        object: grip.object,
+        ...plain,
+      });
+      if (grip.detail === "") return does;
+      return t("overlay.grip.object.one", { does, handle: grip.detail, ...plain });
+    }
     case "rotate":
       return t("overlay.grip.rotate");
     case "anchor":
@@ -53,7 +60,11 @@ function nameOf(t: TFunction, grip: Grip): string {
 }
 
 /** What a handle does, while the pointer is on it. */
-const usageOf = (t: TFunction, { role }: Grip): string => t(`overlay.usage.${role}`);
+function usageOf(t: TFunction, { role, does, isUniform }: Grip): string {
+  if (role !== "object") return t(`overlay.usage.${role}`);
+  if (does === "scale" && !isUniform) return t("overlay.usage.object.scaleBoth");
+  return t(`overlay.usage.object.${does ?? "move"}`);
+}
 
 /**
  * The handles over the picture. The compositor frame below takes no pointer, so everything people do
@@ -162,7 +173,7 @@ export function PreviewOverlay() {
       event.preventDefault();
       return;
     }
-    if (event.key !== "Escape" || !overlay.isDragging) return;
+    if (event.key !== "Escape" || !(overlay.isDragging || overlay.undo())) return;
     event.preventDefault();
     event.stopPropagation();
     overlay.cancel();
@@ -171,6 +182,11 @@ export function PreviewOverlay() {
   const { scene } = snapshot;
   const target = scene.target;
   const targetBox = target && boundsOf(target.corners);
+  // What the pointer is on, unless it is in the list below anyway.
+  const hovered = snapshot.dragging ?? snapshot.hovered;
+  const element = elementOf(scene, hovered);
+  const framed = element && scene.elements.includes(element) ? undefined : framedBy(scene, hovered);
+  const framedBox = framed && framed.corners.length > 0 ? boundsOf(framed.corners) : undefined;
   return (
     <div
       ref={area}
@@ -229,6 +245,31 @@ export function PreviewOverlay() {
             />
           );
         })}
+        {scene.elements.map(({ clip, id, name, corners }) => {
+          if (corners.length === 0) return null;
+          const box = boundsOf(corners);
+          return (
+            <li
+              key={`${clip} ${id}`}
+              aria-label={t("overlay.element", { object: name })}
+              style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+            />
+          );
+        })}
+        {framed && framedBox && (
+          <li
+            aria-label={t("overlay.element", {
+              object: framed.name,
+              interpolation: { escapeValue: false },
+            })}
+            style={{
+              left: framedBox.x,
+              top: framedBox.y,
+              width: framedBox.width,
+              height: framedBox.height,
+            }}
+          />
+        )}
         {scene.grips.map((grip) => (
           <li
             key={grip.id}

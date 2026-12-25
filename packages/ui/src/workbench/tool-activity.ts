@@ -6,6 +6,7 @@ import type { TFunction } from "i18next";
 import type { Tally } from "../chat/change-rows.ts";
 import { summaryOf, type TurnChange } from "../chat/summary.ts";
 import { changeLine } from "../chat/change-line.ts";
+import type { Describe } from "../chat/change-value.ts";
 import type { BridgeWrite } from "../local-ai/bridge/executor.ts";
 import {
   knownTool,
@@ -48,6 +49,8 @@ export interface ToolActivityOptions {
   readonly tallyOf: (origin: string) => Tally | undefined;
   /** What this browser keeps the open project by, for who changed it lately. */
   readonly projectKey: () => string | undefined;
+  /** What clips offer, for the names of things in scenes. */
+  readonly describe?: Describe;
 }
 
 const NO_ENTRIES: readonly ChatEntry[] = [];
@@ -165,12 +168,12 @@ export class ToolActivity {
   }
 
   #tell(batch: ToolBatch): void {
-    const { t, notifications } = this.#options;
+    const { t, notifications, describe } = this.#options;
     const state = this.#store?.getState();
     const tool = toolName(t, batch.client);
     const count = this.#options.tallyOf(batch.origin)?.count ?? batch.changes.length;
     const [first] = batch.changes;
-    const firstText = first ? changeLine(t, first, state) : undefined;
+    const firstText = first ? changeLine(t, first, state, false, 0, describe) : undefined;
     const message =
       firstText === undefined
         ? t("localAi.notice.changedNone", { tool })
@@ -192,9 +195,9 @@ export class ToolActivity {
   async show(origin: string): Promise<void> {
     const batch = this.#batches.get(origin)?.batch;
     if (!batch) return;
-    const { t, dialogs } = this.#options;
+    const { t, dialogs, describe } = this.#options;
     const state = this.#store?.getState();
-    const lines = batch.changes.map((change) => changeLine(t, change, state));
+    const lines = batch.changes.map((change) => changeLine(t, change, state, false, 0, describe));
     await dialogs.confirm({
       title: t("localAi.notice.showTitle", {
         tool: toolName(t, batch.client),

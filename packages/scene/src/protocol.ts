@@ -393,8 +393,8 @@ export type FromScene =
    */
   | { readonly type: "objects-unsure" }
   /**
-   * What the `handles` and `bounds` of the objects of its code said on a frame, by object. Only ever
-   * data, which the editor reads with `readHandles`.
+   * What the `handles`, `bounds` and `zIndex` of the objects of its code said on a frame, by object,
+   * from the back to the front. Only ever data, which the editor reads with `readHandles`.
    */
   | { readonly type: "handles"; readonly frame: number; readonly handles: unknown }
   /** Where elements are, see `elements`. Only ever data, checked by `readFromScene`. */

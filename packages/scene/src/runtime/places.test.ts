@@ -79,6 +79,45 @@ describe("where code objects say they are", () => {
     expect(failures).toHaveLength(1);
   });
 
+  it("are listed from the back to the front, by zIndex and then as they registered", () => {
+    const { places, register } = setup({ "object.hand.up": ramp(0, 2) });
+    const bounds = () => [0, 0, 1, 1];
+    register("front", { properties: { x: 0 }, bounds, zIndex: 1 });
+    register("hand", {
+      properties: { up: 0 },
+      bounds,
+      zIndex: (v: { up: number }) => (v.up > 1 ? 2 : -1),
+    });
+    register("plain", { properties: { x: 0 }, bounds });
+    register("odd", { properties: { x: 0 }, bounds, zIndex: "9" });
+    register("none", { properties: { x: 0 }, bounds, zIndex: () => Number.NaN });
+    const order = (seconds: number) =>
+      places
+        .at(seconds, () => {})
+        .map(({ object, zIndex = 0 }) => (zIndex === 0 ? object : `${object} ${zIndex}`));
+    expect(order(0)).toEqual(["hand -1", "plain", "odd", "none", "front 1"]);
+    expect(order(2)).toEqual(["plain", "odd", "none", "front 1", "hand 2"]);
+  });
+
+  it("counts a zIndex that throws as 0, and says why", () => {
+    const { places, register } = setup();
+    const failures: unknown[] = [];
+    const bounds = () => [0, 0, 1, 1];
+    register("a", { properties: { x: 0 }, bounds, zIndex: 1 });
+    register("b", {
+      properties: { x: 0 },
+      bounds,
+      zIndex: () => {
+        throw new Error("no order");
+      },
+    });
+    expect(places.at(0, (error) => failures.push(error))).toEqual([
+      { object: "b", bounds: [0, 0, 1, 1] },
+      { object: "a", bounds: [0, 0, 1, 1], zIndex: 1 },
+    ]);
+    expect(failures).toHaveLength(1);
+  });
+
   it("gives code a copy of the values, which changes nothing for anybody else", () => {
     const { places, register } = setup();
     const arm = register("arm", {

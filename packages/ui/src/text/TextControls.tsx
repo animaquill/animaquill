@@ -417,7 +417,7 @@ function WordsGroup({ clip: id, readOnly }: { readonly clip: string; readonly re
     const now = textOf(current?.state.clips[id]);
     if (!current || !project || !now) return;
     const before = wordsOf(project, now);
-    const next = sourceWith(now.source, before, { ...before, ...changes });
+    const next = sourceWith(project, now, before, { ...before, ...changes });
     void text.run([
       {
         type: "clip.update",
