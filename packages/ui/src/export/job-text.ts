@@ -32,7 +32,10 @@ export function waitText(t: TFunction, job: ShownJob): string | undefined {
   if (job.paused) return t("export.queue.status.windowClosed");
   if (job.makingSound) return t("export.video.makingSound");
   if (measuring !== undefined) {
-    return t("export.video.measuring", { percent: Math.floor(measuring * 100) });
+    const { done, pass } = measuring;
+    const percent = Math.floor(done * 100);
+    if (pass > 1) return t("export.video.measuringAgain", { pass, percent });
+    return t("export.video.measuring", { percent });
   }
   if (catchingUp !== undefined) {
     return t("export.resume.catchingUp", { percent: Math.floor(catchingUp * 100) });

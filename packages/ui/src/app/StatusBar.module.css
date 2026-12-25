@@ -49,6 +49,13 @@
   background: var(--aq-bg-hover);
 }
 
+/* An icon with words beside it. */
+.unfinished {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 /* How the open project is saved: where it is, and whether that has every change. */
 .saves {
   display: inline-flex;

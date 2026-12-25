@@ -124,7 +124,9 @@ function Row({
       <Icon size={16} className={styles.icon} aria-hidden />
       <div className={styles.body}>
         <div className={styles.head}>
-          <span className={styles.name}>{entry.name}</span>
+          <span className={styles.name} title={entry.name}>
+            {entry.name}
+          </span>
           {elsewhere && projectName && <span className={styles.project}>{projectName}</span>}
         </div>
         {entry.status !== "done" && (

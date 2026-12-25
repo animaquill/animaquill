@@ -1,6 +1,7 @@
 import { StillFailed } from "@animaquill/render";
 import { describe, expect, it } from "vitest";
 import { CELLS, project, setUp, whole } from "./checkup-support.ts";
+import { gainOf, pretended, songMixer, SOUND_SECONDS, speechMixer } from "./loudness-support.ts";
 
 describe("looking a video over", () => {
   it("finds black and silence, with times on the timeline, and says how loud it is", async () => {
@@ -57,6 +58,59 @@ describe("looking a video over", () => {
     const asIs = await checkup.start({ ...whole(project()), levels: false });
     expect(asIs.result?.exported).toBeUndefined();
     expect(asIs.result?.issues?.map(({ kind }) => kind)).toContain("loudness");
+  });
+
+  it("says how loud the file gets where the limiter works, before or then", async () => {
+    const range = { from: 0, to: SOUND_SECONDS };
+    for (const [mixer, now] of [
+      [songMixer(2), -7],
+      [speechMixer(-8), -24],
+    ] as const) {
+      const { checkup } = setUp({ mixer });
+      const { result } = await checkup.start({ ...whole(project()), range });
+      expect(result?.loudness).toBeCloseTo(now, 0);
+      expect(Math.abs((result?.exported ?? NaN) + 14)).toBeLessThan(0.3);
+    }
+  });
+
+  it("measures what does not get loud enough: the limiter takes some of it", async () => {
+    // As loud as it may get is 8.5 dB louder, of which the limiter leaves 7.
+    const { plans, ...sound } = pretended((plan) =>
+      gainOf(plan) === 0
+        ? { integrated: -26, truePeak: -4 }
+        : { integrated: -26 + gainOf(plan) - 1.5, truePeak: -1.51 },
+    );
+    const { checkup } = setUp(sound);
+    const told: number[] = [];
+    checkup.subscribe(() => told.push(checkup.getSnapshot().running?.done ?? 1));
+    const { result } = await checkup.start(whole(project()));
+    expect(result?.loudness).toBe(-26);
+    expect(result?.exported).toBeCloseTo(-19);
+    expect(plans.map(gainOf)).toEqual([0, expect.closeTo(8.5)]);
+    // However often it measures, it only gets further.
+    expect(told).toEqual(told.toSorted((a, b) => a - b));
+  });
+
+  it("says nothing of a change that nobody would see", async () => {
+    // Only the peaks are different in the file: its ceiling is lower than that of the project.
+    const { plans, ...sound } = pretended((plan) =>
+      plan.master?.limit?.ceiling === -1
+        ? { integrated: -14.1, truePeak: -1.01 }
+        : { integrated: -14.14, truePeak: -1.51 },
+    );
+    const { checkup } = setUp(sound);
+    const { result } = await checkup.start(whole(project()));
+    expect(plans).toHaveLength(2);
+    expect(result?.loudness).toBe(-14.1);
+    expect(result?.exported).toBeUndefined();
+  });
+
+  it("measures once where nobody asks what an export makes of it", async () => {
+    const loud = pretended(() => ({ integrated: -8, truePeak: -1.01 }));
+    const { checkup } = setUp(loud);
+    await checkup.start({ ...whole(project()), levels: false });
+    await checkup.start({ ...whole(project()), only: "sound" });
+    expect(loud.plans.map(gainOf)).toEqual([0, 0]);
   });
 
   it("only measures the sound for the mixer, and keeps what was found before", async () => {

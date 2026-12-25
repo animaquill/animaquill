@@ -151,7 +151,7 @@
 - 字幕进不进画面、要不要另存 SRT 是 `ExportRequest.captions`，不写就是进画面。画的计划一律用 `export/captions.ts` 的 `captionedPlan`，否则对话框、抽样和成片会不一样。
 - 人用 `VideoExport.start()`，AI 用 `add()`，走同一条队列。AI 只看得见、停得了自己发起的（`export/ai-exports.ts`），不覆盖已有的文件。
 - AI 等导出只等结果：任务一停就返回，也不占本机 MCP 的调用队列（`exportsOfTask`），否则取消也进不来。
-- 响度先用同一个混音引擎把整段量一遍，增益写进混音计划（`louderMix`，在主输出的限幅之前），不对混好的样本再处理。
+- 响度先用同一个混音引擎把整段量一遍，增益写进混音计划（`louderMix`，在主输出的限幅之前），不对混好的样本再处理。增益和响度不是一直一比一：限幅在原来的混音里或者调完以后会压时，要按调过的混音再量、再修正，否则压着峰值的歌调轻以后会偏响。这些都在 `export/loudness.ts` 的 `fitLoudness`，导出和导出前的检查都从它拿，不要另算。
 - 场景代码出错不会让帧失败（画面停在原来那张），所以导出、检查和对话框的合成器都要接 `heard`（`earsFor`），记进 `export/scene-troubles.ts`。
 
 ## 封面和开始页

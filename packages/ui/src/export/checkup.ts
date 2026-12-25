@@ -15,7 +15,7 @@ import { StillFailed } from "@animaquill/render";
 import { workerMeter, type MeterPort } from "../look/listens.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { ExportCompositor } from "./compositor.ts";
-import { loudnessGain, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
+import { fitLoudness, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
 import { smallPlan } from "./preview-plan.ts";
 import { SceneTroubles, type SceneTrouble } from "./scene-troubles.ts";
 import type { PieceMixer } from "./sound.ts";
@@ -72,7 +72,7 @@ export interface CheckupOptions {
   readonly words: (failure: unknown, state: ProjectState) => string;
 }
 
-/** A picture is worth this much of the progress next to the sound. */
+/** Each time the sound gets measured takes this much of what is left of the progress. */
 const SOUND_SHARE = 0.15;
 /** A glimpse has no side longer than this, in pixels: enough to tell a picture from none. */
 const GLIMPSE_SIDE = 480;
@@ -84,6 +84,14 @@ export const soundOf = (measured: Measured): OutputSound => ({
   silences: measured.silences,
   clips: measured.clips.map(({ from, to }) => ({ from, to })),
 });
+
+/** What there is to say of the sound; nothing where nothing sounds. */
+interface Heard {
+  /** The mix as the project has it. */
+  readonly measured?: Measured;
+  /** The loudness an export makes of it, where it changes it. */
+  readonly exported?: number | undefined;
+}
 
 /** Moments one after another without a picture for the same reason are one thing to look at. */
 function withBroken(
@@ -168,22 +176,34 @@ export class Checkup {
   ): Promise<CheckupResult> {
     const { state, timeline, range, only, levels = true } = request;
     const about = { state, timeline, range };
-    const soundShare = only === "sound" ? 1 : SOUND_SHARE;
     const broken: OutputIssue[] = [];
-    let measured: Measured | undefined;
+    /** How much of all of it is done. */
+    let done = 0;
+    const measure = async (plan: MixPlan) => {
+      const before = done;
+      const share = only === "sound" ? 1 : SOUND_SHARE * (1 - before);
+      const tell = (part: number) => onProgress?.(before + part * share);
+      try {
+        return await this.#measure(plan, request, signal, tell);
+      } finally {
+        done = before + share;
+      }
+    };
+    let heard: Heard = {};
     try {
-      measured = await this.#measure(request, signal, (done) => onProgress?.(done * soundShare));
+      heard = await this.#hear(request, measure);
     } catch (error) {
       if (signal.aborted || only === "sound") throw error;
       broken.push({ kind: "broken", ...range, text: this.#options.words(error, state) });
     }
+    const { measured, exported } = heard;
     const loudness = {
       ...(measured?.integrated !== undefined && { loudness: measured.integrated }),
       ...(measured && Number.isFinite(measured.truePeak) && { truePeak: measured.truePeak }),
     };
     if (only === "sound") return { ...about, ...loudness };
-    const seen = await this.#look(request, signal, (done) =>
-      onProgress?.(soundShare + done * (1 - soundShare)),
+    const seen = await this.#look(request, signal, (part) =>
+      onProgress?.(done + part * (1 - done)),
     );
     const issues = outputIssues({
       range,
@@ -191,27 +211,36 @@ export class Checkup {
       ...(measured && { sound: soundOf(measured) }),
       target: TARGET_LOUDNESS,
     });
-    const gain = levels && measured ? loudnessGain(measured) : 0;
     // The export brings the whole to the loudness of players by itself: that is no thing to look at.
     const listed = levels ? issues.filter(({ kind }) => kind !== "loudness") : issues;
     return {
       ...about,
       ...loudness,
-      ...(gain !== 0 &&
-        measured?.integrated !== undefined && { exported: measured.integrated + gain }),
+      ...(exported !== undefined && { exported }),
       issues: [...broken, ...seen.broken, ...listed].toSorted((a, b) => a.from - b.from),
     };
   }
 
+  /** Measures the mix as the project has it, and finds out what an export makes of its loudness. */
+  async #hear(
+    { state, timeline, range, only, levels = true }: CheckupRequest,
+    measure: (plan: MixPlan) => Promise<Measured>,
+  ): Promise<Heard> {
+    const plan = buildMixPlan(state, timeline);
+    if (!plan.sounds.some(({ start, end }) => start < range.to && end > range.from)) return {};
+    if (only === "sound" || !levels) return { measured: await measure(plan) };
+    const { asIs, loudness } = await fitLoudness(plan, measure);
+    // Only the limiter had something to do, and nobody sees a change in what is said of it.
+    const isSame = loudness?.toFixed(1) === asIs.integrated?.toFixed(1);
+    return { measured: asIs, ...(!isSame && { exported: loudness }) };
+  }
+
   async #measure(
+    plan: MixPlan,
     { state, timeline, range }: CheckupRequest,
     signal: AbortSignal,
     onProgress: (done: number) => void,
-  ): Promise<Measured | undefined> {
-    const plan = buildMixPlan(state, timeline);
-    if (!plan.sounds.some(({ start, end }) => start < range.to && end > range.from)) {
-      return undefined;
-    }
+  ): Promise<Measured> {
     const meter = (this.#options.meter ?? workerMeter)({
       rate: MIX_SAMPLE_RATE,
       channels: MIX_CHANNELS,

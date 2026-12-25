@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { SoundMeter } from "@animaquill/audio/meter";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Download, Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
@@ -73,11 +74,14 @@ function projectFolder(
   more: {
     readonly pictures?: readonly Clip[];
     readonly heard?: number;
+    /** How loud the tone is, up to 1. */
+    readonly level?: number;
     /** The page of a scene that covers the picture. */
     readonly scene?: string;
   } = {},
 ): string {
-  const { pictures = [color("back", 0, seconds, "#208040")], heard = seconds } = more;
+  const back = color("back", 0, seconds, "#208040");
+  const { pictures = [back], heard = seconds, level = 0.05 } = more;
   const square = color("square", 0, seconds, "#ff0000", {
     "transform.width": 200,
     "transform.height": 200,
@@ -118,7 +122,7 @@ function projectFolder(
   const asset = { name: "测试音", kind: "audio", path: "assets/tone.wav" };
   written.set("assets.json", JSON.stringify({ assets: { tone: asset } }));
   const root = join(mkdtempSync(join(tmpdir(), "animaquill-output-")), "项目");
-  for (const [name, text] of [...written, ["assets/tone.wav", tone(heard, 0.05)] as const]) {
+  for (const [name, text] of [...written, ["assets/tone.wav", tone(heard, level)] as const]) {
     mkdirSync(dirname(join(root, name)), { recursive: true });
     writeFileSync(join(root, name), text);
   }
@@ -200,6 +204,30 @@ async function goAndGet(page: Page): Promise<{ readonly name: string; readonly f
 const green = ([r = 0, g = 0, b = 0]: readonly number[]) => g > 90 && r < 90 && b < 110;
 const black = (pixel: readonly number[]) => Math.max(...pixel) < 24;
 
+/** How loud the sound of a file is, in LUFS, once it is decoded. */
+async function loudnessOf(page: Page, file: Buffer): Promise<number> {
+  const decoded = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const heard = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(bytes.buffer);
+    return Array.from({ length: 2 }, (_, side) => {
+      const samples = new Uint8Array(heard.getChannelData(side).slice().buffer);
+      let text = "";
+      for (let at = 0; at < samples.length; at += 8192) {
+        text += String.fromCharCode(...samples.subarray(at, at + 8192));
+      }
+      return btoa(text);
+    });
+  }, file.toString("base64"));
+  const sides = decoded.map((base64) => {
+    const { buffer } = Uint8Array.from(Buffer.from(base64, "base64"));
+    return new Float32Array(buffer);
+  });
+  const seconds = (sides[0]?.length ?? 0) / 48_000;
+  const meter = new SoundMeter({ rate: 48_000, channels: 2, seconds });
+  meter.push(sides);
+  return meter.result().integrated ?? NaN;
+}
+
 /** Levels and lengths a listener hears: the root mean square of the sound, in dB. */
 async function levelOf(page: Page, file: Buffer): Promise<number> {
   return page.evaluate(async (base64) => {
@@ -246,7 +274,7 @@ test("two presses make the file, and what the dialog said of it is so", async ({
   await expect(exportButton(page)).toHaveAttribute("data-state", "done");
   await exportButton(page).click();
   await expect(dialog(page)).toContainText("1280×720 · 0:03");
-  await expect(dialog(page)).toContainText(/−?-?1[34]\.\d LUFS/u);
+  await expect(dialog(page)).toContainText("-14.0 LUFS");
   await expect(dialog(page)).toContainText("没有发现问题");
   await page.keyboard.press("Escape");
   await expect(exportButton(page)).toHaveAttribute("data-state", "idle");
@@ -405,6 +433,25 @@ test("looking it over first lists what to look at, and goes there", async ({ pag
   await expect(content(page, "preview").locator("output")).toHaveText("0:02/00");
 });
 
+test("a mix that the limiter of the project holds gets to −14 LUFS, as looking it over says", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // The limiter takes a decibel off this, and nothing once the export has made it quieter.
+  await open(page, projectFolder(4, { level: 1 }));
+  await page.locator("header").getByRole("button", { name: "文件", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem", { name: "检查成片" }).click();
+  const found = page.getByRole("region", { name: "成片检查" });
+  await expect(found).toContainText(/-1\.\d → -14\.0 LUFS/u, { timeout: 60_000 });
+  await exportButton(page).click();
+  const { file } = await goAndGet(page);
+  const loudness = await loudnessOf(page, file);
+  console.log(`the file has ${loudness.toFixed(2)} LUFS`);
+  expect(Math.abs(loudness + 14)).toBeLessThan(0.3);
+  await exportButton(page).click();
+  await expect(dialog(page)).toContainText("-14.0 LUFS");
+});
+
 /** A square that moves across, whose code fails 1.2 seconds in: it stands still from there on. */
 const FAILING = `<!doctype html><style>body{margin:0}
 #box{position:absolute;top:200px;width:120px;height:120px;background:#fff}</style>
@@ -444,7 +491,7 @@ test("a scene whose code fails is no video without problems, wherever people loo
     timeout: 60_000,
   });
   // It says what an export makes of the sound, not only that it is quiet now.
-  await expect(found).toContainText(/-\d+\.\d → -1[34]\.\d LUFS/u);
+  await expect(found).toContainText(/-\d+\.\d → -14\.0 LUFS/u);
   await shoot(page, "scene-3-check");
 
   // What the preview saw go wrong is in the way of the next one right as the dialog opens.

@@ -11,7 +11,6 @@ import {
   buildMixPlan,
   buildRenderPlan,
   GLIMPSE_SECONDS,
-  louderMix,
   outputIssues,
   outputSize,
   showsAt,
@@ -100,7 +99,7 @@ import {
 } from "./sound.ts";
 import { captionFileOf, captionedPlan, hasCaptions } from "./captions.ts";
 import { coverPicture } from "./cover-picture.ts";
-import { LOUDNESS_CEILING, loudnessGain, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
+import { exportedMix, fitLoudness, measureMix, TARGET_LOUDNESS } from "./loudness.ts";
 import { FRAME_TOLERANCE, framesOf } from "./frames.ts";
 import { missingIn } from "./issues.ts";
 import { PieceWriter, writeTracks } from "./pieces.ts";
@@ -312,8 +311,11 @@ export interface VideoJob {
   readonly writing?: boolean;
   /** How much of that is done, 0 to 1. */
   readonly written?: number;
-  /** The sound is measured before it starts, this much of the way. */
-  readonly measuring?: number;
+  /**
+   * The sound is measured before it starts, this much of the way; more than once where the limiter
+   * works, see `fitLoudness`.
+   */
+  readonly measuring?: { readonly done: number; readonly pass: number };
   /** The sound catches up, after a reload, this much of the way. */
   readonly catchingUp?: number;
   /** Code makes a sound that comes next, and the picture waits for it. */
@@ -2119,23 +2121,28 @@ export class VideoExport {
             seconds: range.to - range.from,
           });
         if (saved.loudness && gain === undefined) {
-          const measuring = mixerOf(mixPlan);
-          const first = meterOf();
+          let pass = 0;
+          const measure = async (of: MixPlan) => {
+            pass += 1;
+            const measuring = mixerOf(of);
+            const first = meterOf();
+            const tell = (done: number) => this.#measuring(run, { done, pass });
+            try {
+              return await untilAborted(measureMix(measuring, first, range, signal, tell), signal);
+            } finally {
+              measuring.close?.();
+              first.close();
+            }
+          };
           try {
-            const measured = await untilAborted(
-              measureMix(measuring, first, range, signal, (done) => this.#measuring(run, done)),
-              signal,
-            ).catch((error: unknown) => {
-              throw soundFailed(error);
-            });
-            gain = loudnessGain(measured);
+            ({ gain } = await fitLoudness(mixPlan, measure));
+          } catch (error) {
+            throw soundFailed(error);
           } finally {
-            measuring.close?.();
-            first.close();
             this.#measuring(run, undefined);
           }
         }
-        const mixer = mixerOf(gain ? louderMix(mixPlan, gain, LOUDNESS_CEILING) : mixPlan);
+        const mixer = mixerOf(gain === undefined ? mixPlan : exportedMix(mixPlan, gain));
         const hears = (meter = meterOf());
         const metered: PieceMixer = {
           mix: async (from, length) => {
@@ -2474,13 +2481,13 @@ export class VideoExport {
   }
 
   /** The sound gets measured, and nothing is encoded meanwhile, so that does not count. */
-  #measuring(run: object, done: number | undefined): void {
+  #measuring(run: object, measuring: VideoJob["measuring"]): void {
     if (this.#runNow !== run) return;
-    this.#pace?.wait("measuring", done !== undefined, performance.now());
+    this.#pace?.wait("measuring", measuring !== undefined, performance.now());
     const job = this.#job;
     if (!job) return;
     const { measuring: _, ...rest } = job;
-    this.#set(done === undefined ? rest : { ...rest, measuring: done });
+    this.#set(measuring === undefined ? rest : { ...rest, measuring });
   }
 
   /**

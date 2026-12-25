@@ -17,6 +17,7 @@
 .toolbar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 4px 8px;
 }
@@ -26,6 +27,7 @@
   color: var(--aq-text);
   font: inherit;
   font-size: var(--aq-font-12);
+  white-space: nowrap;
   background: var(--aq-bg-control);
   box-shadow: var(--aq-control-edge);
   border: 0;
@@ -52,6 +54,7 @@
   margin: 0;
   padding: 0 0 8px;
   list-style: none;
+  container-type: inline-size;
 }
 
 .item {
@@ -111,11 +114,14 @@
   min-width: 0;
 }
 
+/* As much of it as four lines hold: names of one project often only differ at their end. */
 .name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   color: var(--aq-text-strong);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .project {
@@ -196,4 +202,28 @@
 
 .item[data-status="failed"] .bar::-webkit-progress-value {
   background: var(--aq-danger);
+}
+
+/* In a narrow column the words take all of the width, and what people can do goes under them. */
+@container (max-width: 420px) {
+  .item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 6px;
+  }
+
+  /* Beside the name. */
+  .icon {
+    align-self: start;
+    margin-top: calc((1lh - 16px) / 2);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  .actions:empty {
+    display: none;
+  }
 }

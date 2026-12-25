@@ -15,8 +15,8 @@ const list = (page: Page) => page.getByRole("list", { name: "导出列表" });
 const row = (page: Page, name: string) => list(page).getByRole("listitem", { name });
 
 /** A red square going from left to right, in a project with a wide and a tall format. */
-function projectFolder(seconds: number): string {
-  const created = createProject({ name: "队列项目", format: WIDE });
+function projectFolder(seconds: number, called = "队列项目"): string {
+  const created = createProject({ name: called, format: WIDE });
   const project = { ...created, manifest: { ...created.manifest, formats: [WIDE, TALL] } };
   const written = writeProject(project);
   const path = "timelines/main/timeline.json";
@@ -246,6 +246,64 @@ test.describe("the line of exports", () => {
     await shot(page, "queue-done");
   });
 
+  test("gives its words all of a narrow column, with what people can do under them", async ({
+    page,
+  }) => {
+    await open(page, projectFolder(8));
+    await holdAt(page, 30);
+    await startExport(page);
+    await openList(page);
+    const running = row(page, "队列项目-小屏.mp4");
+    await expect(running).toContainText("正在导出");
+    /** Where things are with the list so wide, as it gets by the edge of its column. */
+    const placesAt = async (width: number) => {
+      await list(page).evaluate((element, wide) => {
+        (element as HTMLElement).style.width = `${wide}px`;
+      }, width);
+      const whole = await running.boundingBox();
+      const words = await running.getByRole("status").boundingBox();
+      const pause = await running.getByRole("button", { name: /^暂停/u }).boundingBox();
+      const cancel = await running.getByRole("button", { name: /^取消/u }).boundingBox();
+      if (!whole || !words || !pause || !cancel) throw new Error("Not all of the row is there");
+      return { whole, words, buttons: [pause, cancel] };
+    };
+    for (const width of [200, 280, 360]) {
+      const { whole, words, buttons } = await placesAt(width);
+      // All but the icon, and 8 to either side of everything.
+      expect(words.width).toBeCloseTo(width - 40, 0);
+      for (const button of buttons) {
+        expect(button.y).toBeGreaterThanOrEqual(words.y + words.height);
+        expect(button.x).toBeGreaterThanOrEqual(whole.x);
+        expect(button.x + button.width).toBeLessThanOrEqual(whole.x + whole.width);
+      }
+    }
+    // Where there is room they are beside the words.
+    const { words, buttons } = await placesAt(560);
+    for (const button of buttons) {
+      expect(button.x).toBeGreaterThanOrEqual(words.x + words.width);
+      expect(button.y).toBeLessThan(words.y + words.height);
+    }
+  });
+
+  test("shows a long name to its end, where those of one project differ", async ({ page }) => {
+    const name = "二零二六年冬季周末露营记录第三集山顶日出延时摄影完整版";
+    await open(page, projectFolder(8, name));
+    await holdAt(page, 30);
+    await startExport(page);
+    await openList(page);
+    const shown = row(page, `${name}-小屏.mp4`).getByText(`${name}-小屏.mp4`);
+    for (const width of [200, 421, 600]) {
+      const cut = await shown.evaluate((element, wide) => {
+        (element.closest("ul, ol") as HTMLElement).style.width = `${wide}px`;
+        return (
+          element.scrollHeight - element.clientHeight + element.scrollWidth - element.clientWidth
+        );
+      }, width);
+      expect(cut, `${width} wide`).toBeLessThanOrEqual(0);
+      await shot(page, `queue-long-${width}`);
+    }
+  });
+
   test("pauses at a place to go on from, and goes on to a file like one made in one go", async ({
     page,
   }) => {
@@ -273,6 +331,11 @@ test.describe("the line of exports", () => {
     const paused = row(page, "队列项目-小屏.mp4");
     await expect(paused).toContainText("已暂停 · 第 300 / 900 帧");
     await shot(page, "queue-paused");
+    // The status bar says so in one line, behind its icon.
+    const left = footer(page).getByRole("button", { name: "导出：1 个没完成" });
+    const whole = await left.boundingBox();
+    const icon = await left.locator("svg").boundingBox();
+    expect(whole?.height).toBeLessThan((icon?.height ?? 0) * 2);
     await paused.getByRole("button", { name: /^继续/u }).click();
     await expect(paused).toHaveAttribute("data-status", "done", { timeout: 90_000 });
     const facts = await factsOf(await savedFile(page, "队列项目-小屏.mp4"));

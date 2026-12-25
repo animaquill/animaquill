@@ -166,6 +166,7 @@
       "wrongOutput": "出图的页面交回来的编码数据不对，导出停下了。",
       "retry": "修好以后在“导出”选项卡里点“重试”，设置和保存的位置都不用重新选。",
       "measuring": "正在量声音的响度 {{percent}}%",
+      "measuringAgain": "正在量声音的响度（第 {{pass}} 遍）{{percent}}%",
       "leftBehind": "“{{file}}”没能删掉，里面的内容不完整，请手动删除。"
     },
     "frameAction": "导出当前画面（PNG）",

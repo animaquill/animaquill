@@ -103,7 +103,7 @@ function VideoExportStatus() {
     if (unfinished === 0) return null;
     return (
       <Tip name={t("panel.exports.title")} usage={t("export.queue.idleUsage")}>
-        <button type="button" className={styles.name} onClick={openList}>
+        <button type="button" className={`${styles.name} ${styles.unfinished}`} onClick={openList}>
           <Download size={12} />
           {t("export.queue.idle", { count: unfinished })}
         </button>

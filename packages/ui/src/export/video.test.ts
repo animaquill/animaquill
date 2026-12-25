@@ -29,6 +29,8 @@ import {
 import type { ExportChoice } from "./choice.ts";
 import { framesOf } from "./frames.ts";
 import type { ExportSetup } from "./setup.ts";
+import { localMeter } from "../look/listens.ts";
+import { gainOf, pretended, songMixer, SOUND_SECONDS } from "./loudness-support.ts";
 
 const t = ((key: string, options?: Record<string, unknown>) => {
   const { interpolation: _, ...fields } = options ?? {};
@@ -920,6 +922,45 @@ describe("the sound of a video", () => {
     expect(order.slice(0, second).filter((kind) => kind === "v")).toHaveLength(301);
   });
 
+  it("gets to −14 LUFS from a mix that the limiter of the project holds", async () => {
+    const context = setup({ mixer: songMixer(2), meter: localMeter }, SOUND_SECONDS, true);
+    const passes = new Set<number | undefined>();
+    context.videos.subscribe(() => passes.add(context.videos.getSnapshot()?.measuring?.pass));
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    const [entry] = context.videos.queue.getSnapshot();
+    // Measured of what went into the file. Without a second time it is 1.3 dB too loud.
+    expect(Math.abs((entry?.result?.loudness ?? NaN) + 14)).toBeLessThan(0.3);
+    // People see that it is not the first time.
+    expect(passes).toContain(2);
+  });
+
+  it("stays as the project has it when people want that", async () => {
+    const loud = pretended(() => ({ integrated: -8, truePeak: -1.01 }));
+    const context = setup(loud, 2, true);
+    const running = context.videos.start();
+    await answer(context, { loudness: false });
+    await running;
+    // Only the one that goes into the file, with the limiter of the project.
+    expect(loud.plans.map(gainOf)).toEqual([0]);
+    expect(loud.plans[0]?.master?.limit?.ceiling).toBe(-1);
+  });
+
+  it("has its peaks under the ceiling of an export, also where it is as loud as it should be", async () => {
+    const right = pretended((plan) => ({
+      integrated: -14,
+      truePeak: (plan.master?.limit?.ceiling ?? 0) - 0.01,
+    }));
+    const context = setup(right, 2, true);
+    const running = context.videos.start();
+    await answer(context);
+    await running;
+    // As the project has it, as it would be in the file, and as it goes into it.
+    expect(right.plans.map(gainOf)).toEqual([0, 0, 0]);
+    expect(right.plans.at(-1)?.master?.limit?.ceiling).toBe(-1.5);
+  });
+
   it("stops where the file of a sound is missing, and goes there", async () => {
     const tone = { id: "tone-clip", file: "sha256-tone", start: 1, end: 2, offset: 0, gain: 1 };
     const context = setup(
@@ -1497,8 +1538,8 @@ describe("the window of an export", () => {
 
 describe("an export that stopped halfway", () => {
   /** Exports 20 seconds, which has a place to go on from at 10, and the page goes away at 12. */
-  const crashed = async (sound = false) => {
-    const first = setup({}, 20, sound);
+  const crashed = async (sound = false, changes: Partial<VideoExportOptions> = {}) => {
+    const first = setup(changes, 20, sound);
     first.compositor.crashAt = 360;
     // As from a real encoder: what comes out lags behind what goes in, until it is emptied.
     first.compositor.lag = 2;
@@ -1515,7 +1556,7 @@ describe("an export that stopped halfway", () => {
     await vi.waitFor(() => expect(first.compositor.frames).toHaveLength(360));
     // A page that goes away lets go of what it held.
     first.exports.claimed.clear();
-    const next = setup({}, 20, sound, first);
+    const next = setup(changes, 20, sound, first);
     return { first, next };
   };
 
@@ -1564,6 +1605,23 @@ describe("an export that stopped halfway", () => {
     await offering;
     expect(next.mixed[0]).toEqual({ from: 0, frames: 480_000 });
     expect(next.writer.sounds.map(({ timestamp }) => timestamp)).toEqual([0, 10]);
+  });
+
+  it("has the sound as loud as it was found to have to be, without measuring it again", async () => {
+    // A loud song: its limiter takes a decibel, which it no longer does once the song is quieter.
+    const song = pretended((plan) =>
+      gainOf(plan) === 0
+        ? { integrated: -8, truePeak: -1.01 }
+        : { integrated: -7 + gainOf(plan), truePeak: gainOf(plan) },
+    );
+    const { next } = await crashed(true, song);
+    // As the project has it, at the gain that seemed right, and at the one that is for the file.
+    const [seemed, right] = [expect.closeTo(-6), expect.closeTo(-7)];
+    expect(song.plans.splice(0).map(gainOf)).toEqual([0, seemed, right]);
+    const { offering } = await offered(next, "continue");
+    await offering;
+    expect(next.file.finished).toBe(true);
+    expect(song.plans.map(gainOf)).toEqual([right]);
   });
 
   it("asks before it goes on with a project that changed since", async () => {
