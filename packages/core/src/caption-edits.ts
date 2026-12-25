@@ -47,7 +47,7 @@ import {
 } from "./model.ts";
 import { deepEqual } from "./patch.ts";
 import { oneFrame } from "./ripple-edits.ts";
-import { isOneWord, joinTexts, shareBefore, type SaidWord } from "./text/divide.ts";
+import { isOneWord, isPause, joinTexts, shareBefore, type SaidWord } from "./text/divide.ts";
 import { spokenRanges } from "./text/layout.ts";
 import { wordsAfter, wordsLikeOthers } from "./text/moments.ts";
 import { newCaptionLook } from "./text/caption-place.ts";
@@ -531,6 +531,15 @@ interface Part {
   readonly source: TextSource;
 }
 
+/** Whether two captions follow each other on one clock, as the halves of one that was cut do. */
+function goesOn(before: Part, part: Part): boolean {
+  const zero = ({ clip }: Part) => subtract(clipStart(clip), clipOffset(clip));
+  return (
+    compare(clipEnd(before.clip), clipStart(part.clip)) === 0 &&
+    compare(zero(before), zero(part)) === 0
+  );
+}
+
 /**
  * Whether a caption has its second text only because the one before it was cut: a word that cannot be
  * cut went to both parts whole. They still follow each other on one clock then. A single character
@@ -540,15 +549,76 @@ function isSecondTwice(parts: readonly Part[], index: number): boolean {
   const [before, part] = [parts[index - 1], parts[index]];
   if (!before || !part) return false;
   const { second } = part.source;
-  const zero = ({ clip }: Part) => subtract(clipStart(clip), clipOffset(clip));
   return (
     typeof second === "string" &&
     second === before.source.second &&
     part.source.text !== before.source.text &&
-    compare(clipEnd(before.clip), clipStart(part.clip)) === 0 &&
-    compare(zero(before), zero(part)) === 0 &&
+    goesOn(before, part) &&
     isOneWord(second)
   );
+}
+
+/** A word, or pause, with its moment on the clock of the timeline. */
+interface Told {
+  readonly word: SaidWord;
+  readonly at: Rational;
+}
+
+/** What is being said at a moment: see `speakingAt`. */
+const toldAt = (told: readonly Told[], at: Rational): SaidWord | undefined =>
+  told.reduce<Told | undefined>(
+    (last, one) =>
+      compare(one.at, at) <= 0 && (!last || compare(one.at, last.at) >= 0) ? one : last,
+    undefined,
+  )?.word;
+
+/** Captions one after another, with those together that are parts of one that was cut. */
+function runsOf(parts: readonly Part[]): readonly (readonly Part[])[] {
+  const runs: Part[][] = [];
+  parts.forEach((part, index) => {
+    const before = parts[index - 1];
+    if (before && goesOn(before, part)) runs.at(-1)?.push(part);
+    else runs.push([part]);
+  });
+  return runs;
+}
+
+/**
+ * The words of captions that become one. At every moment the one is lit that was, and none where
+ * none was: a caption that was trimmed can have words that are said while it is not there. They go
+ * to where it starts or ends, or they would light up in the time of another one, and what is still
+ * being said at its end is over with it. The parts of one that was cut have the same time.
+ */
+function mergedWords(parts: readonly Part[]): readonly Told[] {
+  const runs = runsOf(parts).map((run) => {
+    const [first, last] = [run[0] as Part, run.at(-1) as Part];
+    const told = run.flatMap(({ clip, source }) => {
+      const zero = subtract(clipStart(clip), clipOffset(clip));
+      return (source.words ?? []).map((word) => ({ word, at: add(zero, parseTime(word.time)) }));
+    });
+    return { from: clipStart(first.clip), to: clipEnd(last.clip), told };
+  });
+  const all = runs.flatMap(({ from, to, told }, index) => {
+    const next = runs[index + 1];
+    const atStart = toldAt(told, from);
+    const own = told.flatMap((one): readonly Told[] => {
+      const isEarly = index > 0 && compare(one.at, from) < 0;
+      const isLate = next !== undefined && compare(one.at, to) > 0;
+      if (!isEarly && !isLate) return [one];
+      if (isPause(one.word) && one.word !== atStart) return [];
+      return [{ ...one, at: isEarly ? from : to }];
+    });
+    const atEnd = toldAt(own, to);
+    if (!next || !atEnd || isPause(atEnd)) return own;
+    // The next one can start with a word right away.
+    const isOver = compare(to, next.from) < 0 || !toldAt(next.told, next.from);
+    return isOver ? [...own, { word: { text: "", time: "0" }, at: to }] : own;
+  });
+  // One that another comes after at once says nothing: a cut can have left it.
+  return all.filter(({ word, at }, index) => {
+    const next = all[index + 1];
+    return !isPause(word) || !next || compare(next.at, at) !== 0;
+  });
 }
 
 /** What several captions say, one after the other, on the clock of the first of them. */
@@ -566,19 +636,16 @@ function mergedSource(parts: readonly Part[]): TextSource {
     .map((source, index) => (isSecondTwice(parts, index) ? "" : (source.second ?? "")))
     .reduce(joinTexts);
   const emphasis = [...new Set(said.flatMap((source) => source.emphasis ?? []))];
-  const words = parts.flatMap(({ clip, source }) =>
-    (source.words ?? []).map((word) => {
-      const moment = add(subtract(clipStart(clip), clipOffset(clip)), parseTime(word.time));
-      const time = subtract(moment, zero);
-      return { ...word, time: formatTime(compare(time, ZERO) < 0 ? ZERO : time) };
-    }),
-  );
+  const words = mergedWords(parts).map(({ word, at }) => {
+    const time = subtract(at, zero);
+    return { ...word, time: formatTime(compare(time, ZERO) < 0 ? ZERO : time) };
+  });
   return {
     kind: "text",
     text: said.map(({ text }) => text).reduce(joinTexts),
     ...(second !== "" && { second }),
     ...(emphasis.length > 0 && { emphasis }),
-    ...(words.length > 0 && { words }),
+    ...(!words.every(isPause) && { words }),
   };
 }
 
@@ -724,11 +791,11 @@ function replacedIn(source: TextSource, find: string, by: string, keys: readonly
       const ranges = new Map(spokenRanges({ text, words }).map((range) => [range.index, range]));
       const kept = words.flatMap((word, index) => {
         const range = ranges.get(index);
-        if (!range) return [];
+        if (!range) return isPause(word) ? [word] : [];
         const said = after.slice(moved(range.start), moved(range.end)).trim();
         return said === "" ? [] : [{ ...word, text: said }];
       });
-      if (kept.length > 0) next.words = kept;
+      if (!kept.every(isPause)) next.words = kept;
       else delete next.words;
     }
   }

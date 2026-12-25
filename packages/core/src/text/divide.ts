@@ -13,6 +13,19 @@ export interface SaidWord {
   readonly time: string;
 }
 
+/** One without letters says that the word before it is over: nothing is said from its moment on. */
+export const isPause = ({ text }: SaidWord): boolean => text.trim() === "";
+
+/** The word, or pause, that is being said at a moment, as the picture has it: see `speakingAt`. */
+function saidAt(words: readonly SaidWord[], at: Rational): SaidWord | undefined {
+  let said: SaidWord | undefined;
+  for (const word of words) {
+    const time = parseTime(word.time);
+    if (compare(time, at) <= 0 && (!said || compare(time, parseTime(said.time)) >= 0)) said = word;
+  }
+  return said;
+}
+
 /** What a caption says, as far as this looks at it: a text of a string table is no string. */
 export interface Said {
   readonly kind: string;
@@ -110,7 +123,8 @@ function placeByShare(
 }
 
 /** Where words with a moment say that a text gets cut: before the first one said after the cut. */
-function placeByWords(text: string, words: readonly SaidWord[], at: Rational): number | undefined {
+function placeByWords(text: string, all: readonly SaidWord[], at: Rational): number | undefined {
+  const words = all.filter((word) => !isPause(word));
   if (words.length < 2) return undefined;
   const said = words.filter(({ time }) => compare(parseTime(time), at) < 0).length;
   // Each half has a word at least, also when all of them were said before or after the cut.
@@ -143,27 +157,47 @@ function occurrences(text: string, words: readonly string[] | undefined): readon
   return found;
 }
 
-/** The words of each half: one that the cut goes through says a part of it in each. */
+/**
+ * The words of each half: one that the cut goes through says a part of it in each. At every moment
+ * the half that is there has the word lit that was, and none where that one went to the other.
+ */
 function wordsOf(
   text: string,
   words: readonly SaidWord[],
   place: number,
   at: Rational,
 ): readonly [readonly SaidWord[], readonly SaidWord[]] {
-  const ranges = new Map(spokenRanges({ text, words }).map((range) => [range.index, range]));
+  const found = spokenRanges({ text, words });
+  const ranges = new Map(found.map((range) => [range.index, range]));
+  const now = saidAt(words, at);
   const left: SaidWord[] = [];
   const right: SaidWord[] = [];
   words.forEach((word, index) => {
     const range = ranges.get(index);
-    if (!range) (compare(parseTime(word.time), at) < 0 ? left : right).push(word);
+    const last = right.at(-1);
+    // A word that went to the right although it was over before the cut takes its end along.
+    if (isPause(word) && last && compare(parseTime(last.time), parseTime(word.time)) <= 0)
+      right.push(word);
+    // One that goes to the left although it is said after the cut has what is before it there too.
+    else if (!range && found.some((next) => next.index > index && next.start < place))
+      left.push(word);
+    else if (!range) (compare(parseTime(word.time), at) < 0 ? left : right).push(word);
     else if (range.end <= place) left.push(word);
     else if (range.start >= place) right.push(word);
     else {
       left.push({ ...word, text: text.slice(range.start, place).trimEnd() });
-      const time = compare(parseTime(word.time), at) > 0 ? word.time : formatTime(at);
+      const isLater = compare(parseTime(word.time), at) > 0;
+      const time = isLater ? word.time : formatTime(at);
       right.push({ ...word, text: text.slice(place, range.end).trimStart(), time });
+      if (!isLater && now && isPause(now)) right.push({ ...now, time: formatTime(at) });
     }
   });
+  // What was said before the cut and went to the right ended the word before it.
+  const first = right
+    .map(({ time }) => parseTime(time))
+    .reduce((a, b) => (compare(a, b) <= 0 ? a : b), at);
+  const last = compare(first, at) < 0 ? saidAt(left, first) : undefined;
+  if (last && !isPause(last)) left.push({ text: "", time: formatTime(first) });
   return [left, right];
 }
 
@@ -230,7 +264,7 @@ export function divideText<T extends Said>(source: T, cut: TextCut): readonly [T
   if (words && typeof text === "string" && place !== undefined) {
     for (const [side, own] of wordsOf(text, words, place, cut.at).entries()) {
       const half = side === 0 ? left : right;
-      if (own.length > 0) half["words"] = own;
+      if (!own.every(isPause)) half["words"] = own;
       else delete half["words"];
     }
   }

@@ -5,6 +5,7 @@ import {
   main,
   run,
   said,
+  seconds,
   textOf,
   withCaptions,
   wordsOf,
@@ -12,6 +13,8 @@ import {
 import { subtitlesOf } from "./caption-edits.ts";
 import { writeSubtitles } from "./text/subtitles.ts";
 import type { ProjectStore } from "./store.ts";
+import type { ClipState } from "./model.ts";
+import { randomFrom } from "./fuzz-support.ts";
 
 const failure = (store: ProjectStore, type: string, params: object): any => {
   const before = main(store);
@@ -220,7 +223,8 @@ describe("caption.update", () => {
       "好的然后我们接下来看看那个功能怎么用",
     ]) {
       done(store, "caption.update", { items: [{ id: "a", text }] });
-      expect(wordsOf(main(store).clips["a"])).toEqual(words);
+      // Nothing is said any more where those begin.
+      expect(wordsOf(main(store).clips["a"])).toEqual([...words, { text: "", time: "1" }]);
     }
   });
 
@@ -285,6 +289,205 @@ describe("caption.split and caption.merge", () => {
     expect(main(store).clips["a"]).toEqual(was);
     expect(Object.keys(main(store).clips)).toEqual(["a"]);
     expect(inEnglish(store)["a"].text).toBe("Today it is black holes");
+  });
+
+  it("give back what was cut with its pauses, wherever that was", () => {
+    const words = [
+      { text: "风", time: "0" },
+      { text: "停了", time: "0.5" },
+      { text: "", time: "1.5" },
+      { text: "雨", time: "3" },
+      { text: "还在下", time: "3.5" },
+      { text: "", time: "5" },
+    ];
+    for (const at of ["5.25", "6", "6.5", "7", "8", "8.25", "9", "10", "10.75"]) {
+      const store = withCaptions([["a", "5", "6", "风停了雨还在下", { words }]]);
+      const was = main(store).clips["a"];
+      const { id } = done(store, "caption.split", { clip: "a", at });
+      done(store, "caption.merge", { clips: [id, "a"] });
+      expect(main(store).clips["a"], at).toEqual(was);
+    }
+  });
+
+  it("give back what was cut twice, with a pause before the word that a half got early", () => {
+    const cases = [
+      // Only where it is before the word does a pause at the same moment leave it lit.
+      { times: ["0.2", "1", "1", "2"], cuts: ["0.5", "0.8"], back: ["甲", "乙", "丙"] },
+      { times: ["0.5", "1.4", "1.9", "2.2"], cuts: ["1.3", "1.4"], back: ["甲", "", "乙", "丙"] },
+    ] as const;
+    for (const { times, cuts, back } of cases) {
+      const words = ["甲", "", "乙", "丙"].map((text, index) => ({ text, time: times[index] }));
+      const store = withCaptions([["a", "0", "3", "甲乙丙", { words }]]);
+      const { id: b } = done(store, "caption.split", { clip: "a", at: cuts[0] });
+      const { id: c } = done(store, "caption.split", { clip: b, at: cuts[1] });
+      expect(["a", b, c].map((id) => textOf(main(store).clips[id]))).toEqual(["甲", "乙", "丙"]);
+      done(store, "caption.merge", { clips: ["a", b, c] });
+      const kept = words.filter(({ text }) => (back as readonly string[]).includes(text));
+      expect(wordsOf(main(store).clips["a"])).toEqual(kept);
+    }
+  });
+
+  describe("merged with words that have moments", () => {
+    const merged = (a: object, b: object, [from, more]: readonly [string, object] = ["2", {}]) => {
+      const store = withCaptions([
+        ["a", "0", "2", "你好", a],
+        ["b", from, "2", "再见", { ...b }],
+      ]);
+      if (Object.keys(more).length > 0) done(store, "clip.trim", { clip: "b", ...more });
+      done(store, "caption.merge", { clips: ["a", "b"] });
+      return wordsOf(main(store).clips["a"])?.map(({ text, time }) => `${text}@${time}`);
+    };
+    const hello = { words: [{ text: "你好", time: "0.5" }] };
+    const bye = { words: [{ text: "再见", time: "0.25" }] };
+    const paused = (list: typeof hello, ...times: readonly string[]) => ({
+      words: [...list.words, ...times.map((time) => ({ text: "", time }))],
+    });
+
+    it("say nothing from the end of one until the next one is said", () => {
+      expect(merged(hello, { words: [{ text: "再见", time: "0" }] })).toEqual([
+        "你好@0.5",
+        "再见@2",
+      ]);
+      expect(merged(hello, bye)).toEqual(["你好@0.5", "@2", "再见@2.25"]);
+      expect(merged(hello, bye, ["3", {}])).toEqual(["你好@0.5", "@2", "再见@3.25"]);
+      // It was over already.
+      expect(merged(paused(hello, "1"), bye, ["3", {}])).toEqual(["你好@0.5", "@1", "再见@3.25"]);
+      expect(merged({}, bye, ["3", {}])).toEqual(["再见@3.25"]);
+      expect(merged({}, {}, ["3", {}])).toBeUndefined();
+    });
+
+    it("say nothing while the text of one without moments shows", () => {
+      expect(merged(hello, {})).toEqual(["你好@0.5", "@2"]);
+      expect(merged(hello, {}, ["3", {}])).toEqual(["你好@0.5", "@2"]);
+      expect(merged(paused(hello, "1"), {})).toEqual(["你好@0.5", "@1"]);
+      // The end of one that was cut is no other caption.
+      const words = [{ text: "你好", time: "0.5" }];
+      const store = withCaptions([["a", "0", "4", "你好世界", { words }]]);
+      const was = main(store).clips["a"];
+      const { id } = done(store, "caption.split", { clip: "a", at: "2" });
+      expect(wordsOf(main(store).clips[id])).toBeUndefined();
+      done(store, "caption.merge", { clips: ["a", id] });
+      expect(main(store).clips["a"]).toEqual(was);
+    });
+
+    it("leave out pauses of the time that a caption does not show", () => {
+      // It would end the word of the next one.
+      expect(merged(paused(hello, "2.5"), bye)).toEqual(["你好@0.5", "@2", "再见@2.25"]);
+      expect(merged(paused(hello, "2.5"), bye, ["3", {}])).toEqual(["你好@0.5", "@2", "再见@3.25"]);
+      // It would end the word of the one before. What it ended was over from the start.
+      const list = { words: [{ text: "再", time: "0" }, ...paused(bye, "0.5").words.slice(1)] };
+      const later = { words: [...list.words, { text: "见", time: "1.5" }] };
+      expect(merged(hello, later, ["2", { start: "3" }])).toEqual([
+        "你好@0.5",
+        "@2",
+        "再@3",
+        "@3",
+        "见@3.5",
+      ]);
+      // After the last one nothing else is said, so it can be made longer again.
+      expect(merged(hello, paused(bye, "2.5"))).toEqual(["你好@0.5", "@2", "再见@2.25", "@4.5"]);
+    });
+
+    it("light up no word in the time of another caption, of those that were trimmed", () => {
+      const store = withCaptions([
+        [
+          "a",
+          "0",
+          "3",
+          "一二三",
+          { words: Array.from("一二三", (text, at) => ({ text, time: ["0", "1", "2.5"][at] })) },
+        ],
+        [
+          "b",
+          "3",
+          "3",
+          "四五六",
+          { words: Array.from("四五六", (text, at) => ({ text, time: ["0", "0.5", "2"][at] })) },
+        ],
+      ]);
+      done(store, "clip.trim", { clip: "a", end: "2" });
+      done(store, "clip.trim", { clip: "b", start: "4" });
+      done(store, "caption.merge", { clips: ["a", "b"] });
+      expect(wordsOf(main(store).clips["a"])).toEqual(
+        [
+          ["一", "0"],
+          ["二", "1"],
+          ["三", "2"],
+          ["", "2"],
+          ["四", "4"],
+          ["五", "4"],
+          ["六", "5"],
+        ].map(([text, time]) => ({ text, time })),
+      );
+    });
+  });
+
+  it("have the word lit at every moment that was, wherever the captions and their words lie", () => {
+    const isThere = (clip: ClipState, at: number) =>
+      at >= seconds(clip.start) && at < seconds(clip.start) + seconds(clip.duration);
+    /** What the format says is being said: nothing in a pause, before the first word and in a gap. */
+    const litAt = (captions: readonly ClipState[], at: number): string => {
+      const clip = captions.find((one) => isThere(one, at));
+      const zero = seconds(clip?.start ?? "0") - seconds(clip?.offset ?? "0");
+      let lit = { text: "", time: -Infinity };
+      for (const { text, time } of wordsOf(clip) ?? []) {
+        const moment = zero + seconds(time);
+        if (moment <= at && moment >= lit.time) lit = { text, time: moment };
+      }
+      return lit.text;
+    };
+    // None of them right where something starts.
+    const moments = Array.from({ length: 400 }, (_, index) => index * 0.05 + 0.013);
+    const characters = Array.from("甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥天地");
+    for (let seed = 0; seed < 60; seed += 1) {
+      const random = randomFrom(seed);
+      let start = random.int(3);
+      const lines = ["a", "b", "c"].map((id, index) => {
+        const text = characters.slice(index * 8, index * 8 + 2 + random.int(6));
+        const words: { text: string; time: string }[] = [];
+        // In hundredths of a second.
+        let time = random.chance(0.6) ? 0 : random.int(10) * 10;
+        for (const character of random.chance(0.85) ? text : []) {
+          words.push({ text: character, time: String(time / 100) });
+          time += 10 + random.int(12) * 10;
+          if (random.chance(0.25)) words.push({ text: "", time: String(time / 100 - 0.05) });
+        }
+        const [from, length] = [start, 2 + random.int(4)];
+        start += length + (random.chance(0.4) ? 1 : 0);
+        const source = words.length > 0 ? { words } : {};
+        return [id, String(from), String(length), text.join(""), source] as const;
+      });
+      const store = withCaptions(lines);
+      const captions = () => Object.values(main(store).clips);
+      for (const clip of captions()) {
+        const [from, to] = [seconds(clip.start), seconds(clip.start) + seconds(clip.duration)];
+        const trim = (change: object) => done(store, "clip.trim", { clip: clip.id, ...change });
+        if (random.chance(0.3)) trim({ end: String(to - 0.75) });
+        if (random.chance(0.3)) trim({ start: String(from + 0.75) });
+      }
+
+      const before = captions();
+      const whole = before[0] as ClipState;
+      const at = seconds(whole.start) + (seconds(whole.duration) * (1 + random.int(8))) / 9;
+      const { id } = done(store, "caption.split", { clip: "a", at: at.toFixed(2) });
+      const halves = captions().filter((one) => one.id === "a" || one.id === id);
+      for (const moment of moments) {
+        // The word can be in the half that is not there.
+        const own = textOf(halves.find((one) => isThere(one, moment)));
+        const lit = litAt([whole], moment);
+        const wanted = own.includes(lit) ? lit : "";
+        expect(litAt(halves, moment), `${seed} cut at ${at}, ${moment}`).toBe(wanted);
+      }
+      done(store, "caption.merge", { clips: ["a", id] });
+      expect(main(store).clips["a"], `${seed}, whole again`).toEqual(whole);
+
+      done(store, "caption.merge", { clips: ["a", "b", "c"] });
+      const after = captions();
+      expect(
+        moments.map((moment) => litAt(after, moment)),
+        `${seed}, merged`,
+      ).toEqual(moments.map((moment) => litAt(before, moment)));
+    }
   });
 
   it("have a word of the second language once again that was too short to cut", () => {
@@ -373,6 +576,25 @@ describe("caption.replace", () => {
     );
   });
 
+  it("keeps pauses, and none without a word", () => {
+    const words = [
+      { text: "爱因斯坦", time: "0" },
+      { text: "", time: "1" },
+      { text: "说", time: "2" },
+      { text: "", time: "3" },
+    ];
+    const store = withCaptions([["a", "0", "4", "爱因斯坦说", { words }]]);
+    done(store, "caption.replace", { find: "爱因斯坦", with: "牛顿" });
+    expect(wordsOf(main(store).clips["a"])).toEqual([
+      { text: "牛顿", time: "0" },
+      ...words.slice(1),
+    ]);
+    done(store, "caption.replace", { find: "牛顿", with: "" });
+    expect(wordsOf(main(store).clips["a"])).toEqual(words.slice(1));
+    done(store, "caption.replace", { find: "说", with: "" });
+    expect(wordsOf(main(store).clips["a"])).toBeUndefined();
+  });
+
   it("takes signs of patterns as they are", () => {
     const store = withCaptions([["a", "0", "2", "价格 $1 (约)"]]);
     done(store, "caption.replace", { find: "$1 (", with: "$& (" });
@@ -439,8 +661,8 @@ Second
 
   it("takes two hundred in two languages, in one step", () => {
     const store = withCaptions([]);
-    const at = (seconds: number) =>
-      `00:${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")},000`;
+    const at = (second: number) =>
+      `00:${String(Math.floor(second / 60)).padStart(2, "0")}:${String(second % 60).padStart(2, "0")},000`;
     const text = Array.from(
       { length: 200 },
       (_, index) =>

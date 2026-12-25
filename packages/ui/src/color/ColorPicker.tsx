@@ -1,3 +1,4 @@
+import { TRANSPARENT } from "@animaquill/schema";
 import { Pipette } from "lucide-react";
 import {
   useEffect,
@@ -183,6 +184,16 @@ export function ColorPicker(props: ColorPickerProps) {
   // Gone in the middle of a drag: nothing was let go, so nothing is written.
   useEffect(() => () => goBackNow.current(), []);
 
+  /**
+   * A color from the area or the hues. From one that does not show at all, as where there is none
+   * yet, it shows all the way: otherwise people pick colors and nothing happens.
+   */
+  const toned = (next: Partial<PickedColor>): PickedColor => ({
+    ...picked,
+    alpha: picked.alpha || 1,
+    ...next,
+  });
+
   const choose = (next: string) => {
     setPicked(pickedOf(next));
     take(next);
@@ -261,17 +272,18 @@ export function ColorPicker(props: ColorPickerProps) {
           saturation: percent(picked.saturation),
           brightness: percent(picked.brightness),
         })}
-        {...pointing(({ x, y }) => ({ ...picked, saturation: x, brightness: 1 - y }))}
+        {...pointing(({ x, y }) => toned({ saturation: x, brightness: 1 - y }))}
         onKeyDown={(event) => {
           const step = readOnly ? undefined : stepOf(event);
           if (!step) return;
           event.preventDefault();
           event.stopPropagation();
-          show({
-            ...picked,
-            saturation: share(picked.saturation + step.x),
-            brightness: share(picked.brightness + step.y),
-          });
+          show(
+            toned({
+              saturation: share(picked.saturation + step.x),
+              brightness: share(picked.brightness + step.y),
+            }),
+          );
         }}
       >
         <span
@@ -282,11 +294,14 @@ export function ColorPicker(props: ColorPickerProps) {
       <div className={styles.tools}>
         <DropperButton readOnly={readOnly} onPick={props.onPick} onTake={choose} />
         <div className={styles.sliders}>
-          {slider("hue", picked.hue / 360, `${Math.round(picked.hue)}°`, (at) => ({
-            ...picked,
-            // The end is where it starts, and would jump there.
-            hue: Math.min(at * 360, 359.9),
-          }))}
+          {slider("hue", picked.hue / 360, `${Math.round(picked.hue)}°`, (at) =>
+            toned({
+              // The end is where it starts, and would jump there.
+              hue: Math.min(at * 360, 359.9),
+              // No color has none of any hue: the first one people pick is full.
+              ...(color === TRANSPARENT && { saturation: 1, brightness: 1 }),
+            }),
+          )}
           {alpha &&
             slider("alpha", picked.alpha, percent(picked.alpha), (at) => ({
               ...picked,
@@ -302,7 +317,9 @@ export function ColorPicker(props: ColorPickerProps) {
           aria-invalid={(typed !== undefined && parseColor(typed) === undefined) || undefined}
           spellCheck={false}
           readOnly={readOnly}
-          value={typed ?? (value === undefined && !held ? "" : color.slice(0, 7))}
+          value={
+            typed ?? (!held && (value ?? TRANSPARENT) === TRANSPARENT ? "" : color.slice(0, 7))
+          }
           placeholder="#"
           onChange={(event) => setTyped(event.target.value)}
           onFocus={(event) => event.target.select()}
@@ -369,6 +386,7 @@ export function ColorField(props: ColorFieldProps) {
   const [shown, setShown] = useState<string>();
   const [typed, setTyped] = useState<string>();
   const color = shown ?? value?.toLowerCase();
+  const none = color === TRANSPARENT;
   const finish = () => {
     if (typed === undefined) return;
     setTyped(undefined);
@@ -399,8 +417,8 @@ export function ColorField(props: ColorFieldProps) {
           aria-invalid={(typed !== undefined && parseColor(typed) === undefined) || undefined}
           spellCheck={false}
           readOnly={readOnly}
-          placeholder={placeholder}
-          value={typed ?? color ?? ""}
+          placeholder={none ? t("color.none") : placeholder}
+          value={typed ?? (none ? "" : (color ?? ""))}
           onChange={(event) => setTyped(event.target.value)}
           onFocus={(event) => event.target.select()}
           onBlur={finish}

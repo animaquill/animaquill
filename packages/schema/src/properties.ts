@@ -219,8 +219,21 @@ const TEXT_DESCRIBED: Readonly<Record<string, Described>> = {
   "text.second.size": { ...world, min: 1, animatable: false, group: "second" },
   "text.second.color": { type: "color", group: "second" },
   "text.second.gap": { ...world, default: 8, animatable: false, group: "second" },
-  /** With words that have moments: the color of those whose moment came. */
+  /** With words that have moments: the color of the one that is being said, until the next one. */
+  "text.speaking.color": { type: "color", default: TRANSPARENT, group: "spoken" },
+  /** The color of those whose moment came. That of the one being said goes first. */
   "text.spoken.color": { type: "color", default: TRANSPARENT, group: "spoken" },
+  /** How much larger a word gets when its moment comes, before it goes back. */
+  "text.speaking.pop": {
+    type: "number",
+    unit: "ratio",
+    default: 0,
+    min: 0,
+    max: 1,
+    softMax: 0.3,
+    animatable: false,
+    group: "spoken",
+  },
   /** Which part of the picture the text sticks to. `transform.x` and `y` go from there. */
   "text.place": {
     type: "choice",

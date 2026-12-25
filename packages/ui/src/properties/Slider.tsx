@@ -65,28 +65,37 @@ export function Slider(props: SliderProps) {
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; share: number }>(undefined);
   const press = useRef<{ x: number; from: number; moved: boolean }>(undefined);
   const shown = props.follows ? at : (held ?? at);
-  const letGoRef = useRef(onLetGo);
+  const latest = useRef({ onLetGo, onCancel });
   useEffect(() => {
-    letGoRef.current = onLetGo;
+    latest.current = { onLetGo, onCancel };
   });
+  /** Whether it is held, right away: what letting go of it does can take the control away. */
+  const heldNow = useRef(false);
+  const hold = (share: number | undefined) => {
+    heldNow.current = share !== undefined;
+    setHeld(share);
+  };
 
-  // A click that is still waiting is written when the control goes.
+  // The control goes, for example because its row does: a drag is taken back, and a click that is
+  // still waiting is written.
   useEffect(
     () => () => {
+      if (heldNow.current) latest.current.onCancel();
       const pending = waiting.current;
       if (!pending) return;
       clearTimeout(pending.timer);
-      letGoRef.current(pending.share, pending.share);
+      latest.current.onLetGo(pending.share, pending.share);
     },
     [],
   );
 
   const isHeld = held !== undefined;
-  const cancel = useEffectEvent(() => {
-    setHeld(undefined);
+  const takeBack = () => {
+    hold(undefined);
     press.current = undefined;
     onCancel();
-  });
+  };
+  const cancel = useEffectEvent(takeBack);
   // The pointer has it and not the keyboard, so Escape can come from anywhere on the page.
   useEffect(() => {
     if (!isHeld) return;
@@ -121,7 +130,7 @@ export function Slider(props: SliderProps) {
     event.currentTarget.setPointerCapture(event.pointerId);
     const share = shareAt(event.clientX);
     press.current = { x: event.clientX, from: share, moved: false };
-    setHeld(share);
+    hold(share);
     if (!mixed) onMove(share, share);
   };
 
@@ -138,13 +147,13 @@ export function Slider(props: SliderProps) {
     event.preventDefault();
     flush();
     const share = Math.min(Math.max(shown + by, 0), 1);
-    setHeld(share);
+    hold(share);
     onMove(share, at);
   };
 
   const letGo = () => {
     if (held === undefined) return;
-    setHeld(undefined);
+    hold(undefined);
     const pressed = press.current;
     press.current = undefined;
     if (!pressed || pressed.moved) {
@@ -160,7 +169,7 @@ export function Slider(props: SliderProps) {
       share,
       timer: setTimeout(() => {
         waiting.current = undefined;
-        letGoRef.current(share, share);
+        latest.current.onLetGo(share, share);
       }, DOUBLE_CLICK_MS),
     };
   };
@@ -185,14 +194,14 @@ export function Slider(props: SliderProps) {
         const pressed = press.current;
         if (pressed && Math.abs(event.clientX - pressed.x) > CLICK_REACH) pressed.moved = true;
         const share = shareAt(event.clientX);
-        setHeld(share);
+        hold(share);
         if (!mixed || pressed?.moved) onMove(share, pressed?.from ?? at);
       }}
       onPointerUp={letGo}
-      onPointerCancel={() => {
-        setHeld(undefined);
-        press.current = undefined;
-        onCancel();
+      onPointerCancel={takeBack}
+      // Letting go comes first where that is what ended it.
+      onLostPointerCapture={() => {
+        if (press.current) takeBack();
       }}
       onKeyDown={onKeyDown}
       onKeyUp={(event) => {

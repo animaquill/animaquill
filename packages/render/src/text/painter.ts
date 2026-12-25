@@ -1,11 +1,16 @@
 import type { RenderLayer, TextSource } from "@animaquill/core";
 import {
   AT_REST,
+  heldPop,
   isInMotion,
   layoutText,
   motionReach,
+  popReach,
+  popsAt,
+  speakingAt,
   textLookAt,
   textPosesAt,
+  withPops,
   type TextGlyph,
   type TextLayout,
   type TextLook,
@@ -30,6 +35,12 @@ interface Finished {
   /** Where the top left of the box is on the canvas, which is a whole pixel. */
   readonly x: number;
   readonly y: number;
+}
+
+/** Which of the words with moments have been said, and which one is being said, for their colors. */
+interface Told {
+  readonly said: readonly boolean[];
+  readonly speaking?: number | undefined;
 }
 
 interface Kept<T> {
@@ -146,8 +157,7 @@ export class TextPainter {
     const box = { x: 0, y: 0, width: laid.layout.width, height: laid.layout.height };
     const layout = this.#layoutAt(laid, look);
     const reach = this.#reachOf(laid, layout, look);
-    const { motion } = laid.source;
-    return unionOf(box, motion ? grown(reach, motionReach(motion, { layout }, seconds)) : reach);
+    return unionOf(box, grown(reach, this.#movesBy(laid, layout, look, seconds)));
   }
 
   /**
@@ -170,16 +180,14 @@ export class TextPainter {
     const clock = clockOf(layer, seconds);
     const look = textLookAt(layer.channels, clock);
     const grows = isMoving(layer, ["transform.scale"]);
-    const poses = this.#posesOf(layer, laid, look, seconds);
-    // What moves as one is drawn as one: once for all of it, and see-through as one.
-    const whole = poses && asOne(poses, look.background?.shape);
+    const { poses, whole } = this.#posesOf(layer, laid, look, seconds, clock);
     const larger = whole && whole.scale > SHARP_UP_TO ? size * whole.scale : size;
     const wanted = grows || larger !== size ? SCALE_STEP ** Math.ceil(steps(larger)) : size;
     const made =
-      poses && !whole
-        ? this.#compose(laid, look, wanted, clock, { poses, seconds })
-        : whole?.alpha === 0
-          ? undefined
+      whole?.alpha === 0
+        ? undefined
+        : poses
+          ? this.#compose(laid, look, wanted, clock, { poses, seconds })
           : this.#finish(laid, look, wanted, clock);
     if (made) {
       const { canvas, scale, x, y } = made;
@@ -198,7 +206,7 @@ export class TextPainter {
       target.globalAlpha = 1;
       target.globalCompositeOperation = "source-over";
       // While its characters move it never looks the same twice, so nothing of it is kept.
-      if (poses && !whole) this.#give(canvas);
+      if (poses) this.#give(canvas);
     }
     this.#spent += performance.now() - startedAt;
   }
@@ -251,15 +259,35 @@ export class TextPainter {
     );
   }
 
-  /** Where the characters of a text are while it comes or goes, or nothing while it is just there. */
+  /** How far past where they are at rest its characters may go, at any moment of a motion. */
+  #movesBy({ source }: LaidText, layout: TextLayout, look: TextLook, seconds: number): number {
+    const { motion } = source;
+    const pop = popOf(source, look);
+    return (
+      (motion ? motionReach(motion, { layout }, seconds) : 0) +
+      (pop > 0 ? popReach(layout, pop, look.stroke?.width ?? 0) : 0)
+    );
+  }
+
+  /**
+   * Where the characters of a text are while it comes or goes or a word of it pops. What moves as one
+   * is `whole`, for what is drawn once for all of it, and see-through as one: a word that pops
+   * meanwhile does so within that. Nothing is there while the text just stands.
+   */
   #posesOf(
     layer: RenderLayer,
     laid: LaidText,
     look: TextLook,
     seconds: number,
-  ): TextPoses | undefined {
+    clock: number,
+  ): { readonly poses?: TextPoses; readonly whole?: TextPose } {
     const { motion } = laid.source;
-    if (!motion || !isInMotion(motion, seconds)) return undefined;
+    const comes = motion !== undefined && isInMotion(motion, seconds);
+    const pop = popOf(laid.source, look);
+    const moments = pop > 0 ? this.#momentsOf(laid.source) : [];
+    const left =
+      laid.source.popped === 1 ? heldPop(laid.layout, moments, clock) : popsAt(moments, clock);
+    if (!comes && !left) return {};
     const layout = this.#layoutAt(laid, look);
     const inks = () => {
       const { width = 0 } = look.stroke ?? {};
@@ -274,7 +302,13 @@ export class TextPainter {
     };
     const { align } = laid.style;
     const { pictureWidth } = laid.source;
-    return textPosesAt({ layout, align, seed: layer.id, pictureWidth, inks }, motion, seconds);
+    const moved = comes
+      ? textPosesAt({ layout, align, seed: layer.id, pictureWidth, inks }, motion, seconds)
+      : undefined;
+    const whole = moved && asOne(moved, look.background?.shape);
+    const under = whole ? undefined : moved;
+    const poses = left ? withPops(layout, { left, pop }, under) : under;
+    return { ...(poses && { poses }), ...(whole && { whole }) };
   }
 
   /** Where the ink of a character is in the box. */
@@ -313,21 +347,31 @@ export class TextPainter {
     return all ?? { x: 0, y: 0, width: 0, height: 0 };
   }
 
-  /** How many of the words were said by now. */
-  #saidBy(source: TextSource, clock: number): readonly boolean[] {
+  /** When the words of a text are said, in seconds on its clock. */
+  #momentsOf(source: TextSource): readonly number[] {
     let moments = this.#moments.get(source);
     if (!moments) {
       moments = (source.words ?? []).map(({ time }) => secondsOf(time));
       this.#moments.set(source, moments);
     }
-    return moments.map((at) => at <= clock + ALMOST);
+    return moments;
+  }
+
+  /** As far as the colors of a text go by it: what they do not is not looked at, nor a new picture. */
+  #toldBy(source: TextSource, look: TextLook, clock: number): Told {
+    const moments = this.#momentsOf(source);
+    return {
+      said: look.spokenColor === undefined ? [] : moments.map((at) => at <= clock + ALMOST),
+      speaking: look.speakingColor === undefined ? undefined : speakingAt(moments, clock),
+    };
   }
 
   #finish(laid: LaidText, look: TextLook, wanted: number, clock: number): Finished | undefined {
     const { source } = laid;
-    const said = look.spokenColor === undefined ? [] : this.#saidBy(source, clock);
+    const { said, speaking } = this.#toldBy(source, look, clock);
     const words = said.map((is) => (is ? "1" : "0")).join("");
-    const key = `${laid.id} ${wanted} ${words} ${JSON.stringify(look)}`;
+    const now = speaking === undefined ? "" : `@${speaking}`;
+    const key = `${laid.id} ${wanted} ${words}${now} ${JSON.stringify(look)}`;
     const known = this.#finished.get(key);
     if (known) {
       known.used = this.#frame;
@@ -347,13 +391,11 @@ export class TextPainter {
     moving?: { readonly poses: TextPoses; readonly seconds: number },
   ): Finished | undefined {
     const { source } = laid;
-    const said = look.spokenColor === undefined ? [] : this.#saidBy(source, clock);
+    const told = this.#toldBy(source, look, clock);
     const layout = this.#layoutAt(laid, look);
     let reach = this.#reachOf(laid, layout, look);
     if (reach.width <= 0 || reach.height <= 0) return undefined;
-    if (moving && source.motion) {
-      reach = grown(reach, motionReach(source.motion, { layout }, moving.seconds));
-    }
+    if (moving) reach = grown(reach, this.#movesBy(laid, layout, look, moving.seconds));
     const scale = Math.min(
       wanted,
       (MOST_SIDE - 4) / Math.max(reach.width, reach.height),
@@ -365,7 +407,7 @@ export class TextPainter {
     const height = Math.ceil((reach.y + reach.height) * scale) + 2 - top;
     const { canvas, context } = this.#take(width, height);
     const made: Finished = { canvas, scale, x: -left, y: -top };
-    this.#draw(context, laid, layout, look, said, made, moving?.poses);
+    this.#draw(context, laid, layout, look, told, made, moving?.poses);
     return made;
   }
 
@@ -374,7 +416,7 @@ export class TextPainter {
     { source, layout: { padding } }: LaidText,
     layout: TextLayout,
     look: TextLook,
-    said: readonly boolean[],
+    told: Told,
     made: Finished,
     poses?: TextPoses,
   ): void {
@@ -404,13 +446,21 @@ export class TextPainter {
         }
       );
     };
+    const all = [...layout.glyphs.entries()];
+    const front = poses?.front;
+    const inOrder = front
+      ? [
+          ...all.filter(([index]) => !front.has(index)),
+          ...all.filter(([index]) => front.has(index)),
+        ]
+      : all;
     const put = (
       on: OffscreenCanvasRenderingContext2D,
       paintOf: (glyph: TextGlyph) => GlyphPaint | undefined,
       step?: "cut-out" | "fill-in",
     ) => {
       const blurred = new Map<TextPose, Place[]>();
-      for (const [index, glyph] of layout.glyphs.entries()) {
+      for (const [index, glyph] of inOrder) {
         const paint = glyph.space ? undefined : paintOf(glyph);
         if (!paint) continue;
         const pose = poses?.glyphs[index] ?? AT_REST;
@@ -455,7 +505,7 @@ export class TextPainter {
           this.#give(apart.canvas);
         }
       }
-      const fill = (glyph: TextGlyph) => ({ color: colorOf(glyph, look, said) });
+      const fill = (glyph: TextGlyph) => ({ color: colorOf(glyph, look, told) });
       if (outline && poses) {
         // A character that is see-through does not show its own outline through itself: it takes the
         // place of that part. Once it is not see-through any more, this comes to drawing over it.
@@ -465,7 +515,7 @@ export class TextPainter {
       if (poses?.cursor) {
         const { cursor } = poses;
         on.setTransform(scale, 0, 0, scale, x, y);
-        on.fillStyle = colorOf(cursor.glyph, look, said);
+        on.fillStyle = colorOf(cursor.glyph, look, told);
         on.fillRect(cursor.x, cursor.y, cursor.width, cursor.height);
         on.setTransform(1, 0, 0, 1, 0, 0);
       }
@@ -603,10 +653,19 @@ function letGo(canvas: OffscreenCanvas): void {
   canvas.height = 0;
 }
 
-/** What color a character has now: of what was said, of what stands out, or of its text. */
-function colorOf(glyph: TextGlyph, look: TextLook, said: readonly boolean[]): string {
-  if (look.spokenColor !== undefined && glyph.spoken !== undefined && said[glyph.spoken]) {
-    return look.spokenColor;
+/** How much larger the words of a text get at their moments. */
+const popOf = ({ words, popped }: TextSource, { speakingPop = 0 }: TextLook): number =>
+  words && popped !== 0 ? speakingPop : 0;
+
+/**
+ * What color a character has now: of what is being said, of what was said, of what stands out, or of
+ * its text.
+ */
+function colorOf(glyph: TextGlyph, look: TextLook, { said, speaking }: Told): string {
+  const { spoken } = glyph;
+  if (spoken !== undefined) {
+    if (look.speakingColor !== undefined && spoken === speaking) return look.speakingColor;
+    if (look.spokenColor !== undefined && said[spoken]) return look.spokenColor;
   }
   if (glyph.emphasis) return look.emphasisColor;
   return glyph.second ? look.secondColor : look.color;

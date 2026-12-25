@@ -94,7 +94,7 @@ export const said = (store: ProjectStore, track = "C1"): readonly string[] =>
     .toSorted((a, b) => Number(seconds(a.start)) - Number(seconds(b.start)))
     .map((clip) => `${clip.start}+${clip.duration} ${textOf(clip)}`);
 
-const seconds = (time: string): number => {
+export const seconds = (time: string): number => {
   const [n = "0", d = "1"] = time.split("/");
   return Number(n) / Number(d);
 };

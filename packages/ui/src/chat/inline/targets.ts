@@ -1,10 +1,10 @@
-import { entryOf, nameKeyOf, type ProjectState } from "@animaquill/core";
+import { entryOf, type ProjectState } from "@animaquill/core";
 import { formatTime, parseTime, toSeconds } from "@animaquill/schema";
 import { formatAddress, parseAddress } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { nameOfTrack } from "../../mixer/names.ts";
 import type { ListedProblem } from "../../problems/list.ts";
-import { textOf } from "../../properties/names.ts";
+import { nameOfPath } from "../../properties/names.ts";
 import { formatTimecode, frameAt, frameTime } from "../../timeline/frames.ts";
 import type { TimelineModel } from "../../timeline/model.ts";
 import { clipLabelOf } from "../find.ts";
@@ -318,7 +318,7 @@ function refsOf(context: AskContext, subject: AskSubject): readonly ChatRef[] {
           id: clip,
           ref: {
             label: t("chat.refs.keyframe", {
-              property: propertyName(t, path),
+              property: nameOfPath(t, path),
               at: momentOf(model, toSeconds(parseTime(time))).text,
               clip: clipLabelOf(t, state, timeline, clip),
               ...raw,
@@ -328,11 +328,6 @@ function refsOf(context: AskContext, subject: AskSubject): readonly ChatRef[] {
         })),
       );
   }
-}
-
-function propertyName(t: TFunction, path: string): string {
-  const head = path.split(".")[0] ?? path;
-  return textOf(t, `property.group.${head}`, textOf(t, `property.name.${nameKeyOf(path)}`, path));
 }
 
 const VERBS: Partial<Record<AskSubject["kind"], AskVerb>> = {

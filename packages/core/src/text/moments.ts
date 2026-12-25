@@ -1,13 +1,14 @@
 import { formatTime, fromSeconds, parseTime, toSeconds } from "@animaquill/schema";
 import { unitsOf, wordsIn } from "./breaks.ts";
-import type { SaidWord } from "./divide.ts";
+import { isPause, type SaidWord } from "./divide.ts";
 import { spokenRanges } from "./layout.ts";
 import { textWidth } from "./script.ts";
 
 /**
  * When the words of a caption are said, for one that people write themselves or change. Nobody
  * listens again for that: words that were timed keep their moments, and others get theirs by how
- * long they are, so that all of a caption lights up as it is said.
+ * long they are, so that all of a caption lights up as it is said. A pause is the end of the word
+ * before it, which nothing that is typed after that word goes past.
  */
 
 interface Range {
@@ -105,6 +106,8 @@ function wordsStill(
 /** A piece of a text: a word with its moment, or one that has none and never lights up. */
 interface Piece extends Range {
   readonly time?: string;
+  /** The pause that ends it, before the next word. */
+  readonly pause?: SaidWord;
   readonly width: number;
 }
 
@@ -113,9 +116,11 @@ interface Piece extends Range {
  * with and without them. Marks alone between words are no piece.
  */
 function piecesOf(text: string, words: readonly SaidWord[]): readonly Piece[] {
-  const timed = spokenRanges({ text, words }).map(({ start, end, index }): Piece => {
+  const timed = spokenRanges({ text, words }).map(({ start, end, index }, at, all): Piece => {
     const word = words[index] as SaidWord;
-    return { start, end, time: word.time, width: textWidth(word.text.trim()) };
+    const pause = words.slice(index + 1, all[at + 1]?.index).find(isPause);
+    const width = textWidth(word.text.trim());
+    return { start, end, time: word.time, width, ...(pause && { pause }) };
   });
   const pieces: Piece[] = [];
   let looked = 0;
@@ -249,7 +254,7 @@ function keptOf(
   return found.filter(({ index }) => !isTimed(pieces[index]));
 }
 
-/** When the words of a caption are over, of which only the starts are known. */
+/** When the words of a caption are over: only their starts are known, and pauses after some. */
 class Ends {
   readonly #pieces: readonly Piece[];
   readonly #until: number;
@@ -261,9 +266,9 @@ class Ends {
     this.#until = until;
     let [seconds, width] = [0, 0];
     pieces.forEach((piece, index) => {
-      const next = pieces[index + 1];
-      if (piece.time === undefined || next?.time === undefined) return;
-      seconds += secondsOf(next.time) - secondsOf(piece.time);
+      const end = piece.pause?.time ?? pieces[index + 1]?.time;
+      if (piece.time === undefined || end === undefined) return;
+      seconds += secondsOf(end) - secondsOf(piece.time);
       width += piece.width;
     });
     this.#pace = width > 0 ? seconds / width : 0;
@@ -271,6 +276,8 @@ class Ends {
 
   /** The next moment after a piece, that nothing of it can go past. */
   nextTime(index: number): string | undefined {
+    const pause = this.#pieces[index]?.pause;
+    if (pause) return pause.time;
     return this.#pieces.find((piece, at) => at > index && isTimed(piece))?.time;
   }
 
@@ -281,6 +288,7 @@ class Ends {
   after(index: number, begin: number, width: number): number {
     const next = this.nextTime(index);
     const limit = next === undefined ? this.#until : secondsOf(next);
+    if (this.#pieces[index]?.pause) return Math.max(begin, Math.min(limit, this.#until));
     const following = this.#pieces.slice(index + 1);
     const timed = following.findIndex(isTimed);
     const silent = widthOf(timed < 0 ? following : following.slice(0, timed));
@@ -342,8 +350,8 @@ function timeWithin(seconds: number, low: string | undefined, high: string | und
  * place of something gets its time. What came between two words goes into the time of the first, and
  * before all of them into the time of the next. What came in place of words without a moment, or
  * goes with them like that, has none either. A text that is another one now is spread over the time
- * of the old one, as far as the caption shows it. `from` and `until` are where the caption starts
- * and ends on its clock.
+ * of the old one, as far as the caption shows it. A pause stays, unless what came is in place of the
+ * words on both sides of it. `from` and `until` are where the caption starts and ends on its clock.
  */
 export function wordsAfter(
   before: string,
@@ -352,8 +360,9 @@ export function wordsAfter(
   until: number,
   from = 0,
 ): readonly SaidWord[] {
-  const [firstWord] = words;
-  if (!firstWord || onlySpaces(before, words, after)) return words;
+  if (words.length === 0 || onlySpaces(before, words, after)) return words;
+  const firstWord = words.find((word) => !isPause(word));
+  if (!firstWord) return [];
   const pieces = piecesOf(before, words);
   const ends = new Ends(pieces, until);
   const kept = keptOf(before, pieces, after);
@@ -366,12 +375,24 @@ export function wordsAfter(
       last?.time === undefined
         ? until
         : Math.min(until, ends.after(pieces.length - 1, secondsOf(last.time), last.width));
-    return wordsSpread(after, begin, end > begin ? end : Math.max(begin, until));
+    if (end <= begin) return wordsSpread(after, begin, Math.max(begin, until));
+    const spread = wordsSpread(after, begin, end);
+    return last?.pause && spread.length > 0 ? [...spread, last.pause] : spread;
   }
 
   const ranges = wordRanges(after);
   const wide = ({ start, end }: Range) => textWidth(after.slice(start, end));
   const result: SaidWord[] = [];
+  /** Ends what is there so far. Once is enough: of two pauses in a row the first one does it. */
+  const stop = (pause: SaidWord | undefined) => {
+    const word = result.at(-1);
+    if (pause && !(word && isPause(word))) result.push(pause);
+  };
+  const stopAll = (some: readonly Piece[]) => {
+    for (const { pause } of some) stop(pause);
+  };
+  // One before all words is the end of what an earlier caption says that this was cut from.
+  stop(words.slice(0, words.indexOf(firstWord))[0]);
   /** Shares time out by width. `done` of the width is before what came, and `all` is all of it. */
   const share = (
     came: readonly Range[],
@@ -401,6 +422,8 @@ export function wordsAfter(
     const gapEnd = next?.start ?? after.length;
     let start = next?.start ?? gapStart;
     let time = own?.time;
+    /** The pieces whose pauses come next. */
+    let over = [...(old ? [old] : []), ...pieces.slice(first, last + 1)];
     const isChanged =
       withoutSpaces(after.slice(gapStart, gapEnd)) !== withoutSpaces(was) ||
       pieces.slice(first, last + 1).some(isTimed);
@@ -419,15 +442,21 @@ export function wordsAfter(
       );
       const width = came.reduce((sum, range) => sum + wide(range), 0);
       if (came.length > 0 && first <= last) {
+        stop(old?.pause);
+        let passed = first;
         for (const part of insteadOf(pieces, first, last, came, wide)) {
           const [one, other] = [pieces[part.first] as Piece, pieces[part.last] as Piece];
           if (one.time === undefined || other.time === undefined) continue;
           const all = part.came.reduce((sum, range) => sum + wide(range), 0);
+          stopAll(pieces.slice(passed, part.first));
+          passed = part.last + 1;
           // The word before can be later than it was by now.
           const begin = Math.max(secondsOf(one.time), secondsOf(result.at(-1)?.time ?? "0"));
           const end = ends.after(part.last, secondsOf(other.time), other.width);
           share(part.came, [begin, end], [0, all], ends.nextTime(part.last));
+          stop(other.pause);
         }
+        over = pieces.slice(passed, last + 1);
       } else if (came.length > 0 && previous && old) {
         const said = result.at(-1);
         if (said && old.time !== undefined) {
@@ -446,8 +475,9 @@ export function wordsAfter(
         time = timeWithin(begin + ((end - begin) * width) / all, result.at(-1)?.time, high);
       }
     }
+    stopAll(over);
     if (next && time !== undefined) result.push({ text: after.slice(start, next.end), time });
     previous = next;
   }
-  return result;
+  return result.every(isPause) ? [] : result;
 }

@@ -43,9 +43,19 @@ export function shownTextOf(
     return channel?.kind === "still" ? [[path, channel.value] as const] : [];
   });
   const fonts = plannedFonts(state, Object.fromEntries(names), content);
-  // Without the motions of its characters: it stands as it does once it has come.
+  // Without the motions of its characters: it stands as it does once it has come, and where the
+  // caret has them.
   const { kind, maxWidth, pictureWidth } = source;
-  return { source: { kind, maxWidth, pictureWidth, ...content, fonts } };
+  return { source: { kind, maxWidth, pictureWidth, ...content, fonts, popped: 0 } };
+}
+
+/**
+ * What a layer says while people drag by how much its words pop: one of them is all the way up. By
+ * itself it only is for a moment, and they would see nothing of what they do.
+ */
+export function poppedTextOf({ source, enter, exit }: RenderLayer): ShownText | undefined {
+  if (source.kind !== "text" || !source.words) return undefined;
+  return { source: { ...source, popped: 1 }, ...(enter && { enter }), ...(exit && { exit }) };
 }
 
 /** What a layer says without anything typed, to go back to. */

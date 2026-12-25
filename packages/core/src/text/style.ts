@@ -132,6 +132,10 @@ export interface TextLook {
   readonly color: string;
   readonly secondColor: string;
   readonly emphasisColor: string;
+  /** Of the word that is being said, when it has a color of its own. */
+  readonly speakingColor?: string;
+  /** How much larger a word gets when its moment comes. */
+  readonly speakingPop?: number;
   /** Of what was already said, when it has a color of its own. */
   readonly spokenColor?: string;
   readonly stroke?: { readonly color: string; readonly width: number };
@@ -171,6 +175,8 @@ export function textLookAt(channels: Channels, clock: number): TextLook {
     const value = color(path);
     return isVisibleColor(value) ? value : undefined;
   };
+  const speakingColor = shown("text.speaking.color");
+  const speakingPop = number("text.speaking.pop");
   const spokenColor = shown("text.spoken.color");
   const stroke = shown("text.stroke.color");
   const strokeWidth = number("text.stroke.width");
@@ -180,6 +186,8 @@ export function textLookAt(channels: Channels, clock: number): TextLook {
     color: color("text.color"),
     secondColor: color("text.second.color"),
     emphasisColor: color("text.emphasis.color"),
+    ...(speakingColor && { speakingColor }),
+    ...(speakingPop > 0 && { speakingPop }),
     ...(spokenColor && { spokenColor }),
     ...(stroke && strokeWidth > 0 && { stroke: { color: stroke, width: strokeWidth } }),
     ...(shadow && {

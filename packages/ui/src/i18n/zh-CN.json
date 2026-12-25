@@ -1222,6 +1222,7 @@
     "hue": "色相",
     "alpha": "不透明度",
     "hex": "十六进制颜色",
+    "none": "无",
     "eyedropper": "吸管",
     "eyedropperHelp": "从屏幕上取一个颜色。",
     "recent": "最近用过"
@@ -1338,13 +1339,17 @@
           "scale": "突出大小"
         },
         "second": {
-          "font": "第二种文字的字体",
-          "size": "第二种文字的字号",
-          "color": "第二种文字的颜色",
-          "gap": "两种文字的间距"
+          "font": "字体",
+          "size": "字号",
+          "color": "颜色",
+          "gap": "间距"
+        },
+        "speaking": {
+          "color": "正在说的",
+          "pop": "弹一下"
         },
         "spoken": {
-          "color": "说到的词的颜色"
+          "color": "说过的"
         },
         "place": "位置",
         "enter": "入场",

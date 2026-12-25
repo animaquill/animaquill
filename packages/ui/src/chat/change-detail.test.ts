@@ -176,6 +176,18 @@ describe("a line of the card, opened", () => {
     expect(valueOf("properties.opacity", undefined, title)).toBe(1);
   });
 
+  it("says that there is no color, rather than the digits for that", () => {
+    const store = open();
+    const change = clipChange("clip_line", "changed");
+    const words = (value: unknown) =>
+      valueWords(((key: string) => key) as never, "properties.text.speaking.color", value, {
+        change,
+        state: store.getState(),
+      });
+    expect(words(undefined)).toEqual({ text: "color.none", color: "#00000000" });
+    expect(words("#facc15")).toEqual({ text: "#facc15", color: "#facc15" });
+  });
+
   it("has the code of a file before and after, and the scene of it to look at", () => {
     const store = open();
     run(store, {

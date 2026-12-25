@@ -92,9 +92,11 @@ function setup(
     previewed = values;
     emitter.emit();
   };
+  const dragged = { on: new Set<string>() };
   const writer = {
     subscribe: emitter.subscribe,
     getPreviewed: () => previewed,
+    draggedOn: (path: string) => (path === "text.speaking.pop" ? dragged.on : new Set()),
   } as unknown as PropertyWriter;
   const view: (() => void)[] = [];
   const clock = {
@@ -195,6 +197,7 @@ function setup(
     restore,
     sent,
     preview,
+    dragged,
     hello,
     link,
     ofType,
@@ -621,6 +624,50 @@ describe("a preview", () => {
     const { preview, sent } = setup();
     preview(showing({ "transform.x": 10 }));
     expect(sent).toEqual([]);
+  });
+
+  it("has a word all the way up while people drag how far words pop, and as ever after", () => {
+    const { hello, preview, dragged, clip, run, ofType } = setup();
+    const words = [{ text: "一", time: "1" }];
+    for (const [id, more] of [
+      ["said", { words }],
+      ["plain", {}],
+    ] as const) {
+      clip(id, {
+        start: id === "said" ? "10" : "20",
+        source: { kind: "text", text: "一二", ...more },
+      });
+    }
+    hello();
+    const drag = (pop: number) => {
+      dragged.on = new Set(["said", "plain"]);
+      const values = new Map([["text.speaking.pop", pop]]);
+      preview(new Map([...dragged.on].map((id) => [id, values])));
+    };
+    const texts = () =>
+      ofType("channels").flatMap(({ layer, text }) =>
+        text ? [[layer, text.source.popped, text.source.words]] : [],
+      );
+    drag(0.1);
+    expect(texts()).toContainEqual(["said", 1, words]);
+    const told = texts().length;
+    // Said once, and not with every move.
+    drag(0.2);
+    expect(texts()).toHaveLength(told);
+    expect(ofType("channels").at(-1)?.channels).toHaveProperty("text.speaking.pop");
+
+    // Whatever comes in meanwhile has it as well.
+    run(set("c", "opacity", 0.25));
+    const plan = ofType("plan").at(-1);
+    const sourceIn = (which: "plan" | "settled") =>
+      plan?.[which]?.layers.find(({ id }) => id === "said")?.source;
+    expect(sourceIn("plan")).toMatchObject({ popped: 1 });
+    expect(sourceIn("settled")).not.toHaveProperty("popped");
+
+    dragged.on = new Set();
+    preview(new Map());
+    const last = texts().findLast(([id]) => id === "said");
+    expect(last).toEqual(["said", undefined, words]);
   });
 
   it("starts over when the compositor loads again", () => {

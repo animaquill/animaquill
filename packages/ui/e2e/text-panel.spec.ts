@@ -213,6 +213,270 @@ test("captions change together, or only the one, and go back to what their track
   await expect.poll(async () => (await textOf(page, "第二条"))?.properties ?? {}).toEqual({});
 });
 
+/** Captions with a moment for each word, and one without. */
+async function toldCaptions(page: Page): Promise<void> {
+  await run(page, "track.add", { timeline: "main", id: "cap", kind: "caption" });
+  const said = [["今天", "去", "海边"], ["风", "有点", "大"], ["说完了"]];
+  for (const [index, parts] of said.entries()) {
+    const moments = parts.map((text, at) => ({ text, time: String(at * 0.5) }));
+    await run(page, "clip.add", {
+      timeline: "main",
+      track: "cap",
+      id: `k${index}`,
+      start: String(index * 2),
+      duration: "2",
+      source: { kind: "text", text: parts.join(""), ...(parts.length > 1 && { words: moments }) },
+    });
+  }
+}
+
+/** What the track says of those words, which is nothing at first. */
+const spokenOfTrack = async (page: Page) =>
+  Object.fromEntries(
+    Object.entries((await main(page)).tracks["cap"]?.properties ?? {}).filter(([path]) =>
+      /^text\.sp(oken|eaking)\./.test(path),
+    ),
+  );
+
+/** The group of the words with moments, and a row of it. */
+const spoken = (page: Page) => properties(page).getByRole("region", { name: "说到的词" });
+const spokenRow = (page: Page, name: string) =>
+  spoken(page).getByRole("group", { name: `说到的词 ${name}`, exact: true });
+
+test("the word being said gets its color and its pop in the properties, for the whole track", async ({
+  page,
+}) => {
+  await toldCaptions(page);
+  await clickClip(page, "今天去海边");
+  // Right where the second word starts, which is where it is largest.
+  await goTo(page, "0:00/15");
+  const rows = spoken(page).getByRole("group");
+  await expect(rows).toHaveCount(3);
+  await rows.last().scrollIntoViewIfNeeded();
+  const names = rows.locator("[title]:not([role]):not(button)");
+  await expect(names).toHaveText(["正在说的", "说过的", "弹一下"]);
+  const cut = await names.evaluateAll((all) =>
+    all.filter(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth),
+  );
+  expect(cut).toEqual([]);
+  // The name of the group once, though the rows have one as well.
+  await expect(spoken(page).getByText("说到的词", { exact: true })).toHaveCount(1);
+
+  const track = () => spokenOfTrack(page);
+  // The picture alone: what is around it says which moment this is.
+  const preview = content(page, "preview").locator("iframe");
+  const plain = await preview.screenshot();
+  const changed = (before: Buffer) =>
+    expect.poll(async () => (await preview.screenshot()).equals(before)).toBe(false);
+
+  // From no color at all, a place in the area is one that shows, already under the hand.
+  const color = spokenRow(page, "正在说的");
+  await expect(color.getByRole("textbox")).toHaveAttribute("placeholder", "无");
+  await color.getByRole("button", { name: /^挑选颜色/ }).click();
+  const picker = page.getByRole("dialog", { name: "说到的词 正在说的" });
+  const area = await picker.getByRole("slider", { name: "饱和度和亮度" }).boundingBox();
+  if (!area) throw new Error("no area");
+  await page.mouse.move(area.x + area.width - 1, area.y + 1);
+  await page.mouse.down();
+  await changed(plain);
+  expect(await track()).toEqual({});
+  await page.mouse.up();
+  await expect
+    .poll(track)
+    .toEqual({ "text.speaking.color": expect.stringMatching(/^#f[\da-f]0\d0\d$/) });
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+
+  // The word went back long ago here, and it is up for as long as the slider is held.
+  await goTo(page, "0:00/28");
+  const lit = await preview.screenshot();
+  const pop = spokenRow(page, "弹一下");
+  const slider = await pop.getByRole("slider").boundingBox();
+  if (!slider) throw new Error("no slider");
+  const y = slider.y + slider.height / 2;
+  await page.mouse.move(slider.x + 1, y);
+  await page.mouse.down();
+  await page.mouse.move(slider.x + slider.width / 2, y, { steps: 4 });
+  await changed(lit);
+  await expect(pop.getByRole("spinbutton")).toHaveValue("15%");
+  const held = await preview.screenshot();
+  await page.mouse.up();
+  await expect.poll(track).toMatchObject({ "text.speaking.pop": 0.15 });
+  await expect.poll(async () => (await preview.screenshot()).equals(lit)).toBe(true);
+  await goTo(page, "0:00/15");
+  await expect.poll(async () => (await preview.screenshot()).equals(held)).toBe(true);
+  // No caption has a say of its own by that.
+  expect((await textOf(page, "今天去海边"))?.properties).toBeUndefined();
+
+  await pop.getByRole("button", { name: "恢复默认" }).click();
+  await color.getByRole("button", { name: "恢复默认" }).click();
+  // A hue is one to see right away too, and not the black that no color is written as.
+  await color.getByRole("button", { name: /^挑选颜色/ }).click();
+  await picker.getByRole("slider", { name: "色相" }).press("ArrowRight");
+  await expect.poll(track).toEqual({ "text.speaking.color": "#ff0f00" });
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await color.getByRole("button", { name: "恢复默认" }).click();
+  await expect.poll(track).toEqual({});
+  await expect.poll(async () => (await preview.screenshot()).equals(plain)).toBe(true);
+});
+
+test("a slider is no longer held once its row goes or something else takes the pointer", async ({
+  page,
+}) => {
+  await toldCaptions(page);
+  await goTo(page, "0:00/28");
+  const preview = content(page, "preview").locator("iframe");
+  let plain = await preview.screenshot();
+  // The font can still be on its way.
+  await expect
+    .poll(async () => {
+      const before = plain;
+      plain = await preview.screenshot();
+      return plain.equals(before);
+    })
+    .toBe(true);
+  const isPlain = async () => (await preview.screenshot()).equals(plain);
+
+  await clickClip(page, "今天去海边");
+  await properties(page).getByRole("radio", { name: "这一条" }).click();
+  const pop = spokenRow(page, "弹一下");
+  await spoken(page).scrollIntoViewIfNeeded();
+  await pop.scrollIntoViewIfNeeded();
+  const slider = pop.getByRole("slider");
+  const percent = pop.getByRole("spinbutton");
+  const hold = async () => {
+    const box = await slider.boundingBox();
+    if (!box) throw new Error("no slider");
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, y, { steps: 4 });
+    await expect(percent).toHaveValue("15%");
+    await expect.poll(isPlain).toBe(false);
+  };
+  await hold();
+  await slider.evaluate((element) => {
+    const release = (event: Event) =>
+      element.releasePointerCapture((event as PointerEvent).pointerId);
+    element.addEventListener("pointermove", release, { once: true });
+  });
+  await page.mouse.move(0, 0, { steps: 3 });
+  await expect(percent).toHaveValue("0%");
+  await page.mouse.up();
+  expect((await textOf(page, "今天去海边"))?.properties).toBeUndefined();
+
+  await hold();
+  await run(page, "clip.remove", { timeline: "main", clips: ["k0"] });
+  await expect(spoken(page)).toHaveCount(0);
+  await page.mouse.up();
+  await undo(page);
+  await expect.poll(async () => await textOf(page, "今天去海边")).toBeDefined();
+  await expect.poll(isPlain).toBe(true);
+});
+
+test.describe("in a small window", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  test("the names of what one caption has of its own are all there", async ({ page }) => {
+    await toldCaptions(page);
+    await clickClip(page, "今天去海边");
+    await properties(page).getByRole("radio", { name: "这一条" }).click();
+    const edits = Object.entries({
+      "text.stroke.color": "#000000",
+      "text.stroke.width": 4,
+      "text.speaking.color": "#ffe45c",
+      "transform.x": -540.25,
+      "transform.y": -540.25,
+    }).map(([path, value]) => ({ owner: { clip: "k0" }, path, op: "set", value }));
+    await run(page, "property.edit", { timeline: "main", edits });
+    // As it is in this window, and narrower. The digits of a color no longer fit in the last of them.
+    for (const [width, fits] of [
+      ["", "input, [title]"],
+      ["260px", "input, [title]"],
+      ["240px", "[title]"],
+    ] as const) {
+      await properties(page).evaluate((root, wide) => {
+        (root as HTMLElement).style.width = wide;
+      }, width);
+      for (const [region, count] of [
+        ["描边", 2],
+        ["说到的词", 3],
+        ["变换", 5],
+      ] as const) {
+        const all = properties(page).getByRole("region", { name: region, exact: true });
+        await all.scrollIntoViewIfNeeded();
+        const names = all.getByRole("group").locator("[title]:not([role]):not(button)");
+        await expect.poll(() => names.count()).toBeGreaterThanOrEqual(count);
+        const cut = await all
+          .locator(`[role=group] :is(${fits}):not(button)`)
+          .evaluateAll((each) =>
+            each
+              .filter(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth)
+              .map((one) => one.getAttribute("title") ?? one.getAttribute("aria-label")),
+          );
+        expect([width, cut]).toEqual([width, []]);
+        // Nor does the end of a name touch what comes after it.
+        const gaps = await names.evaluateAll((each) =>
+          each.map((name) => {
+            const text = document.createRange();
+            text.selectNodeContents(name);
+            const next = name.nextElementSibling as Element;
+            return next.getBoundingClientRect().left - text.getBoundingClientRect().right;
+          }),
+        );
+        expect(Math.min(...gaps), width).toBeGreaterThanOrEqual(2.9);
+      }
+    }
+  });
+});
+
+test("some captions get colors by keys and a pop of their own, and only those with moments", async ({
+  page,
+}) => {
+  await toldCaptions(page);
+  await clickClip(page, "今天去海边");
+  await properties(page).getByRole("radio", { name: "这一条" }).click();
+  await clickClip(page, "风有点大", "Control");
+  const own = async (id: string) => (await main(page)).clips[id]?.properties ?? {};
+
+  const said = spokenRow(page, "说过的").getByRole("textbox");
+  await said.fill("#22c55e");
+  await said.press("Enter");
+  const pop = spokenRow(page, "弹一下");
+  await pop.getByRole("spinbutton").click();
+  await page.keyboard.type("12");
+  await page.keyboard.press("Enter");
+  const both = { "text.spoken.color": "#22c55e", "text.speaking.pop": 0.12 };
+  await expect.poll(async () => [await own("k0"), await own("k1")]).toEqual([both, both]);
+  expect(await spokenOfTrack(page)).toEqual({});
+
+  // The colors move, and how far a word pops does not.
+  await clickClip(page, "今天去海边");
+  const key = (name: string) => spokenRow(page, name).getByRole("button", { name: "添加关键帧" });
+  await expect(key("弹一下")).toHaveCount(0);
+  await expect(key("说过的")).toBeVisible();
+  await key("正在说的").click();
+  await expect.poll(async () => (await own("k0"))["text.speaking.color"]).toHaveProperty("keys");
+
+  // On a locked track it all still shows, and none of it can change.
+  const locked = (on: boolean) =>
+    run(page, "track.update", { timeline: "main", track: "cap", changes: { locked: on } });
+  await locked(true);
+  await expect(said).toHaveJSProperty("readOnly", true);
+  await expect(said).toHaveValue("#22c55e");
+  await expect(pop.getByRole("slider")).toHaveAttribute("aria-readonly", "true");
+  await expect(
+    spoken(page)
+      .getByRole("button", { name: /^挑选颜色/ })
+      .first(),
+  ).toBeDisabled();
+  await locked(false);
+
+  await clickClip(page, "说完了");
+  await expect(words(page)).toHaveValue("说完了");
+  await expect(spoken(page)).toHaveCount(0);
+});
+
 test("a way to come in is one click, for one text and for all captions", async ({ page }) => {
   await captions(page);
   await showTab(page, "text");

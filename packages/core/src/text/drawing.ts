@@ -24,4 +24,5 @@ export {
   type TextPoses,
   type TextSpan,
 } from "./motion.ts";
+export { heldPop, popReach, popsAt, speakingAt, withPops, type SpokenPop } from "./spoken.ts";
 export { layoutStyleIn, textLookAt, type TextLayoutStyle, type TextLook } from "./style.ts";

@@ -18,6 +18,7 @@ import {
 import type { ProjectLibrary } from "@animaquill/host";
 import {
   layerWith,
+  withText,
   sceneKey,
   scenesNear,
   type ChannelChanges,
@@ -26,6 +27,7 @@ import {
   type FromCompositor,
   type LayerChanges,
   type SceneSetup,
+  type ShownText,
   type ToCompositor,
 } from "@animaquill/render";
 import { type PropertyValue, effectOfPath } from "@animaquill/schema";
@@ -51,9 +53,9 @@ import type { ReadinessReports } from "./readiness.ts";
 import { fontFileOf, usesFont } from "./scene-fonts.ts";
 import {
   NOTHING_TYPED,
+  poppedTextOf,
   settledTextOf,
   shownTextOf,
-  withTyped,
   withTypedValues,
   type TypedTexts,
 } from "../text/typed.ts";
@@ -97,6 +99,9 @@ const CORRECT_TIME_EVERY_MS = 250;
 type ShownValues = ReturnType<PreviewedValues["get"]>;
 
 const NOTHING_SHOWN: PreviewedValues = new Map();
+
+/** While people drag this one, the words show it at its fullest: see `poppedTextOf`. */
+const POP = "text.speaking.pop";
 
 /**
  * A property the way the compositor gets it: one that is built in, or one of an effect of the
@@ -303,6 +308,8 @@ export class PreviewLink {
   #shown = NOTHING_SHOWN;
   /** The texts the compositor has as people type them, see `TextTyping`. */
   #typed: TypedTexts = NOTHING_TYPED;
+  /** The texts whose words the compositor has popped all the way, see `poppedTextOf`. */
+  #popped: ReadonlySet<string> = new Set();
   #stop = () => {};
 
   constructor(
@@ -658,6 +665,7 @@ export class PreviewLink {
     // starts to draw as soon as it gets a plan, and the picture must not jump back in between.
     this.#typed = this.#typing?.getTyped() ?? NOTHING_TYPED;
     this.#shown = withTypedValues(this.#properties.getPreviewed(), this.#typed);
+    this.#popped = this.#properties.draggedOn(POP);
     const shown = this.#showing(state, plan);
     const scaled = drawnAt(plan, drawn);
     // Before the plan, so that the first picture is in its place already.
@@ -682,21 +690,19 @@ export class PreviewLink {
     if (!this.#plan || (previewed === this.#shown && typed === this.#typed)) return;
     const before = this.#shown;
     const wasTyped = this.#typed;
+    const wasPopped = this.#popped;
+    const popped = this.#properties.draggedOn(POP);
     // What the compositor asks for is of what shows, see `#sendFile`.
     this.#shown = previewed;
     this.#typed = typed;
-    const ids = [before, previewed, wasTyped, typed].flatMap((shown) => [...shown.keys()]);
-    for (const id of new Set(ids)) {
+    this.#popped = popped;
+    const all = [before, previewed, wasTyped, typed, wasPopped, popped];
+    for (const id of new Set(all.flatMap((shown) => [...shown.keys()]))) {
       const layer = this.#layers.get(id);
       const planned = this.#planned;
       if (!layer || !planned) continue;
-      const own = typed.get(id);
-      const text =
-        own === wasTyped.get(id)
-          ? undefined
-          : own
-            ? shownTextOf(planned, layer, own)
-            : settledTextOf(layer);
+      const same = typed.get(id) === wasTyped.get(id) && popped.has(id) === wasPopped.has(id);
+      const text = same ? undefined : (this.#textOn(planned, layer) ?? settledTextOf(layer));
       const changes = changesOf(planned, layer, before.get(id), previewed.get(id));
       if (!changes && !text) continue;
       this.#send({
@@ -708,9 +714,22 @@ export class PreviewLink {
     }
   };
 
+  /** What a layer says on top of the plan, where that is another thing. */
+  #textOn(state: Pick<ProjectState, "assets">, layer: RenderLayer): ShownText | undefined {
+    const typed = this.#typed.get(layer.id);
+    if (typed) return shownTextOf(state, layer, typed);
+    return this.#popped.has(layer.id) ? poppedTextOf(layer) : undefined;
+  }
+
   /** A plan with all that shows on top of it. */
   #showing(state: ProjectState, plan: RenderPlan): RenderPlan {
-    return withShown(state, withTyped(state, plan, this.#typed), this.#shown);
+    if (this.#typed.size === 0 && this.#popped.size === 0)
+      return withShown(state, plan, this.#shown);
+    const layers = plan.layers.map((layer) => {
+      const text = this.#textOn(state, layer);
+      return text ? withText(layer, text) : layer;
+    });
+    return withShown(state, { ...plan, layers }, this.#shown);
   }
 
   #lastSeconds: number | undefined;

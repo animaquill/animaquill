@@ -32,6 +32,7 @@
 - 描边、阴影伸到框外的部分和效果的留边（`room`）算在一起，文字至少留 1 像素，模糊才会往框外化开。
 - 文字动画（`isTextMotion` 的转场类型）由 `TextPainter` 画，不进 `Composer`：计划里在 `TextSource.motion`，`RenderLayer.enter`、`exit` 只放普通转场。
 - 每个字某一刻在哪由 `core/src/text/motion.ts` 算，数值写进了项目格式，改数值就是改格式。缓动是每种动画自己的，`curve` 叠在上面。
+- 正在说哪个词、词怎么弹由 `core/src/text/spoken.ts` 算，也是项目格式的一部分。弹的位置接在文字动画前面（`withPops`），留边 `popReach` 整段时间不变。
 - 不在动的字走静止那条路，动画结束那一帧才和没有动画逐像素相同；在动的帧不缓存，只有整块一起动时画一次再移动。
 - 加一种文字动画时 `motionReach` 要够大，不然边上被裁。出场是入场倒放，只有 `text-rise` 两边都按 `direction` 走。
 

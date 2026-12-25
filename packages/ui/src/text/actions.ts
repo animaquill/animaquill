@@ -2,9 +2,9 @@ import {
   TEXT_LENGTH,
   entryOf,
   formatOf,
+  hasStyle,
   inherited,
   isCaption,
-  sameLook,
   textAreaOf,
   textContentOf,
   textMotionFor,
@@ -113,7 +113,7 @@ export function styleOf(
   if (looks.length === 0) return undefined;
   return TEXT_STYLE_NAMES.find((name) => {
     const style = textStyleOf(state, name);
-    return looks.every((look) => sameLook(look, style));
+    return looks.every((look) => hasStyle(look, style));
   });
 }
 

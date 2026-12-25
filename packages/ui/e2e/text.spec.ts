@@ -275,6 +275,189 @@ test("texts are in a still of a frame as they are in the preview, whatever they 
   expect((await look(page, png)).difference).toBeLessThanOrEqual(2);
 });
 
+/** Three words, the last of which is over before the text ends. */
+const TOLD = {
+  text: "山高水长 路远",
+  words: [
+    { text: "山高", time: "0.5" },
+    { text: "水长", time: "1.5" },
+    { text: "", time: "2.5" },
+    { text: "路远", time: "3.5" },
+  ],
+};
+
+test("the word being said has a color of its own until the next word or a pause, to the pixel", async ({
+  page,
+}) => {
+  const [now, before] = ["#facc15", "#22c55e"];
+  const { text } = TOLD;
+  const lit = (word: string) => ({ text, emphasis: [word] });
+  const clips: readonly Omit<TextClip, "id">[] = [
+    { ...TOLD, properties: { "text.speaking.color": now } },
+    { ...TOLD, properties: { "text.speaking.color": now, "text.spoken.color": before } },
+    // What those are to look like, by other means.
+    { text },
+    { ...lit("山高"), properties: { "text.emphasis.color": now } },
+    { ...lit("水长"), properties: { "text.emphasis.color": now } },
+    { ...lit("路远"), properties: { "text.emphasis.color": now, "text.color": before } },
+  ];
+  await addTrack(page, "words", "video");
+  await addTexts(
+    page,
+    clips.map((clip, index) => ({
+      ...clip,
+      id: `text-${index}`,
+      start: String(5 * index),
+      properties: { "text.size": 160, ...clip.properties },
+    })),
+  );
+  await quality(page, "全分辨率");
+  const seen = async (time: string) => {
+    await goTo(page, time);
+    return (await settled(page)).sum;
+  };
+  const plain = await seen("0:11/00");
+  const [first, second, both] = [
+    await seen("0:16/00"),
+    await seen("0:21/00"),
+    await seen("0:26/00"),
+  ];
+  expect(new Set([plain, first, second, both]).size).toBe(4);
+  expect(await seen("0:00/14")).toBe(plain);
+  expect(await seen("0:00/15")).toBe(first);
+  expect(await seen("0:01/14")).toBe(first);
+  expect(await seen("0:01/15")).toBe(second);
+  expect((await look(page, await exportFrame(page))).difference).toBeLessThanOrEqual(2);
+  expect(await seen("0:02/14")).toBe(second);
+  expect(await seen("0:02/15")).toBe(plain);
+  expect(await seen("0:03/14")).toBe(plain);
+  // The words before it have the color of what was said.
+  expect(await seen("0:08/15")).toBe(both);
+});
+
+test("a word pops at its moment with its outline and shadow, and then is as if it never did", async ({
+  page,
+}) => {
+  const size = 160;
+  const styled = (shadow: number, more: Properties = {}): Properties => ({
+    "text.size": size,
+    "text.stroke.color": "#e0245e",
+    "text.stroke.width": 24,
+    "text.shadow.color": "#ffffff",
+    "text.shadow.x": 60 / shadow,
+    "text.shadow.y": 60 / shadow,
+    "text.shadow.blur": 0,
+    ...more,
+  });
+  const words = [{ text: "山高水长", time: "1" }];
+  const enter = { type: "text-rise", duration: "2", values: { by: "all", stagger: 0 } };
+  await addTrack(page, "words", "video");
+  await addTexts(page, [
+    { id: "pops", text: "山高水长", words, properties: styled(1, { "text.speaking.pop": 0.5 }) },
+    // As large, and as far up, as the word is at its moment. A shadow does not get further away.
+    {
+      id: "large",
+      text: "山高水长",
+      start: "5",
+      properties: styled(1.5, { "transform.scale": 1.5, "transform.y": -0.25 * size }),
+    },
+    {
+      id: "comes",
+      text: "山高水长",
+      words,
+      start: "10",
+      properties: styled(1, { "text.speaking.pop": 0.5 }),
+    },
+  ]);
+  await run(page, "clip.setTransition", { clip: "comes", enter });
+  await quality(page, "全分辨率");
+  const seen = async (time: string) => {
+    await goTo(page, time);
+    return settled(page);
+  };
+  const edges = ({ left, right, rows }: Seen) =>
+    [left, right, rows[0]?.[0] ?? 0, rows.at(-1)?.[1] ?? 0] as const;
+  const rest = await seen("0:00/29");
+  const largest = await seen("0:01/00");
+  expect((await look(page, await exportFrame(page))).difference).toBeLessThanOrEqual(2);
+  const wanted = edges(await seen("0:06/00"));
+  edges(largest).forEach((edge, index) => {
+    // A pixel and a half of the picture.
+    expect(Math.abs(edge - (wanted[index] as number))).toBeLessThan(
+      1.5 / (index < 2 ? 1920 : 1080),
+    );
+  });
+  const half = await seen("0:01/04");
+  expect(half.ink).toBeLessThan(largest.ink);
+  expect(half.ink).toBeGreaterThan(rest.ink);
+  expect((await seen("0:01/09")).sum).toBe(rest.sum);
+
+  // On top of how the text comes in, and that goes on without a jump.
+  const middle = ({ rows }: Seen) => ((rows[0]?.[0] ?? 0) + (rows.at(-1)?.[1] ?? 0)) / 2;
+  const [early, popped] = [await seen("0:10/29"), await seen("0:11/00")];
+  expect(popped.ink).toBeGreaterThan(early.ink * 1.2);
+  expect((await look(page, await exportFrame(page))).difference).toBeLessThanOrEqual(2);
+  const [last, after] = [await seen("0:11/08"), await seen("0:11/09")];
+  expect(Math.abs(middle(last) - middle(after))).toBeLessThan(6 / 1080);
+  expect((await seen("0:12/00")).sum).toBe(rest.sum);
+});
+
+/** How far two moments are from each other at most, in a part of the height of the picture. */
+async function differAt(
+  page: Page,
+  times: readonly [string, string],
+  part: readonly [from: number, to: number],
+): Promise<number> {
+  let most = 0;
+  for (const time of times) {
+    await goTo(page, time);
+    await settled(page);
+    const frame = await previewFrame(page);
+    most = await frame.evaluate(([from, to]) => {
+      const kept = window as unknown as { band?: Uint8ClampedArray };
+      const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+      const { width, height } = canvas;
+      const [top, bottom] = [Math.round(from * height), Math.round(to * height)];
+      const context = new OffscreenCanvas(width, bottom - top).getContext("2d");
+      if (!context) throw new Error("No 2D context");
+      context.drawImage(canvas, 0, -top);
+      const { data } = context.getImageData(0, 0, width, bottom - top);
+      const before = kept.band ?? data;
+      kept.band = data;
+      return data.reduce((far, value, i) => Math.max(far, Math.abs(value - (before[i] ?? 0))), 0);
+    }, part);
+  }
+  return most;
+}
+
+test("what is beside a word that pops fades in as it would without it", async ({ page }) => {
+  const properties: Properties = {
+    "text.size": 200,
+    "text.background.color": "#2563eb",
+    "text.background.padding": 40,
+    "text.stroke.color": "#e0245e",
+    "text.stroke.width": 12,
+    "text.shadow.color": "#ffffff",
+  };
+  await addTrack(page, "words", "video");
+  const text = "山高\n水长";
+  const words = [{ text: "山高", time: "1" }];
+  await addTexts(page, [
+    { id: "pops", text, words, properties: { ...properties, "text.speaking.pop": 0.2 } },
+    { id: "plain", text, words, start: "5", properties },
+  ]);
+  const enter = { type: "text-fade", duration: "3", values: { by: "all" } };
+  for (const clip of ["pops", "plain"]) await run(page, "clip.setTransition", { clip, enter });
+  await quality(page, "全分辨率");
+  // The second line, and the background around it. The word is on its way back in the first three.
+  for (const frame of ["00", "04", "08", "09"]) {
+    const times = [`0:01/${frame}`, `0:06/${frame}`] as const;
+    expect(await differAt(page, times, [0.53, 1]), frame).toBeLessThanOrEqual(2);
+  }
+  // And it does pop there.
+  expect(await differAt(page, ["0:01/00", "0:06/00"], [0, 0.5])).toBeGreaterThan(40);
+});
+
 test("a text that moves, grows and turns is the same in a still", async ({ page }) => {
   await addTrack(page, "words", "video");
   const curve = (from: number, to: number) => ({

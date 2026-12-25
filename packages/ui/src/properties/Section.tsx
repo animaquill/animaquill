@@ -12,7 +12,9 @@ import {
 import { AiGroupDot } from "../app/AiDot.tsx";
 import { useWorkbench } from "../app/context.ts";
 import { LineRow } from "./LineRow.tsx";
+import { useTranslation } from "react-i18next";
 import { linesOf, type LinePart } from "./lines.ts";
+import { groupOf } from "./names.ts";
 import styles from "./PropertiesPanel.module.css";
 import type { PropertyRows } from "./rows.ts";
 import { SectionHeading, useFolded, useUnfold } from "./SectionHeading.tsx";
@@ -113,7 +115,17 @@ export const Section = memo(function Section({
   const [focused, setFocused] = useState(false);
   const folded = useFolded(fold);
   const near = (useNearScreen(element, eager) || focused) && !folded;
-  const lines = useMemo(() => linesOf(parts), [parts]);
+  const { t } = useTranslation();
+  // A section about one group is called as the group: once is enough.
+  const lines = useMemo(
+    () =>
+      linesOf(parts).map((line) =>
+        line.startsGroup !== undefined && groupOf(t, line.startsGroup) === name
+          ? { ...line, startsGroup: undefined }
+          : line,
+      ),
+    [parts, name, t],
+  );
   const cells = useMemo(() => parts.flatMap((part) => part.cells), [parts]);
   useAskedFor(element, cells[0]?.clip, fold);
   const byClip = useMemo(() => {

@@ -255,6 +255,19 @@ describe("what a style goes on", () => {
     expect(main().clips["k0"]?.properties ?? {}).toEqual({});
   });
 
+  test("what words do as they are said is no part of a style, and stays", async () => {
+    const { text, timeline, main, run, captions, styleNow } = await texts();
+    captions();
+    timeline.selectClipsOfKeys(["k0"]);
+    await text.restyle("caption-bar");
+    const edit = { path: "text.speaking.color", op: "set", value: "#ffe45c" };
+    run("property.edit", { edits: [{ owner: { track: "cap" }, ...edit }] });
+    expect(styleNow()).toBe("caption-bar");
+    await text.restyle("caption-yellow");
+    expect(styleNow()).toBe("caption-yellow");
+    expect(main().tracks["cap"]).toHaveProperty(["properties", edit.path], edit.value);
+  });
+
   test("a locked track is no target, and says so", async () => {
     const { text, timeline, run, captions } = await texts();
     captions();

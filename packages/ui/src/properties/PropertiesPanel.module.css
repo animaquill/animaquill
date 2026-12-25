@@ -402,12 +402,19 @@
   text-overflow: ellipsis;
 }
 
-/* A caption says this itself, and not its track. */
+/*
+ * A caption says this itself, and not its track. With the dot in front, a name of four characters
+ * can take the space after it too, where there is no more room.
+ */
+.name[data-apart] {
+  margin-right: -4px;
+}
+
 .name[data-apart]::before {
   display: inline-block;
   width: 5px;
   height: 5px;
-  margin-right: 5px;
+  margin-right: 3px;
   vertical-align: middle;
   background: var(--aq-you);
   border-radius: var(--aq-radius-round);
@@ -476,6 +483,11 @@
     --after-name: calc(var(--name) + 4px);
   }
 
+  /* For one caption, a name of four characters has a dot in front of it too. */
+  .panel > *:has([data-scope="item"]) {
+    --name: clamp(52px, max(70cqi - 153px, min(100cqi - 198px, 58px)), 71px);
+  }
+
   .row {
     column-gap: 4px;
   }
@@ -512,6 +524,24 @@
 /* Two numbers go below each other where a longer one, such as -540.25, would not fit next to one. */
 @container properties (max-width: 265px) {
   .cell[data-parts="2"] {
+    grid-auto-flow: row;
+    gap: 2px;
+    padding: 1px 0;
+  }
+}
+
+/* There a name with the dot has less than it takes, and the space after it stays with less of a dot. */
+@container properties (max-width: 255px) {
+  .name[data-apart]::before {
+    width: 4px;
+    height: 4px;
+    margin-right: 1px;
+  }
+}
+
+/* For one caption, that much is left of them sooner: more is in front of them, and after them. */
+@container properties (min-width: 230px) and (max-width: 287px) {
+  .panel > *:has([data-scope="item"]) .cell[data-parts="2"] {
     grid-auto-flow: row;
     gap: 2px;
     padding: 1px 0;

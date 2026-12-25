@@ -283,6 +283,12 @@ const LOOK_PATHS: readonly string[] = TEXT_STYLE.properties.flatMap(({ path }) =
   ["text.place", "text.enter", "text.exit"].includes(path) ? [] : [path],
 );
 
+/**
+ * What a style has a say in. How words stand out as they are said is not in there: people set that
+ * up once, and it stays while they try on one style after another.
+ */
+const STYLE_PATHS = LOOK_PATHS.filter((path) => BUILT_IN_PROPERTIES[path]?.group !== "spoken");
+
 const onlyLook = (properties: Properties): Properties =>
   Object.fromEntries(
     LOOK_PATHS.flatMap((path) => {
@@ -295,10 +301,13 @@ const onlyLook = (properties: Properties): Properties =>
 const unsaid = (look: Properties, path: string) =>
   BUILT_IN_PROPERTIES[path]?.default ?? textValue(path, (of) => firstValue(entryOf(look, of)));
 
-/** Whether two looks come to the same, whatever each of them leaves out. */
-export const sameLook = (one: Properties, other: Properties): boolean =>
-  LOOK_PATHS.every((path) =>
-    deepEqual(entryOf(one, path) ?? unsaid(one, path), entryOf(other, path) ?? unsaid(other, path)),
+/** Whether a look comes to that of a style, whatever each of them leaves out. */
+export const hasStyle = (look: Properties, style: Properties): boolean =>
+  STYLE_PATHS.every((path) =>
+    deepEqual(
+      entryOf(look, path) ?? unsaid(look, path),
+      entryOf(style, path) ?? unsaid(style, path),
+    ),
   );
 
 /** What makes a look by itself: what else there is of it only shows along with one of these. */
@@ -317,19 +326,20 @@ const LOOK_BASICS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Has something look a way, whatever it says now. `under` is what counts where it says nothing. A
- * caption with a look of its own keeps it whatever its track gets later: it says all of the look
- * itself, also what is the same there now, and that there is none of what the look leaves out.
+ * Has something look a way, whatever it says now about these `paths`. `under` is what counts where
+ * it says nothing. A caption with a look of its own keeps it whatever its track gets later: it says
+ * all of the look itself, also what is the same there now, and that there is none of what the look
+ * leaves out.
  */
 function dress(
   draft: Draft,
   where: readonly string[],
   now: Properties | undefined,
-  look: Properties,
+  { look, paths }: { readonly look: Properties; readonly paths: readonly string[] },
   under?: Properties,
 ): boolean {
   let changed = false;
-  for (const path of LOOK_PATHS) {
+  for (const path of paths) {
     const below = under && entryOf(under, path);
     let wanted = entryOf(look, path);
     if (wanted === undefined && (below !== undefined || (under && LOOK_BASICS.has(path))))
@@ -385,6 +395,7 @@ export function restyleTexts(
       ? inherited(source, entryOf(target.tracks, source.track)).properties
       : textStyleOf(draft.state, named as TextStyleName),
   );
+  const paths = source ? LOOK_PATHS : STYLE_PATHS;
   if (track !== undefined) {
     const home = entryOf(target.tracks, track) ?? fail("not-found", { kind: "track", id: track });
     if (home.kind !== "caption") return fail("not-text", { kind: "track", id: track });
@@ -396,13 +407,14 @@ export function restyleTexts(
       }),
     );
     const where = ["timelines", timeline, "tracks", track];
-    return { changed: dress(draft, where, home.properties, still) ? [track] : [] };
+    return { changed: dress(draft, where, home.properties, { look: still, paths }) ? [track] : [] };
   }
   const changed = (clips ?? []).filter((id) => {
     const clip = textOf(id);
     const home = styledBy(clip, entryOf(target.tracks, clip.track));
     const under = home && (home.properties ?? {});
-    const dressed = dress(draft, clipPath(timeline, id), clip.properties, look, under);
+    const where = clipPath(timeline, id);
+    const dressed = dress(draft, where, clip.properties, { look, paths }, under);
     const moved = named !== undefined && passMotion(draft, timeline, clip, TEXT_STYLES[named]);
     return dressed || moved;
   });

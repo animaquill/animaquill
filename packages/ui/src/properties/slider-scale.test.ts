@@ -26,6 +26,11 @@ describe("the slider of a number", () => {
     expect(sliderScaleOf({ path: "r", type: "angle", unit: "deg" })?.valueAt(0)).toBe(-180);
   });
 
+  it("gives shares in whole percents, also over a short range", () => {
+    const scale = sliderScaleOf(number({ unit: "ratio", min: 0, max: 1, softMax: 0.3 }));
+    expect(scale?.valueAt(0.27)).toBe(0.08);
+  });
+
   it("is not there for a place in the world", () => {
     expect(sliderScaleOf(number({ unit: "world" }))).toBeUndefined();
   });

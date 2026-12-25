@@ -3,11 +3,12 @@ import type { Matrix } from "@animaquill/core/view";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Context2D } from "../compose.ts";
 
-/** Every call to a canvas, with the transform it was made under. */
+/** Every call to a canvas, with the transform and the transparency it was made under. */
 interface Call {
   readonly name: string;
   readonly args: readonly unknown[];
   readonly transform: readonly number[];
+  readonly alpha: number;
 }
 
 let made = 0;
@@ -31,7 +32,8 @@ class FakeCanvas {
         return (...args: unknown[]) => {
           if (name === "setTransform") this.#transform = args as number[];
           if (name === "strokeText") this.stroked();
-          this.calls.push({ name: String(name), args, transform: this.#transform });
+          const alpha = Number(target["globalAlpha"] ?? 1);
+          this.calls.push({ name: String(name), args, transform: this.#transform, alpha });
         };
       },
       set: (target, name, value) => {
@@ -48,7 +50,7 @@ class FakeCanvas {
   /** Another size empties a canvas. */
   set width(width: number) {
     this.#width = width;
-    this.calls.push({ name: "reset", args: [], transform: this.#transform });
+    this.calls.push({ name: "reset", args: [], transform: this.#transform, alpha: 1 });
   }
 
   /** Called for every outline of a character. */
@@ -376,5 +378,114 @@ describe("texts on the picture", () => {
     const strokes = vi.spyOn(FakeCanvas.prototype, "stroked");
     draw(layer("#00ff00"));
     expect(strokes).not.toHaveBeenCalled();
+  });
+
+  describe("with words that have moments", () => {
+    const words = [
+      { text: "一", time: "1" },
+      { text: "二", time: "2" },
+      { text: "", time: "3" },
+      { text: "三", time: "4" },
+    ];
+    const drawnWith = async (channels: object, more: Partial<TextSource> = {}) => {
+      const { painter, draw } = await setup();
+      const layer = layerOf("一二三", { ...channels }, { words, ...more });
+      return { painter, layer, at: (seconds: number) => draw(layer, undefined, seconds) };
+    };
+    /** Which pictures there are at these moments, by the first moment that has each. */
+    const pictures = async (channels: object, moments: readonly number[]) => {
+      const { at } = await drawnWith(channels);
+      const canvases = moments.map((moment) => at(moment).args[0]);
+      return canvases.map((canvas) => canvases.indexOf(canvas));
+    };
+    const MOMENTS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5];
+
+    it("make a new picture only when a color changes", async () => {
+      expect(await pictures({}, MOMENTS)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      const said = [0, 1, 1, 3, 3, 5, 5, 7, 7];
+      expect(await pictures({ "text.spoken.color": "#ff0000" }, MOMENTS)).toEqual(said);
+      expect(await pictures({ "text.speaking.color": "#ff0000" }, MOMENTS)).toEqual(said);
+    });
+
+    it("keep nothing of the moments in which a word pops, and are as ever after them", async () => {
+      const { painter, at } = await drawnWith({ "text.speaking.pop": 0.1 });
+      const rest = at(0.5);
+      const { bytes } = painter;
+      const popping = [1, 1.1, 1.2, 1.29].map((moment) => at(moment).args[0]);
+      expect(popping).not.toContain(rest.args[0]);
+      const canvases = made;
+      for (let moment = 2; moment < 2.29; moment += 0.01) at(moment);
+      expect(made).toBeLessThanOrEqual(canvases + 1);
+      const after = at(1.3);
+      expect(after.args[0]).toBe(rest.args[0]);
+      expect(after.transform).toEqual(rest.transform);
+      expect(painter.bytes).toBeGreaterThan(bytes);
+      const all = painter.bytes;
+      for (let moment = 1; moment < 1.29; moment += 0.01) at(moment);
+      expect(painter.bytes).toBe(all);
+    });
+
+    it("pop within a text that comes in as one, which is see-through as one all the while", async () => {
+      const enter = motion("text-fade", { by: "all" });
+      const said = [{ text: "一", time: "0.4" }];
+      const { at } = await drawnWith(
+        { ...outlined, "text.speaking.pop": 0.2 },
+        { ...enter, words: said },
+      );
+      for (const seconds of [0.3, 0.5, 0.6, 0.8]) {
+        const { args, alpha } = at(seconds);
+        expect(alpha).toBeCloseTo(seconds, 6);
+        const { calls } = args[0] as FakeCanvas;
+        const own = calls.slice(calls.findLastIndex(({ name }) => name === "reset") + 1);
+        expect(own.length).toBeGreaterThan(0);
+        expect(own.every((call) => call.alpha === 1)).toBe(true);
+      }
+      // Of one that moves apart, each has its own.
+      const { at: apart } = await drawnWith(
+        { "text.speaking.pop": 0.2 },
+        { ...motion("text-fade"), words: said },
+      );
+      expect(apart(0.5).alpha).toBe(1);
+    });
+
+    it("have one all the way up at any moment while people set how far that is", async () => {
+      const { at } = await drawnWith({ "text.speaking.pop": 0.2 }, { popped: 1 });
+      const widths = [0.5, 1, 1.9, 3.5, 5].map((seconds) => {
+        const { calls } = at(seconds).args[0] as FakeCanvas;
+        const own = calls.slice(calls.findLastIndex(({ name }) => name === "reset") + 1);
+        const last = own.filter(({ name }) => name === "drawImage").at(-1);
+        return last?.args[7] as number;
+      });
+      expect(new Set(widths.map((width) => width.toFixed(6))).size).toBe(1);
+      const { at: later } = await drawnWith({ "text.speaking.pop": 0.2 });
+      const { calls } = later(1.1).args[0] as FakeCanvas;
+      const half = calls.filter(({ name }) => name === "drawImage").at(-1);
+      expect(widths[0]).toBeGreaterThan(half?.args[7] as number);
+    });
+
+    it("stand still while people type them", async () => {
+      const { painter, layer, at } = await drawnWith({ "text.speaking.pop": 0.5 }, { popped: 0 });
+      expect(at(1).args[0]).toBe(at(0.5).args[0]);
+      const laid = painter.layoutOf(layer);
+      expect(laid && painter.extentOf(layer, laid, 1).width).toBe(laid?.layout.width);
+    });
+
+    it("draw the one that pops last, and take no more room with every moment", async () => {
+      const { painter, layer, at } = await drawnWith({ "text.speaking.pop": 0.1 });
+      const { args } = at(1);
+      const { calls } = args[0] as FakeCanvas;
+      const puts = calls.filter(({ name }) => name === "drawImage");
+      const lefts = puts.slice(-3).map((call) => call.args[5] as number);
+      expect(lefts[2]).toBeLessThan(lefts[0] as number);
+      const laid = painter.layoutOf(layer);
+      const extents = [0.5, 1, 1.2, 1.5].map(
+        (moment) => laid && painter.extentOf(layer, laid, moment),
+      );
+      expect(new Set(extents.map((extent) => JSON.stringify(extent))).size).toBe(1);
+      expect(extents[0]?.width).toBeGreaterThan(laid?.layout.width as number);
+      const plain = { ...layer, source: { ...layer.source, words: undefined } } as RenderLayer;
+      const without = painter.layoutOf(plain);
+      expect(without && painter.extentOf(plain, without, 1).width).toBe(without?.layout.width);
+    });
   });
 });

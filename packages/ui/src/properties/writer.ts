@@ -51,6 +51,7 @@ export interface PropertyWriterMessages {
 }
 
 const NOTHING: PreviewedValues = new Map();
+const NO_CLIPS: ReadonlySet<string> = new Set();
 
 const isFontPath = (path: string) => FONT_PROPERTIES.some((one) => one === path);
 
@@ -209,6 +210,20 @@ export class PropertyWriter {
    * from what was there before.
    */
   getOnPicture = (): PreviewedValues => (this.#onPicture ? this.#previewed : NOTHING);
+
+  /**
+   * The clips that show a property people have in their hand right now, those of a track with it as
+   * well. Not where they only try a value out, which stays while they do other things.
+   */
+  draggedOn(path: string): ReadonlySet<string> {
+    const held = new Map(
+      [...this.#dragged].flatMap(([id, values]) =>
+        values.has(path) ? [[id, new Map([[path, values.get(path)]])] as const] : [],
+      ),
+    );
+    if (held.size === 0) return NO_CLIPS;
+    return new Set(spread(this.#timeline.model, held, this.#timeline.shownFrame).keys());
+  }
 
   /** Takes note of the property people work with, in the properties or the keyframes. */
   noteProperty(clip: string, spec: PropertySpec): void {

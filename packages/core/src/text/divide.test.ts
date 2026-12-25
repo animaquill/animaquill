@@ -10,6 +10,9 @@ const cut = (source: Partial<Said>, share: number, place?: number) =>
   });
 const texts = (text: string, share: number) => cut({ text }, share).map((half) => half.text);
 
+type Word = NonNullable<Said["words"]>[number];
+const pause = (time: string): Word => ({ text: "", time });
+
 /** All that is there but spaces, to see that nothing got lost and nothing is there twice. */
 const bare = (text: unknown) => String(text).replaceAll(/\s+/g, "");
 
@@ -54,6 +57,61 @@ describe("cutting what a caption says", () => {
     const [left, right] = cut({ text: "大家好我是小明很高兴", words }, 0.5);
     expect([left.text, right.text]).toEqual(["大家好我是小明", "很高兴"]);
     expect([left.words, right.words]).toEqual([words.slice(0, 2), words.slice(2)]);
+  });
+
+  it("goes to the same place with pauses among the words, which stay with what they end", () => {
+    const text = "大家好我是小明很高兴";
+    const spoken = [
+      { text: "大家好", time: "0" },
+      { text: "我是小明", time: "0.3" },
+      { text: "很高兴", time: "0.9" },
+    ];
+    const [first, second, third] = spoken as [Word, Word, Word];
+    const [early, late] = [pause("0.2"), pause("0.6")];
+    const words = [first, early, second, late, third, pause("0.95")];
+    for (let share = 0.05; share < 1; share += 0.1) {
+      const [plain, paused] = [cut({ text, words: spoken }, share), cut({ text, words }, share)];
+      expect(paused.map((half) => half.text)).toEqual(plain.map((half) => half.text));
+      const spokenOf = (halves: readonly Said[]) =>
+        halves.map((half) => half.words?.filter((word) => word.text !== ""));
+      expect(spokenOf(paused)).toEqual(spokenOf(plain));
+      expect(paused.flatMap((half) => half.words)).toEqual(words);
+    }
+    // Cut in the pause: before it is all that was said, with its end.
+    expect(cut({ text, words }, 0.7)[0].words).toEqual([first, early, second, late]);
+    expect(cut({ text, words }, 0.6)[0].words).toEqual([first, early, second]);
+    // All was said before the cut, but the second half needs a word: that one was over by then.
+    const over = cut({ text, words }, 0.99).map((half) => half.words);
+    expect(over).toEqual([words.slice(0, 4), words.slice(4)]);
+  });
+
+  it("leaves no words in a half that would only have a pause", () => {
+    const words = [{ text: "黑洞", time: "0" }, pause("0.8")];
+    const [left, right] = cut({ text: "黑洞吞噬一切", words }, 0.4, 2);
+    expect(left.words).toEqual(words.slice(0, 1));
+    expect("words" in right).toBe(false);
+  });
+
+  it("ends a word that the cut goes through where it ended", () => {
+    const words = [{ text: "黑洞吞噬", time: "0" }, pause("0.3"), { text: "一切", time: "0.8" }];
+    const [left, right] = cut({ text: "黑洞吞噬一切", words }, 0.5, 2);
+    expect(left.words).toEqual([{ text: "黑洞", time: "0" }, pause("0.3")]);
+    // Nothing is said at the cut, and so nothing right after it.
+    expect(right.words).toEqual([
+      { text: "吞噬", time: "0.5" },
+      pause("0.5"),
+      { text: "一切", time: "0.8" },
+    ]);
+  });
+
+  it("ends the first half's last word where one that went to the second half was said", () => {
+    const [we, walk] = [
+      { text: "我们", time: "0" },
+      { text: "走", time: "0.4" },
+    ];
+    const [left, right] = cut({ text: "我们走", words: [we, walk] }, 0.8);
+    expect(left.words).toEqual([we, pause("0.4")]);
+    expect(right.words).toEqual([walk]);
   });
 
   it("gives both halves a part of a word that a picked place goes through", () => {

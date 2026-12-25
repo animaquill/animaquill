@@ -1,11 +1,11 @@
-import { entryOf, nameKeyOf, type ProjectState } from "@animaquill/core";
+import { entryOf, type ProjectState } from "@animaquill/core";
 import { formatTime, parseTime, toSeconds } from "@animaquill/schema";
 import { formatAddress, parseAddress, type Address } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import type { CodeDocuments } from "../code/documents.ts";
 import type { KeyframeEditor } from "../keyframes/editor.ts";
 import type { LibraryState } from "../resources/library-state.ts";
-import { textOf } from "../properties/names.ts";
+import { nameOfPath } from "../properties/names.ts";
 import { parseProjectResourceId } from "../resources/project-resources.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { formatTimecode, frameAt, frameTime } from "../timeline/frames.ts";
@@ -183,7 +183,7 @@ export class ChatPointing {
           id: key.clip,
           ref: {
             label: t("chat.refs.keyframe", {
-              property: this.#propertyName(key.path),
+              property: nameOfPath(t, key.path),
               at,
               clip: this.#clipLabel(state, model.id, key.clip),
               interpolation: { escapeValue: false },
@@ -245,12 +245,6 @@ export class ChatPointing {
         href: formatAddress({ kind: "object", id: found.id, timeline: undefined }),
       },
     };
-  }
-
-  #propertyName(path: string): string {
-    const { t } = this.#options;
-    const head = path.split(".")[0] ?? path;
-    return textOf(t, `property.group.${head}`, textOf(t, `property.name.${nameKeyOf(path)}`, path));
   }
 
   #clipLabel(state: ProjectState, timeline: string, id: string): string {

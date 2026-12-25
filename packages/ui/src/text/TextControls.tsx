@@ -2,6 +2,7 @@ import { inherited, isCaption, textContentOf, type ClipState } from "@animaquill
 import {
   BUILT_IN_PROPERTIES,
   TEXT_VISUAL,
+  TRANSPARENT,
   type PropertySpec,
   type Transition,
 } from "@animaquill/schema";
@@ -71,7 +72,6 @@ const SWITCHED = [
 ] as const;
 type Switched = (typeof SWITCHED)[number];
 
-const NO_COLOR = "#00000000";
 const isSeen = (color: unknown) =>
   typeof color === "string" && !(color.length === 9 && color.endsWith("00"));
 
@@ -142,7 +142,7 @@ export function TextProperties({ rows, clips, track, readOnly }: TextPropertiesP
       ),
       emphasis: of(["text.emphasis.color", "text.emphasis.scale"]),
       second: of(["text.second.font", "text.second.size", "text.second.color", "text.second.gap"]),
-      spoken: of(["text.spoken.color"]),
+      spoken: of(["text.speaking.color", "text.spoken.color", "text.speaking.pop"]),
       place: of(["text.place"]),
       transform: of(pathsIn("transform.")),
       opacity: of([...pathsIn("opacity"), ...pathsIn("blend")]),
@@ -151,12 +151,12 @@ export function TextProperties({ rows, clips, track, readOnly }: TextPropertiesP
   const [only] = clips.length === 1 ? clips : [];
   const shownClips = useMemo(() => {
     if (!model) return [];
-    const ofTracks = model.rows.filter(({ id }) => target.tracks.includes(id));
-    return [
-      ...target.clips.flatMap((id) => model.boxes.get(id)?.clip ?? []),
-      ...ofTracks.flatMap((row) => row.clips.map(({ clip }) => clip)),
-    ];
-  }, [model, target]);
+    return about.flatMap((id) => {
+      const whole = trackOfClip(id);
+      if (whole === undefined) return model.boxes.get(id)?.clip ?? [];
+      return model.rows.find((row) => row.id === whole)?.clips.map(({ clip }) => clip) ?? [];
+    });
+  }, [model, about]);
   const has = useMemo(() => {
     const contents = state ? shownClips.map((clip) => textContentOf(state, clip)) : [];
     return {
@@ -259,7 +259,7 @@ function ScopeRow({
     return clip !== undefined && hasOwnLook(clip);
   });
   return (
-    <div className={styles.scope}>
+    <div className={styles.scope} data-scope={captionScope}>
       <Segmented
         label={t("text.scope.title")}
         value={captionScope}
@@ -316,7 +316,7 @@ function SwitchedGroup({
   const toggle = () => {
     const [color] = shown().flatMap((row) => (isSeen(row?.value) ? [String(row?.value)] : []));
     if (on) before.current = color;
-    const value = on ? NO_COLOR : (before.current ?? what.color);
+    const value = on ? TRANSPARENT : (before.current ?? what.color);
     properties.commit(cells.map(({ clip }) => ({ owner: { clip }, path, op: "set", value })));
   };
   return (

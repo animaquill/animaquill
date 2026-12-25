@@ -331,6 +331,20 @@ describe("while people try things out", () => {
     expect(writer.getPreviewed().get("d")?.get("opacity")).toBe(0.5);
   });
 
+  it("a hand has a property only where it moves it, not where a value is tried", async () => {
+    const { writer, store, track } = await setup(trying);
+    const color = { kind: "color", color: "#00ff00" };
+    const clip = { id: "d", start: "9", duration: "1", source: color };
+    store.execute({ type: "clip.add", params: { timeline: "main", track, ...clip } });
+    writer.commit([{ owner: { clip: "d" }, path: "opacity", op: "set", value: 0.5 }]);
+    expect(writer.draggedOn("opacity").size).toBe(0);
+    writer.preview([write(0.4, "1", "opacity")]);
+    expect([...writer.draggedOn("opacity")]).toEqual(["c"]);
+    expect(writer.draggedOn("transform.x").size).toBe(0);
+    writer.commit([write(0.4, "1", "opacity")]);
+    expect(writer.draggedOn("opacity").size).toBe(0);
+  });
+
   it("the picture hears about what happens to what is being tried", async () => {
     const { writer, trials, shown } = await setup(trying);
     writer.commit([write(10)]);

@@ -67,7 +67,12 @@ const TEXT_NOTES: Readonly<Record<string, string>> = {
   "text.second.size": "default 0.6 of text.size",
   "text.second.color": "default text.color",
   "text.second.gap": "above the second text",
-  "text.spoken.color": "the words of the source whose moment has come",
+  "text.speaking.color":
+    "the word of the source that is being said: from its moment to that of the next word or pause",
+  "text.spoken.color":
+    "the words of the source whose moment has come; the one being said has text.speaking.color where that shows",
+  "text.speaking.pop":
+    "how much larger a word gets when its moment comes, before it is back at its size 0.3 seconds later; 0.1 is a tenth",
   "text.place":
     "the part of the picture the text sticks to; transform.x and transform.y move it from there",
   "text.enter": "none leaves out the enter of its caption track",
@@ -158,7 +163,7 @@ export const TYPE_PAGES: readonly ManualPage[] = [
       '- "scene": scene, the id of a scene of the project.',
       '- "sound": sound, the id of a sound of the project; output, one of the outputs of the sound\'s manifest, for a program that makes several sounds.',
       '- "color": color, "#rrggbb" or "#rrggbbaa". It fills the clip box.',
-      '- "text": text, a string (a new line in it is a new line on the picture); second, the same in another language, below it; emphasis, the words to make stand out; words, each {"text":"…","time":"…"} with a moment on the clip\'s clock, to color each word as it is said. A title on a video track, a caption on a caption track. How it looks is properties: text.font, text.size, text.color, text.stroke.color, text.place and others, all in topic "types/TextProperties"; there is no transform.height, and transform.width is where lines break.',
+      '- "text": text, a string (a new line in it is a new line on the picture); second, the same in another language, below it; emphasis, the words to make stand out; words, each {"text":"…","time":"…"} with a moment on the clip\'s clock, to color each word as it is said, and with "text":"" where nobody speaks from that moment on. A title on a video track, a caption on a caption track. How it looks is properties: text.font, text.size, text.color, text.stroke.color, text.place and others, all in topic "types/TextProperties"; there is no transform.height, and transform.width is where lines break.',
       '- "timeline": timeline, the id of another timeline of the project, nested in this one; this editor does not show it yet.',
       "",
       'MediaRef is a file: {"asset":"<asset id>"} for an asset of assets.json (aq_project_status lists them).',
@@ -588,7 +593,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       'A title, a name or a note is a clip with text on a video track; tracks further on in the list are in front. What is said goes on a track of captions instead (topic "howto/captions").',
       "",
       "- text.add puts one there with a style, a place and a way to come and go. Without track it goes on the front video track where that holds only texts and is free, or on a new one in front of all.",
-      "- text.style changes how texts look, by a style or as another text looks (from); on a track of captions, all of them. A caption that got a style by itself keeps all of it, whatever its track gets later; clear its text.* to have it go by the track again.",
+      "- text.style changes how texts look, by a style or as another text looks (from); on a track of captions, all of them. A caption that got a style by itself keeps all of it, whatever its track gets later; clear its text.* to have it go by the track again. A style leaves what words do as they are said as it is: text.speaking.* and text.spoken.color.",
       '- clip.update with a source changes the words; property.edit single values, such as text.color (topic "types/TextProperties"), and transform.* moves it from its place.',
       "- place is the part of the picture a text sticks to, clear of the edge, in every aspect ratio: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right.",
       "- Lines break where the picture ends, or at transform.width; a new line in the text is a new line.",
@@ -625,7 +630,7 @@ export const HOWTO_PAGES: readonly ManualPage[] = [
       "",
       "What edits of other clips do to captions: they are not cut in two, not there twice and not in the way. Where time is taken out (clip.remove, clip.trim and timeline.removeRange with ripple, timeline.closeGap) a caption loses just that time and what follows moves back; one with all of its time in there goes, and the result says which. Where time is put in, or a clip lands on the middle of a caption, it stays whole on the side where more of it is. rippleTracks without the track of captions leaves them where they are.",
       "",
-      "words give each word its moment on the clip's clock, to color it as it is said; they go along with all of these.",
+      'words give each word its moment on the clip\'s clock. text.speaking.color is the color of the word being said, text.spoken.color that of the words said so far, and text.speaking.pop makes each word pop at its moment. A word is being said until the moment of the next one; {"text":"","time":"3.2"} among them is a pause: from there to the next word none is. They go along with all of these.',
       "",
       "Upright, 1080×1920: apps cover about the top 140 px, the right 150 px and the bottom 380 px, and in a talking shot the face is in the upper half. transform.y counts from the center of the picture down: at 400 the middle of the captions is at 1360 px, below the face and above what the app puts at the bottom, and transform.width 760 leaves the buttons on the right free. The place is of the track, the same for every caption.",
       "",

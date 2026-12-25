@@ -253,6 +253,27 @@ test("the picture while typing is the one it stays, and does not flicker as it e
   expect(seen).toBe(1);
 });
 
+test("a word that pops stands where the caret has it while people type", async ({ page }) => {
+  await addText(
+    page,
+    { text: "山高水长", words: [{ text: "山高", time: "1" }] },
+    { properties: { "text.size": 150, "text.place": "center", "text.speaking.pop": 0.5 } },
+  );
+  await goTo(page, "0:01/00");
+  const popping = await pixels(page);
+  await content(page, "timeline").getByRole("group", { name: "时间轴" }).focus();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toBeFocused();
+  await expect.poll(() => pixels(page)).not.toBe(popping);
+  const typing = await pixels(page);
+  await page.keyboard.press("Escape");
+  await expect(field(page)).toHaveCount(0);
+  await expect.poll(() => pixels(page)).toBe(popping);
+  await goTo(page, "0:02/00");
+  expect(await pixels(page)).toBe(typing);
+});
+
 for (const type of ["fade", "text.typewriter"]) {
   test(`a text that comes with ${type} shows all of it while people type`, async ({ page }) => {
     await addText(page, { text: "淡入" }, { enter: { type, duration: "1" } });

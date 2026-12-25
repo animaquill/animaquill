@@ -13,6 +13,7 @@ import {
   COLOR_PATTERN,
   ELEMENT_PROPERTIES,
   TIME_PATTERN,
+  TRANSPARENT,
   builtInEffect,
   isAnimation,
   mediaOfTrack,
@@ -356,6 +357,7 @@ export function valueWords(
       const rate = rateOf(state);
       return { text: formatTimecode(frameAt(toSeconds(parseTime(given)), rate), rate) };
     }
+    if (given === TRANSPARENT) return { text: t("color.none"), color: given };
     if (COLOR_PATTERN.test(given)) return { text: given, color: given };
     if (property !== undefined && spec?.type === "choice") {
       return { text: textOf(t, `property.choice.${nameKeyOf(property)}.${given}`, given) };

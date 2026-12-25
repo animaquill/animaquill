@@ -26,9 +26,10 @@ function rangeOf(spec: PropertySpec): readonly [number, number] | undefined {
   return unit === "world" && min === 0 ? USUAL_LENGTH : undefined;
 }
 
-/** A value with as many digits as a slider can tell apart. */
-function rounded(value: number, reach: number): number {
-  const step = 10 ** Math.floor(Math.log10(reach / 100) + 1e-9);
+/** A value with as many digits as a slider can tell apart, and a share in whole percents. */
+function rounded(value: number, reach: number, unit?: string): number {
+  const least = unit === "ratio" ? 0.01 : 0;
+  const step = Math.max(10 ** Math.floor(Math.log10(reach / 100) + 1e-9), least);
   return Math.round(value / step) * step;
 }
 
@@ -54,7 +55,7 @@ export function sliderScaleOf(spec: PropertySpec): SliderScale | undefined {
     shareOf,
     valueAt(share) {
       const value = byRatio ? low * (high / low) ** share : low + share * (high - low);
-      return withinLimits(spec, rounded(value, byRatio ? value : high - low));
+      return withinLimits(spec, rounded(value, byRatio ? value : high - low, spec.unit));
     },
     mark: inside ? shareOf(start) : undefined,
   };

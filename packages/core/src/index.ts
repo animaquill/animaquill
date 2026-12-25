@@ -71,7 +71,7 @@ export {
   type WarpedCaption,
 } from "./caption-time.ts";
 export {
-  sameLook,
+  hasStyle,
   TEXT_LENGTH,
   styledText,
   trackForText,

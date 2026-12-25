@@ -212,6 +212,38 @@ describe("text.style", () => {
     expect(clip(store, id).properties).not.toHaveProperty(["text.place"]);
   });
 
+  it("leaves how words stand out as they are said, but where the look of another text comes", () => {
+    const store = withCaptions([
+      ["a", "0", "2", "一"],
+      ["b", "2", "2", "二"],
+    ]);
+    const SPOKEN = {
+      "text.speaking.color": "#ffe45c",
+      "text.spoken.color": "#ffffff",
+      "text.speaking.pop": 0.08,
+    };
+    const set = (owner: object, values: object) =>
+      done(store, "property.edit", {
+        timeline: "main",
+        edits: Object.entries(values).map(([path, value]) => ({ owner, path, op: "set", value })),
+      });
+    const track = () => (main(store).tracks["C1"] as { properties: object }).properties;
+    set({ track: "C1" }, SPOKEN);
+    for (const style of ["caption-bar", "caption-yellow", "big"]) {
+      done(store, "text.style", { track: "C1", style });
+      expect(track()).toMatchObject(SPOKEN);
+    }
+    // One of them goes on with what its track has, unless it has something of its own.
+    done(store, "text.style", { clips: ["a"], style: "caption-outline" });
+    for (const path of Object.keys(SPOKEN))
+      expect(clip(store, "a").properties).not.toHaveProperty([path]);
+    set({ clip: "a" }, { "text.speaking.pop": 0.2 });
+    done(store, "text.style", { clips: ["a"], style: "caption-bar" });
+    expect(clip(store, "a").properties).toHaveProperty(["text.speaking.pop"], 0.2);
+    done(store, "text.style", { clips: ["b"], from: "a" });
+    expect(clip(store, "b").properties).toMatchObject({ ...SPOKEN, "text.speaking.pop": 0.2 });
+  });
+
   it("refuses what is no text", () => {
     const store = withCaptions([["a", "0", "2", "一"]], [["bg", "0", "10"]]);
     const style = (params: object) => failure(store, "text.style", params);

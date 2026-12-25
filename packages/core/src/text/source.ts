@@ -33,6 +33,11 @@ export interface TextSource extends TextContent {
   readonly pictureWidth: number;
   /** How its characters come and go. What else is at its edges is a transition of its layer. */
   readonly motion?: TextMotions;
+  /**
+   * What its words do whatever the moment: none of them pops while people type the text, and one of
+   * them is all the way up while they set by how much, see `heldPop`.
+   */
+  readonly popped?: 0 | 1;
 }
 
 type Format = ProjectState["manifest"]["formats"][number];

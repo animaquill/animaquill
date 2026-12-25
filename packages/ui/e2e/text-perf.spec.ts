@@ -4,7 +4,7 @@ import { content, devPageOnly, expect, test } from "./support.ts";
 /**
  * What texts cost the preview while it plays, at 1080p: ten captions and two titles, standing and
  * moving, and with all of their characters coming in one after another: faded, and blurred, which is
- * the dearest. And in 4K, a title of 22 characters with an outline and a shadow. The compositor
+ * the dearest, or a word of each popping at any moment. And in 4K, a title of 22 characters with an outline and a shadow. The compositor
  * times itself laying them out and drawing them (`FrameTiming.textMs`). It is
  * the work of the processor, which hands the drawing to a graphics card where there is one; without
  * one, as on a server, the canvas draws in software and the numbers say little. With
@@ -91,12 +91,22 @@ async function measure(page: Page, name: string, limit: number) {
 
 const BLUR = { type: "text-blur", duration: "10" };
 
-for (const [name, { moves = false, enter }] of [
+/** A word every 0.3 seconds, which is how long one pops. */
+const POPPING = Array.from(
+  "一个接一个说出来的字用来量弹起来时每一帧要画多久呢这里还要再长一点",
+  (text, index) => ({
+    text,
+    time: String(index * 0.3),
+  }),
+);
+
+for (const [name, { moves = false, pops = false, enter }] of [
   ["standing", {}],
   ["moving", { moves: true }],
+  ["with words that pop", { pops: true }],
   ["coming in", { enter: { type: "text-fade", duration: "10" } }],
   ["coming into focus", { enter: BLUR }],
-] as readonly (readonly [string, { moves?: boolean; enter?: object }])[]) {
+] as readonly (readonly [string, { moves?: boolean; pops?: boolean; enter?: object }])[]) {
   test(`ten captions and two titles, ${name}`, async ({ page }) => {
     const across = {
       keys: [
@@ -104,13 +114,17 @@ for (const [name, { moves = false, enter }] of [
         { time: "10", value: 200 },
       ],
     };
+    const text = POPPING.map((word) => word.text).join("");
+    const source = pops && { source: { kind: "text", text, words: POPPING } };
+    const popping = pops && { "text.speaking.color": "#facc15", "text.speaking.pop": 0.1 };
     for (let index = 0; index < 10; index += 1) {
       const properties = {
         "text.size": 40,
         "transform.y": -index * 80,
+        ...popping,
         ...(moves && { "transform.x": across }),
       };
-      await addText(page, "caption", index, { properties, ...(enter && { enter }) });
+      await addText(page, "caption", index, { properties, ...source, ...(enter && { enter }) });
     }
     for (let index = 0; index < 2; index += 1) {
       const properties = {
@@ -118,6 +132,7 @@ for (const [name, { moves = false, enter }] of [
         "text.stroke.color": "#e0245e",
         "text.stroke.width": 8,
         "text.shadow.color": "#000000",
+        ...popping,
         ...(moves && {
           "transform.scale": {
             keys: [
@@ -127,9 +142,9 @@ for (const [name, { moves = false, enter }] of [
           },
         }),
       };
-      await addText(page, "video", index, { properties, ...(enter && { enter }) });
+      await addText(page, "video", index, { properties, ...source, ...(enter && { enter }) });
     }
-    await measure(page, name, enter ? LIMIT_COMING_MS : LIMIT_MS);
+    await measure(page, name, enter || pops ? LIMIT_COMING_MS : LIMIT_MS);
   });
 }
 

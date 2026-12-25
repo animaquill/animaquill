@@ -1378,7 +1378,7 @@ export const OPERATION_TEXTS = {
 
   "ops.text.style.summary": "gives texts another look, or that of another text",
   "ops.text.style.description":
-    "Changes how text clips, captions or a whole track of captions look, and nothing else: words, times, place and transform stay. All of the old look goes, single properties too. A way of coming in that a style brought becomes that of the new style; one that was chosen stays. On a track it sets the look of all captions that say none themselves; captions listed in clips keep their look from then on, whatever the track gets. style and from: one of the two; clips and track: one of the two.",
+    "Changes how text clips, captions or a whole track of captions look, and nothing else: words, times, place and transform stay. All of the old look goes, single properties too, but a style leaves what words do as they are said (text.speaking.*, text.spoken.color); from brings that as well. A way of coming in that a style brought becomes that of the new style; one that was chosen stays. On a track it sets the look of all captions that say none themselves; captions listed in clips keep their look from then on, whatever the track gets. style and from: one of the two; clips and track: one of the two.",
   "ops.text.style.params.clips": "Text clips; or track.",
   "ops.text.style.params.track": "A track of captions; or clips.",
   "ops.text.style.params.style": 'Topic "howto/text"; or from.',

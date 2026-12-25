@@ -90,6 +90,23 @@ describe("captions when other clips are edited", () => {
     ]);
   });
 
+  it("keep a pause at the moment it is at, and the word after it goes on where both meet", () => {
+    const words = [
+      { text: "一", time: "0" },
+      { text: "", time: "1" },
+      { text: "二", time: "3" },
+    ];
+    const cut = (start: string, duration: string) => {
+      const store = withCaptions([["a", "10", "5", "一二", { words }]], [["v", start, duration]]);
+      done(store, "clip.remove", { clips: ["v"], ripple: true });
+      return wordsOf(main(store).clips["a"])?.map(({ text, time }) => `${text}@${time}`);
+    };
+    expect(cut("10.5", "0.25")).toEqual(["一@0", "@0.75", "二@2.75"]);
+    expect(cut("11.5", "1")).toEqual(["一@0", "@1", "二@2"]);
+    // Then the last one of the two is said, which is the word.
+    expect(cut("10.5", "2.5")).toEqual(["一@0", "@0.5", "二@0.5"]);
+  });
+
   it("still go with the sound after ten cuts in a film with captions all through", () => {
     const store = withCaptions(
       Array.from({ length: 60 }, (_, index) => [`c${index}`, `${index}`, "1", `第${index}句`]),

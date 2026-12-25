@@ -69,6 +69,8 @@ export interface TextPoses {
   /** From where to where each line goes, where its characters are further apart than at rest. */
   readonly spans?: readonly TextSpan[];
   readonly cursor?: TextCursor;
+  /** The glyphs that go in front of the others. */
+  readonly front?: ReadonlySet<number>;
 }
 
 /** What a moment is worked out from, besides the motions. */
@@ -190,7 +192,8 @@ const cellOf = ({ x, width, line, font }: TextGlyph, { lines }: TextLayout) => {
   };
 };
 
-const middleOf = (indexes: readonly number[], layout: TextLayout) => {
+/** The middle of some glyphs, by index. */
+export const middleOf = (indexes: readonly number[], layout: TextLayout) => {
   const cells = indexes.map((index) => cellOf(layout.glyphs[index] as TextGlyph, layout));
   return {
     x: (Math.min(...cells.map(({ left }) => left)) + Math.max(...cells.map((c) => c.right))) / 2,
@@ -198,7 +201,8 @@ const middleOf = (indexes: readonly number[], layout: TextLayout) => {
   };
 };
 
-const about = (scale: number, { x, y }: { readonly x: number; readonly y: number }) => ({
+/** A size around a point that stays where it is. */
+export const about = (scale: number, { x, y }: { readonly x: number; readonly y: number }) => ({
   scale,
   x: x * (1 - scale),
   y: y * (1 - scale),
@@ -385,7 +389,7 @@ function posesOf(
 }
 
 /** One pose after another. Things that had the same of both have the same again. */
-function follower(): (first: TextPose, then: TextPose) => TextPose {
+export function follower(): (first: TextPose, then: TextPose) => TextPose {
   const known = new Map<TextPose, Map<TextPose, TextPose>>();
   return (first, then) => {
     if (first === AT_REST) return then;
