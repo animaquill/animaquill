@@ -303,6 +303,75 @@ test.describe("capture", () => {
     expect(pictures.slice(before).map(({ frame }) => frame)).toEqual([20]);
   });
 
+  /** What every page gets from the stage, for one that is without it. */
+  const GIVEN = `html{height:100%;overflow:hidden}
+    body{position:relative;width:100%;height:100%;margin:0;overflow:hidden}`;
+
+  /**
+   * A picture has to look like what the browser shows of the same page by itself. The edges of what
+   * is round or between two pixels may be one pixel off with `near`, and no more than that.
+   */
+  const expectAsInBrowser = async (
+    page: Page,
+    style: string,
+    content: string,
+    { near = false, name = style } = {},
+  ) => {
+    const html = `<!doctype html><style>${GIVEN}${style}</style>${content}`;
+    const view = { width: 320, height: 180 };
+    const show = async (stage: "canvas" | "plain") => {
+      const scene = await pageScene(page, html, { stage, view });
+      await scene.seek(1);
+      return scene;
+    };
+    const scene = await show("canvas");
+    const picture = await scene.call<string>("picture");
+    expect(await scene.problems(), name).toEqual([]);
+    await scene.call("close");
+    const plain = await show("plain");
+    const compare = async () => {
+      const shown = await page.screenshot({ clip: { x: 0, y: 0, ...view } });
+      return page.evaluate(
+        async ({ pictures, reach }) => {
+          const [one = [], other = []] = await Promise.all(
+            pictures.map(async (data) => {
+              const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+              const image = await createImageBitmap(new Blob([bytes]));
+              const painter = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+              // Where a page has nothing, the browser shows the white of what is around it.
+              painter.fillStyle = "#fff";
+              painter.fillRect(0, 0, image.width, image.height);
+              painter.drawImage(image, 0, 0);
+              return [...painter.getImageData(0, 0, image.width, image.height).data];
+            }),
+          );
+          const width = 320;
+          let most = 0;
+          for (let at = 0; at < one.length; at += 1) {
+            const pixel = Math.floor(at / 4);
+            const x = pixel % width;
+            let [low, high] = [255, 0];
+            for (let down = -reach; down <= reach; down += 1) {
+              for (let across = -reach; across <= reach; across += 1) {
+                if (x + across < 0 || x + across >= width) continue;
+                const part = other[at + (down * width + across) * 4];
+                if (part === undefined) continue;
+                low = Math.min(low, part);
+                high = Math.max(high, part);
+              }
+            }
+            most = Math.max(most, low - one[at]!, one[at]! - high);
+          }
+          return most;
+        },
+        { pictures: [picture, shown.toString("base64")], reach: near ? 1 : 0 },
+      );
+    };
+    // The page may take a moment to be on the screen.
+    await expect.poll(compare, { message: name }).toBeLessThanOrEqual(near ? 6 : 3);
+    await plain.call("close");
+  };
+
   test.describe("what <html> and <body> do to themselves", () => {
     const FULL = `position:absolute;left:0;top:0;width:100%;height:100%`;
     const BLUE = `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;background:#00f"></div>`;
@@ -493,50 +562,6 @@ test.describe("capture", () => {
         expect(await scene.problems()).toEqual([]);
       });
     }
-
-    /** What every page gets from the stage, for one that is without it. */
-    const GIVEN = `html{height:100%;overflow:hidden}
-      body{position:relative;width:100%;height:100%;margin:0;overflow:hidden}`;
-
-    /** A picture has to look like what the browser shows of the same page by itself. */
-    const expectAsInBrowser = async (page: Page, style: string, content: string) => {
-      const html = `<!doctype html><style>${GIVEN}${style}</style>${content}`;
-      const view = { width: 320, height: 180 };
-      const show = async (stage: "canvas" | "plain") => {
-        const scene = await pageScene(page, html, { stage, view });
-        await scene.seek(1);
-        return scene;
-      };
-      const scene = await show("canvas");
-      const picture = await scene.call<string>("picture");
-      expect(await scene.problems()).toEqual([]);
-      await scene.call("close");
-      const plain = await show("plain");
-      const compare = async () => {
-        const shown = await page.screenshot({ clip: { x: 0, y: 0, ...view } });
-        return page.evaluate(
-          async (pictures) => {
-            const [one = [], other = []] = await Promise.all(
-              pictures.map(async (data) => {
-                const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
-                const image = await createImageBitmap(new Blob([bytes]));
-                const painter = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
-                // Where a page has nothing, the browser shows the white of what is around it.
-                painter.fillStyle = "#fff";
-                painter.fillRect(0, 0, image.width, image.height);
-                painter.drawImage(image, 0, 0);
-                return [...painter.getImageData(0, 0, image.width, image.height).data];
-              }),
-            );
-            return one.reduce((most, part, at) => Math.max(most, Math.abs(part - other[at]!)), 0);
-          },
-          [picture, shown.toString("base64")],
-        );
-      };
-      // The page may take a moment to be on the screen.
-      await expect.poll(compare, { message: style }).toBeLessThanOrEqual(3);
-      await plain.call("close");
-    };
 
     test("what has a negative `z-index` is between the backgrounds where a browser has it", async ({
       page,
@@ -775,6 +800,254 @@ test.describe("capture", () => {
       const scene = await pageScene(page, `<!doctype html><style>html{rotate:9deg}</style>`);
       await scene.seek(1);
       expect(await scene.problems()).toMatchObject([{ code: "page-style" }]);
+    });
+  });
+
+  test.describe("what CSS makes of a canvas", () => {
+    /** Four colors, so that it shows how the pixels lie. It has none in the middle. */
+    const PAINT = `<script>
+      for (const nested of document.querySelectorAll("canvas")) {
+        const painter = nested.getContext("2d");
+        const [width, height] = [nested.width / 2, nested.height / 2];
+        for (const [at, color] of ["#e22", "#2b2", "#22e", "#eb2"].entries()) {
+          painter.fillStyle = color;
+          painter.fillRect((at % 2) * width, (at >> 1) * height, width, height);
+        }
+        painter.clearRect(width * 0.75, height * 0.75, width / 2, height / 2);
+      }
+    </script>`;
+    const AT = "position:absolute;left:60px;top:30px";
+    /** In a box of 200 by 120. */
+    const framed = (style: string, inner = "", around = "", tag = "div", between = "") =>
+      `<div style="${around}"><div style="${AT};width:200px;height:120px;background:#ccc;${style}">
+      <${tag} style="${between}"><canvas width="260" height="160" style="position:absolute;left:-20px;top:-10px;${inner}"></canvas></${tag}>
+      </div></div>${PAINT}`;
+    const CANVAS = `<canvas width="120" height="80"></canvas>`;
+    const CUT = "overflow:hidden";
+    const ROUND = "overflow:hidden;border-radius:30px";
+    const SMALL = "width:70px;height:50px";
+    /** In an element that is in the flow of another one. */
+    const inFlow = (tag: string, style: string, around = "") =>
+      `<div style="${AT};${around}"><${tag} style="${style}">${CANVAS}</${tag}></div>${PAINT}`;
+    /** By itself, with 120 by 80 pixels. */
+    const alone = (style: string, around = "") =>
+      `<div style="${around}"><canvas width="120" height="80" style="${AT};${style}"></canvas></div>${PAINT}`;
+    const SIZE = "width:200px;height:110px";
+    const ALL = `box-sizing:border-box;${SIZE};border:6px solid #808;padding:4px 10px 8px 12px;background:#0cc`;
+    const PICTURE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath fill='%23f0f' d='M0 0h8v8H0z'/%3E%3C/svg%3E")`;
+
+    /** What it is, the content, and whether it has edges that are not on whole pixels. */
+    const looks: Readonly<Record<string, readonly (readonly [string, boolean?])[]>> = {
+      "is cut off by what it is in": [
+        [framed("overflow:hidden")],
+        [framed("overflow:clip")],
+        [framed("overflow:hidden;border:7px solid #408")],
+        [framed("overflow:auto;scrollbar-width:none")],
+        [framed("contain:paint")],
+        [framed("overflow-x:clip")],
+      ],
+      "is cut off by round corners around it": [
+        [framed("overflow:hidden;border-radius:30px"), true],
+        [framed("overflow:hidden;border-radius:50%"), true],
+        [framed("overflow:hidden;border-radius:10px 40px 0 200px / 20px 30px 5px 90px"), true],
+        [framed("overflow:hidden;border:9px solid #408;border-radius:30px"), true],
+      ],
+      "has its own round corners": [
+        [alone("border-radius:24px"), true],
+        [alone("border-radius:50%"), true],
+        [alone("border-radius:20px;border:8px solid #408;padding:5px"), true],
+      ],
+      "has its border around the pixels": [
+        [alone("border:10px solid #408")],
+        [alone(`${SIZE};border:3px solid #408;border-left-width:20px`)],
+        [alone(`box-sizing:border-box;${SIZE};border:12px dashed #408`)],
+        [alone("border:12px solid;border-image:linear-gradient(90deg,#f00,#00f) 1")],
+      ],
+      "has its padding around the pixels": [
+        [alone("padding:10px 20px 5px 30px")],
+        [alone(`box-sizing:border-box;${SIZE};padding:10%`), true],
+      ],
+      "has its background below the pixels": [
+        [alone("background:#0cc")],
+        [alone("background:#0cc8;padding:8px")],
+        [alone(`background:${PICTURE};padding:8px`)],
+        [alone(`background:linear-gradient(90deg,#f0f,#0ff);border:9px dotted #0408`), true],
+        [alone("background:#0cc;padding:8px;background-clip:content-box")],
+      ],
+      "has its pixels where `object-fit` puts them": [
+        [alone(`${SIZE};object-fit:contain;background:#0cc`), true],
+        [alone(`${SIZE};object-fit:cover`), true],
+        [alone(`${SIZE};object-fit:none`)],
+        [alone("width:60px;height:70px;object-fit:none")],
+        [alone(`${SIZE};object-fit:scale-down;background:#0cc`)],
+        [alone("width:60px;height:70px;object-fit:scale-down"), true],
+        [alone(`${SIZE};object-fit:contain;object-position:left`), true],
+        [alone(`${SIZE};object-fit:none;object-position:right 10px bottom 20%`), true],
+        [alone(`${ALL};object-fit:cover;border-radius:30px;object-position:50% 0`), true],
+      ],
+      "casts its shadow and has its outline": [
+        [alone("box-shadow:6px 8px 0 2px #408")],
+        [alone("box-shadow:0 6px 18px #000;border-radius:14px"), true],
+        [alone("outline:5px solid #408;outline-offset:3px")],
+        [framed("overflow:hidden", "left:20px;top:20px;width:170px;box-shadow:0 0 0 30px #408")],
+      ],
+      "has all of that while it is moved, larger or see-through": [
+        [alone(`${ALL};opacity:.5`)],
+        [alone(`${ALL};opacity:0`)],
+        [alone(`${ALL};border-radius:20px;transform:translate(20px,-10px) scale(.75)`), true],
+        [alone(`${ALL};border-radius:20px;scale:1.2 .8;opacity:.7`, "opacity:.6"), true],
+        [alone(ALL, "translate:10.5px 3.25px"), true],
+        [alone(`${ALL};left:60.4px;top:30.6px;border-radius:9px`), true],
+        [alone(`${ALL};border-radius:20px`, "zoom:.8"), true],
+        [framed("overflow:hidden;border-radius:30px;transform:scale(.8)"), true],
+        [
+          framed(
+            "overflow:hidden;border-radius:30px;background:none",
+            "scale:.9",
+            "scale:.8;opacity:.5",
+          ),
+          true,
+        ],
+        [framed("overflow:hidden;left:60.5px;width:180.3px", ALL), true],
+      ],
+      "is cut off by each of those it is in": [
+        [
+          `<div style="position:absolute;inset:20px 90px 30px 20px;overflow:hidden;border-radius:40px;background:#fed">
+          <div style="position:absolute;inset:30px -40px -30px 20px;overflow:hidden;border:5px solid #408;border-radius:20px">
+          <canvas width="300" height="200" style="display:block;${ALL};width:300px;height:180px;opacity:.6"></canvas></div></div>${PAINT}`,
+          true,
+        ],
+        // Only by what its position goes by.
+        [framed("position:static;overflow:hidden;border-radius:30px", "left:10px;top:20px")],
+        [framed("position:static;overflow:hidden;translate:9px", "left:10px;top:20px")],
+        [framed("overflow:hidden", "position:fixed;left:10px;top:20px")],
+        [framed("overflow:hidden;will-change:transform", "position:fixed;left:10px;top:20px")],
+      ],
+      "is not cut off by what has no box of its own": [
+        [inFlow("span", CUT)],
+        [inFlow("span", "contain:paint")],
+        [inFlow("span", "content-visibility:auto")],
+        [inFlow("span", `${CUT};display:inline list-item;list-style:none`)],
+        [inFlow("div", `${CUT};display:contents`)],
+        [`<style>*{overflow:hidden}</style>${inFlow("em", "")}`],
+        [
+          `<table style="${AT};border-spacing:0"><tbody style="${ROUND}"><tr style="${ROUND}"><td style="padding:0">${CANVAS}</table>${PAINT}`,
+        ],
+        // Nor does it hold what is positioned, so that what is around it would cut that off.
+        [
+          framed(
+            "position:static;overflow:hidden",
+            "left:10px;top:20px",
+            "",
+            "span",
+            "translate:9px",
+          ),
+        ],
+        [
+          framed(
+            "position:static;overflow:hidden",
+            "left:10px;top:20px",
+            "",
+            "div",
+            "display:contents;position:relative",
+          ),
+        ],
+      ],
+      "is cut off by what has one after all": [
+        [inFlow("span", `${CUT};${SMALL}`, "display:flex")],
+        [inFlow("span", `${CUT};${SMALL};float:left`)],
+        [inFlow("span", `${CUT};${SMALL};position:absolute`)],
+        [inFlow("span", `${CUT};${SMALL};display:inline-block`)],
+        [
+          `<table style="${AT};border-spacing:0;table-layout:fixed;width:70px"><tr><td style="padding:0;${ROUND}">${CANVAS}</table>${PAINT}`,
+          true,
+        ],
+        // One without a box in between changes nothing about that.
+        [framed("overflow:hidden", "", "", "span", "position:relative")],
+      ],
+      "is below the page with all of that": [
+        [
+          alone(`${ALL};border-radius:20px`) +
+            `<b style="${AT};width:50px;height:50px;background:#000"></b>`,
+          true,
+        ],
+      ],
+    };
+    for (const [name, contents] of Object.entries(looks)) {
+      test(name, async ({ page }) => {
+        test.slow();
+        for (const [content, near = false] of contents) {
+          await expectAsInBrowser(page, "body{background:#eee}", content, { near, name: content });
+        }
+      });
+    }
+
+    test("has all of that in a page that fades or is blended", async ({ page }) => {
+      test.slow();
+      const back = `<canvas width="120" height="80" style="${AT};${ALL};opacity:.6"></canvas>
+        <b style="position:absolute;left:0;top:50px;width:100px;height:50px;background:#000"></b>`;
+      const front = `<canvas width="120" height="80" style="${AT};left:120px;${ALL};opacity:.6"></canvas>`;
+      for (const style of ["opacity:.5", "mix-blend-mode:multiply;opacity:.8"]) {
+        for (const content of [back + PAINT, back + front + PAINT]) {
+          await expectAsInBrowser(page, `html{background:#ffd}body{${style}}`, content);
+        }
+      }
+    });
+
+    test("changes with the frames, and leaves nothing behind", async ({ page }) => {
+      const html = (at: string) => `<!doctype html><style>body{background:#fff}
+        @keyframes grow{from{border-width:0;padding:0;border-radius:0}
+          to{border-width:40px;padding:20px;border-radius:60px}}
+        canvas{${AT};width:400px;height:300px;border:0 solid #408;${at}}</style>
+        <canvas width="8" height="8"></canvas>${PAINT}`;
+      const scene = await pageScene(page, html("animation:grow 1s linear both"));
+      const still = await pageScene(
+        page,
+        html("border-width:20px;padding:10px;border-radius:30px"),
+      );
+      const plain = await pageScene(page, html(""));
+      const pictures: string[] = [];
+      for (const frame of [30, 0, 30]) {
+        await scene.seek(frame);
+        pictures.push(await scene.call<string>("picture"));
+      }
+      await still.seek(30);
+      expect(pictures[0]).toBe(pictures[2]);
+      expect(pictures[0]).not.toBe(pictures[1]);
+      expect(pictures[0]).toBe(await still.call<string>("picture"));
+      await plain.seek(30);
+      expect(pictures[1]).toBe(await plain.call<string>("picture"));
+    });
+
+    test("is not said to cover what is only over a part that is cut off", async ({ page }) => {
+      const said = async (overflow: string) => {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><div style="${AT};width:200px;height:120px;overflow:${overflow};background:#ccc">
+          <canvas width="600" height="120"></canvas></div>
+          <div style="position:absolute;left:400px;top:40px;width:50px;height:50px;background:#00f"></div>${PAINT}`,
+        );
+        await scene.seek(1);
+        return (await scene.problems()).map(({ code }) => code);
+      };
+      expect(await said("visible")).toEqual(["canvas-layer"]);
+      expect(await said("hidden")).toEqual([]);
+    });
+
+    test("says what it cannot have", async ({ page }) => {
+      const said = async (content: string) => {
+        const scene = await pageScene(page, `<!doctype html>${content}`);
+        await scene.seek(1);
+        return (await scene.problems()).map(({ code }) => code);
+      };
+      expect(await said(alone("scale:-1 1"))).toEqual(["canvas-style"]);
+      expect(await said(alone("transform:scaleY(-1)"))).toEqual(["canvas-style"]);
+      expect(await said(alone("rotate:20deg;border-radius:20px"))).toEqual(["canvas-style"]);
+      expect(await said(alone("border-radius:20px;corner-shape:bevel"))).toEqual(["canvas-style"]);
+      expect(await said(framed("overflow:clip;overflow-clip-margin:9px"))).toEqual([
+        "canvas-style",
+      ]);
+      expect(await said(alone("scale:2;border-radius:20px"))).toEqual([]);
     });
   });
 

@@ -2248,7 +2248,7 @@
         "base-tag": "<base> 标签不起作用，把文件夹写进每个路径里",
         "canvas-hidden": "canvas {{target}} 看不见：它放在整个页面后面，被前面一个元素的背景盖住了。把那个背景写到 body 上",
         "canvas-layer": "canvas {{target}} 盖住了文字或图片。要放到它们后面，给 <canvas> 加上 data-aq-layer=\"back\"，它下面的背景写在 body 上；本来就要在前面，给它写 z-index: 1；要夹在中间，改用 SVG",
-        "canvas-style": "CSS 的滤镜、混合模式、裁剪、遮罩、旋转和 3D 变换对 canvas {{target}} 不起作用，改成在 canvas 里画出来",
+        "canvas-style": "CSS 的滤镜、混合模式、clip-path、遮罩、旋转、翻转、3D 变换和少数特殊写法对 canvas {{target}} 不起作用，改成在 canvas 里画出来",
         "capture-failed": "这一帧没画出来，预览里显示的是之前的画面。把很大的模糊或者很大的元素改小一些",
         "capture-timeout": "浏览器没有绘制这一帧，预览里显示的是之前的画面。让编辑器的窗口露在外面就会画",
         "content-timeout": "图片或字体三秒内没有准备好，这一帧里没有它们。换成小一些的文件",

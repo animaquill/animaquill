@@ -86,7 +86,9 @@ A picture is put together in layers: the background of the page, canvases at the
 - `data-aq-layer="back"` puts it at the back whatever the page has. At the back is over the background of `body`, under that of any other element and under what has a negative `z-index`. So a background for the whole picture belongs on `body`; a canvas that the background of another element covers whole is the problem `canvas-hidden`.
 - Every other canvas is in front. Where it covers HTML that was over it, that is the problem `canvas-layer`. The usual reason is an element as large as the picture behind it, whose background belongs on `body`. What has to be in between is drawn as SVG, or into the canvas.
 - It goes by the structure of the page, not by one frame, so fading something changes no order. From 2000 elements on nothing is looked at, and a canvas without `data-aq-layer` is in front.
-- Position, size, translate, scale and opacity work on it, also those of elements around it. Filters, blend modes, `clip-path`, masks, rotation and 3D transforms do not (`canvas-style`); drawn inside the canvas they do.
+- Position, size, translate, scale and opacity work on it, also those of elements around it. So do its own border, padding, background, `border-radius`, `box-shadow`, `outline`, `object-fit` and `object-position`, and `overflow` with `border-radius` on elements around it.
+- Filters, blend modes, `clip-path`, masks, rotation, mirroring and 3D transforms do not, nor do a `corner-shape` that is not round, `overflow-clip-margin`, and `min()` or `max()` in `object-position` (`canvas-style`); drawn inside the canvas they do. One that is turned, mirrored or in 3D has no border, corners or clipping either.
+- When an element with a background fades with a canvas in it, that background shows through the canvas halfway. A background on the canvas itself does not.
 
 ## Objects with keyframes
 

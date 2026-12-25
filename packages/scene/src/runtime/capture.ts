@@ -1,7 +1,8 @@
 import type { ScenePicture } from "../protocol.ts";
-import { layersIn, type CanvasLayers } from "./layers.ts";
+import { boxOf, type CanvasBox, type Clip, type Cutting } from "./canvas-box.ts";
+import { layersIn, nameOf, type CanvasLayers } from "./layers.ts";
 import { bodyEffects, rootEffects, type BodyEffects, type RootEffects } from "./page-effects.ts";
-import { partBackground, partGround, type PixelSize, type Stage } from "./stage.ts";
+import { makeBoxes, partBackground, partGround, type PixelSize, type Stage } from "./stage.ts";
 
 /**
  * How long a picture waits for the browser to paint. A frame that is hidden gets no paint at all,
@@ -37,8 +38,16 @@ export interface CaptureHooks {
   onScreenFrame(run: () => void): void;
 }
 
+/** A canvas that is more than its pixels. */
+interface Boxed extends CanvasBox {
+  /** What the browser draws its box from, if there is something to see of that. */
+  readonly element: Element | undefined;
+}
+
 /** All that a picture is made of, as it was before the browser painted. */
 interface Arranged extends CanvasLayers {
+  /** Of the canvases that have one, and most have none. */
+  readonly boxes: ReadonlyMap<Element, Boxed>;
   /** The background of the page, if that is apart from it. */
   readonly under: Element | undefined;
   /** The background that the body has besides, if that is apart from it. */
@@ -79,6 +88,7 @@ export function startCapture(
     part = partBackground,
     bodyOf = bodyEffects,
     rootOf = rootEffects,
+    boxed = boxOf,
   } = {},
 ): Capture | undefined {
   const { canvas, body, page, ground, behind, resize } = stage;
@@ -92,7 +102,7 @@ export function startCapture(
   let latest = -1;
   /** What the canvas gets with the next paint. */
   let size: PixelSize | undefined;
-  /** Where the page is while the canvas gets what goes below it. */
+  /** Where all that is there is while the canvas gets something by itself. */
   let aside: OffscreenCanvas | undefined;
 
   canvas.addEventListener("paint", () => {
@@ -121,26 +131,115 @@ export function startCapture(
     return opacity;
   };
 
+  const drawElement = (element: Element | undefined) => {
+    if (element) drawElementImage.call(context, element, 0, 0);
+  };
+
+  const cut = ({ left, top, right, bottom, radii }: Clip, scale: number) => {
+    const [x, y, width, height] = [left, top, right - left, bottom - top].map(
+      (at) => at * scale,
+    ) as [number, number, number, number];
+    context.beginPath();
+    if (radii) {
+      const corners = radii.map((corner) => ({ x: corner.x * scale, y: corner.y * scale }));
+      context.roundRect(x, y, Math.max(0, width), Math.max(0, height), corners);
+    } else {
+      context.rect(x, y, Math.max(0, width), Math.max(0, height));
+    }
+    context.clip();
+  };
+
+  /** Keeps all that is there somewhere else, and wipes it here. */
+  const putAside = () => {
+    aside ??= new OffscreenCanvas(1, 1);
+    // This also wipes it.
+    aside.width = canvas.width;
+    aside.height = canvas.height;
+    aside.getContext("2d")?.drawImage(canvas, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    return aside;
+  };
+
+  /** One that has a border, corners, or something around it that cuts it off. */
+  const drawBoxed = (nested: HTMLCanvasElement, box: Boxed, scale: number, under: boolean) => {
+    const opacity = opacityOf(nested);
+    if (opacity === 0) return;
+    const { element, layered, around, content, pixels } = box;
+    // What is see-through as one cannot be drawn part by part on what is there.
+    const apart = layered && opacity < 1 ? putAside() : undefined;
+    const drawPixels = () => {
+      if (pixels.right <= pixels.left || pixels.bottom <= pixels.top) return;
+      context.save();
+      if (content) cut(content, scale);
+      const [width, height] = [pixels.right - pixels.left, pixels.bottom - pixels.top];
+      const [x, y] = [pixels.left * scale, pixels.top * scale];
+      context.drawImage(nested, x, y, width * scale, height * scale);
+      context.restore();
+    };
+    context.save();
+    for (const clip of around) cut(clip, scale);
+    context.globalAlpha = apart ? 1 : opacity;
+    context.globalCompositeOperation = under && !apart ? "destination-over" : "source-over";
+    // Below all that is there, what is on top comes first.
+    if (under && !apart) drawPixels();
+    drawElement(element);
+    if (!under || apart) drawPixels();
+    context.restore();
+    if (!apart) return;
+    fade(opacity);
+    context.globalCompositeOperation = under ? "source-over" : "destination-over";
+    context.drawImage(apart, 0, 0);
+    context.globalCompositeOperation = under ? "destination-over" : "source-over";
+  };
+
   /**
    * Whether a canvas in a page gets captured depends on what kind it is and on the graphics card, so
    * it is left out of that for all of them, see `stageStyle`. They go under the page or on top of it
-   * instead, see `layersIn`, where it says they are.
+   * instead, see `layersIn`, where it says they are. With `under`, each goes below all that is there.
    */
-  const drawCanvases = (canvases: readonly HTMLCanvasElement[]) => {
+  const drawCanvases = (
+    canvases: readonly HTMLCanvasElement[],
+    boxes: Arranged["boxes"],
+    under = false,
+  ) => {
     const scale = canvas.width / innerWidth;
     for (const nested of canvases) {
+      const box = boxes.get(nested);
+      if (box) {
+        drawBoxed(nested, box, scale, under);
+        continue;
+      }
       const { left, top, width, height } = nested.getBoundingClientRect();
       context.globalAlpha = opacityOf(nested);
       context.drawImage(nested, left * scale, top * scale, width * scale, height * scale);
+      context.globalAlpha = 1;
     }
-    context.globalAlpha = 1;
+  };
+
+  /** What CSS makes of these canvases, and what the browser has to draw for that. */
+  const boxesOf = (canvases: readonly HTMLCanvasElement[]): Arranged["boxes"] => {
+    const known: Cutting = new Map();
+    const found = canvases.flatMap((nested) => {
+      const box = boxed(nested, body, known);
+      if (box?.loses) hooks.report("canvas-style", nameOf(nested));
+      return box ? [{ canvas: nested, box, place: box.place }] : [];
+    });
+    const shown = found.filter(({ box }) => box.shows);
+    const elements = shown.length > 0 || stage.boxes.length > 0 ? makeBoxes(stage, shown) : [];
+    return new Map(
+      found.map((one) => [one.canvas, { ...one.box, element: elements[shown.indexOf(one)] }]),
+    );
   };
 
   /** Before the browser paints, because the backgrounds may have to leave the page for this. */
   const arrange = (): Arranged => {
     const canvases = canvasesNow();
+    const boxes = boxesOf(canvases);
+    const areaOf = (nested: Element) => boxes.get(nested)?.area ?? nested.getBoundingClientRect();
     const { back, front } =
-      canvases.length === 0 ? { back: [], front: [] } : layers(body, canvases, hooks.report);
+      canvases.length === 0
+        ? { back: [], front: [] }
+        : layers(body, canvases, hooks.report, areaOf);
     const [onBody, onRoot] = [bodyOf(body), rootOf(document.documentElement)];
     if (onRoot.loses) hooks.report("page-style");
     const whole = canvases.length > 0 && (onBody.opacity < 1 || onBody.blend !== "source-over");
@@ -150,12 +249,12 @@ export function startCapture(
     lay(stage, isRoots, out);
     if (isRoots) {
       const own = part(stage, hasBack ? "body" : undefined, out) ? behind : undefined;
-      return { back, front, under: out ? ground : undefined, own, onBody, onRoot, whole };
+      return { back, front, boxes, under: out ? ground : undefined, own, onBody, onRoot, whole };
     }
     const box = onBody.any ? "box" : undefined;
     const parted = part(stage, hasBack || onBody.off ? "page" : box, out);
     const under = parted && out ? behind : undefined;
-    return { back, front, under, own: undefined, onBody, onRoot, whole };
+    return { back, front, boxes, under, own: undefined, onBody, onRoot, whole };
   };
 
   /** Leaves this much of all that is there. */
@@ -192,40 +291,31 @@ export function startCapture(
     context.globalCompositeOperation = "source-over";
   };
 
-  const drawElement = (element: Element | undefined) => {
-    if (element) drawElementImage.call(context, element, 0, 0);
-  };
-
   /**
    * A body that fades or is blended with what is below it, with canvases under or over it. It does so
    * as one with them, and the picture of the page has it without them. So its opacity comes off that
    * first, and then goes on all of them. How it is blended is not in there: that takes what is below
    * the page.
    */
-  const drawWhole = ({ back, front, under, own, onBody }: Arranged) => {
+  const drawWhole = ({ back, front, boxes, under, own, onBody }: Arranged) => {
     if (onBody.opacity > 0) {
       drawElement(page);
       unfade(onBody.opacity);
       below(() => {
-        drawCanvases(back.toReversed());
+        drawCanvases(back.toReversed(), boxes, true);
         drawElement(own);
       });
-      drawCanvases(front);
+      drawCanvases(front, boxes);
       fade(onBody.opacity);
     }
     if (onBody.blend === "source-over") {
       below(() => drawElement(under));
       return;
     }
-    aside ??= new OffscreenCanvas(1, 1);
-    // This also wipes it.
-    aside.width = canvas.width;
-    aside.height = canvas.height;
-    aside.getContext("2d")?.drawImage(canvas, 0, 0);
-    context.clearRect(0, 0, canvas.width, canvas.height);
+    const all = putAside();
     drawElement(under);
     context.globalCompositeOperation = onBody.blend;
-    context.drawImage(aside, 0, 0);
+    context.drawImage(all, 0, 0);
     context.globalCompositeOperation = "source-over";
   };
 
@@ -233,15 +323,15 @@ export function startCapture(
     if (size) resize(size);
     size = undefined;
     reset.call(context);
-    const { back, front, under, own, onRoot, whole } = arranged;
+    const { back, front, boxes, under, own, onRoot, whole } = arranged;
     if (whole) {
       drawWhole(arranged);
     } else {
       drawElement(under);
       drawElement(own);
-      drawCanvases(back);
+      drawCanvases(back, boxes);
       drawElement(page);
-      drawCanvases(front);
+      drawCanvases(front, boxes);
     }
     // Nothing of what <html> does to itself is in a picture of the page.
     if (onRoot.filter !== undefined) {

@@ -62,7 +62,7 @@ export const SCENE_API_TEXTS: Readonly<Record<SceneApiCode, Words>> = {
   "canvas-layer": (target) =>
     `the canvas${named(target)} is drawn over HTML that overlaps it: a canvas is under all of the text and pictures of the page, or over all of them; data-aq-layer="back" on the <canvas> puts it behind, over the background of <body> but under that of any other element, so a full-screen background goes on <body>; z-index of 1 or more says that it belongs in front, and what has to be between two pieces of HTML works as SVG`,
   "canvas-style": (target) =>
-    `CSS filters, blend modes, clip-path, masks, rotation and 3D transforms do nothing on the canvas${named(target)} or on what is around it; the same drawn inside the canvas works (context.filter, context.clip, context.rotate, globalCompositeOperation), as do opacity, translate and scale in CSS`,
+    `CSS filters, blend modes, clip-path, masks, rotation, mirroring and 3D transforms do nothing on the canvas${named(target)} or on what is around it, and neither do corner-shape, overflow-clip-margin and min() or max() in object-position; the same drawn inside the canvas works (context.filter, context.clip, context.rotate, globalCompositeOperation), as do opacity, translate, scale, borders, border-radius, overflow and object-fit in CSS`,
   "capture-failed": () =>
     "the browser could not capture this frame, and the picture is the one before; large blurs and very large elements are the usual cause, and smaller ones work",
   "capture-timeout": () =>

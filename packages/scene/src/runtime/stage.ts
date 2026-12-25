@@ -1,4 +1,5 @@
 import { type SceneLoad, type SceneView } from "../protocol.ts";
+import type { Place } from "./canvas-box.ts";
 import { hasBackground } from "./layers.ts";
 
 /**
@@ -18,9 +19,9 @@ export const isStage = (element: Element): boolean => element === made;
 const SHADOW_STYLE =
   `canvas{position:fixed;left:0;top:0;display:block;width:100vw;height:100vh;background:inherit}` +
   // What there is to draw, see `Stage`. What is not in use is not there.
-  `.ground,.behind,.page,.within{position:absolute;left:0;top:0;width:100vw;height:100vh}` +
+  `.ground,.behind,.page,.within,.canvas{position:absolute;left:0;top:0;width:100vw;height:100vh}` +
   `canvas:not([data-ground])>.ground,canvas:not([data-parted~=out])>.behind,` +
-  `canvas:not([data-parted~=in]) .within{display:none}` +
+  `canvas:not([data-parted~=in]) .within,.canvas:not([data-used]){display:none}` +
   // The background of <html> is that of all of the page, and comes down to here.
   `.ground,.page{background:inherit}` +
   `canvas[data-ground]>.page{background:none}` +
@@ -79,6 +80,36 @@ const EFFECTS = [
   "mask",
 ] as const;
 
+/** What there is to see of the box of a canvas. */
+const BOX_LOOK = [
+  "background-color",
+  "background-image",
+  "background-position",
+  "background-size",
+  "background-repeat",
+  "background-origin",
+  "background-clip",
+  "background-attachment",
+  "background-blend-mode",
+  "image-rendering",
+  "padding",
+  "border-width",
+  "border-style",
+  "border-color",
+  "border-radius",
+  "corner-shape",
+  "border-image-source",
+  "border-image-slice",
+  "border-image-width",
+  "border-image-outset",
+  "border-image-repeat",
+  "box-shadow",
+  "outline-width",
+  "outline-style",
+  "outline-color",
+  "outline-offset",
+] as const;
+
 /**
  * How the background of the body looks once it is apart from it, see `partBackground`:
  * - `box`: as the body has it, with its corners and all, but without what the body does to itself.
@@ -131,6 +162,8 @@ export interface Stage {
   readonly behind: HTMLElement;
   /** The same while that is only apart from the body. It is in the page, below everything. */
   readonly within: HTMLElement;
+  /** Those of the canvases of the page, as many as there ever were at once, see `makeBoxes`. */
+  readonly boxes: HTMLElement[];
   /**
    * Gives the canvas other pixels, which wipes it. The box of the canvas on the page stays, and so
    * does everything in it: the browser lays out nothing of the page again.
@@ -188,6 +221,50 @@ export function partBackground(
 }
 
 /**
+ * Makes the boxes of these canvases without their pixels, each to be drawn by itself, and in the
+ * same order. The browser draws them, so they have all that a box can have. This has to be done
+ * before it paints a frame, and for every frame.
+ */
+export function makeBoxes(
+  { canvas, boxes }: Stage,
+  wanted: readonly { readonly canvas: Element; readonly place: Place }[],
+): readonly Element[] {
+  while (boxes.length < wanted.length) {
+    const layer = document.createElement("div");
+    layer.className = "canvas";
+    layer.setAttribute("drawable", "");
+    const box = document.createElement("div");
+    // The place is on this one, because the browser does not draw a layer again for its own.
+    box.style.cssText = "position:absolute;box-sizing:border-box;transform-origin:0 0";
+    layer.append(box);
+    canvas.append(layer);
+    boxes.push(layer);
+  }
+  for (const [index, layer] of boxes.entries()) {
+    const one = wanted[index];
+    if (layer.hasAttribute("data-used") !== (one !== undefined)) layer.toggleAttribute("data-used");
+    if (!one) continue;
+    const box = layer.firstElementChild as HTMLElement;
+    const { left, top, width, height, scaleX, scaleY, moved } = one.place;
+    const style = getComputedStyle(one.canvas);
+    for (const name of BOX_LOOK) wear(box, name, style.getPropertyValue(name));
+    wear(box, "width", `${width}px`);
+    wear(box, "height", `${height}px`);
+    // The browser puts a box on whole pixels, but not what a transform does to it.
+    wear(box, "left", moved ? "0px" : `${left}px`);
+    wear(box, "top", moved ? "0px" : `${top}px`);
+    const scale = `scale(${scaleX}, ${scaleY})`;
+    const isScaled = scaleX !== 1 || scaleY !== 1;
+    wear(
+      box,
+      "transform",
+      moved ? `translate(${left}px, ${top}px) ${scale}` : isScaled ? scale : "none",
+    );
+  }
+  return boxes.slice(0, wanted.length);
+}
+
+/**
  * Puts the body into the canvas. Only what is in the canvas can be captured. This runs as the first
  * thing in the body, and the parser goes on adding to the element it opened, wherever that went. So
  * the page's own scripts and its markup land in the canvas from the start, in order, and scripts in
@@ -237,6 +314,7 @@ export function enterStage({ width, height }: PixelSize): Stage {
     ground,
     behind,
     within,
+    boxes: [],
     resize: (size) => {
       setWidth?.(size.width);
       setHeight?.(size.height);

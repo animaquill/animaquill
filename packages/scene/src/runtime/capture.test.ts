@@ -57,7 +57,7 @@ function setup({
   const lay = vi.fn<typeof partGround>();
   const part = vi.fn<typeof partBackground>((_, how) => how !== undefined);
   const capture = startCapture(
-    { canvas, body, ground, behind, page, resize } as unknown as Stage,
+    { canvas, body, ground, behind, page, resize, boxes: [] } as unknown as Stage,
     {
       send: (picture) => sent.push(picture),
       report: (code) => reported.push(code),
@@ -68,6 +68,7 @@ function setup({
       layers,
       lay,
       part,
+      boxed: () => undefined,
       bodyOf: () => ({
         opacity: 1,
         blend: "source-over",

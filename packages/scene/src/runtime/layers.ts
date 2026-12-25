@@ -191,27 +191,35 @@ function paintedIn(body: HTMLElement): readonly PaintedElement[] | undefined {
 }
 
 /** What says in the problems of the scene which canvas it is. */
-const nameOf = (canvas: Element) => (canvas.id === "" ? "" : `#${canvas.id}`);
+export const nameOf = (canvas: Element) => (canvas.id === "" ? "" : `#${canvas.id}`);
+
+/** Whether something is turned, or the other way around: more than put elsewhere and made larger. */
+export function isTurned({ transform, rotate, scale }: CSSStyleDeclaration): boolean {
+  if (isSet(rotate) && Number.parseFloat(rotate) !== 0) return true;
+  if (isSet(scale) && scale.includes("-")) return true;
+  if (!isSet(transform)) return false;
+  const { a, b, c, d, is2D } = new DOMMatrixReadOnly(transform);
+  return !is2D || Math.abs(b) > 1e-6 || Math.abs(c) > 1e-6 || a < 0 || d < 0;
+}
 
 /** What CSS does to a canvas or to what is around it, and a picture of it has nothing of. */
 function losesStyle(canvas: Element, body: Element): boolean {
   for (let at: Element | null = canvas; at; at = at === body ? null : at.parentElement) {
     const style = getComputedStyle(at);
-    const { mixBlendMode, maskImage, transform, rotate } = style;
-    const turned = isSet(rotate) && Number.parseFloat(rotate) !== 0;
+    const { mixBlendMode, maskImage } = style;
     // How the body is blended goes for its canvases as well, see `startCapture`.
     const blended = at !== body && isSet(mixBlendMode, "normal");
-    if (isFiltered(style) || isClipped(style) || turned || blended || isSet(maskImage)) return true;
-    if (!isSet(transform)) continue;
-    const { b, c, is2D } = new DOMMatrixReadOnly(transform);
-    if (!is2D || Math.abs(b) > 1e-6 || Math.abs(c) > 1e-6) return true;
+    if (isFiltered(style) || isClipped(style) || blended || isSet(maskImage)) return true;
+    if (isTurned(style)) return true;
   }
   return false;
 }
 
-function overlap(a: Element, b: Element): boolean {
-  const one = a.getBoundingClientRect();
-  const other = b.getBoundingClientRect();
+/** What shows of a canvas. Things around it may cut off some of it. */
+type AreaOf = (canvas: Element) => Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+function overlap(element: Element, other: ReturnType<AreaOf>): boolean {
+  const one = element.getBoundingClientRect();
   return (
     one.left < other.right &&
     other.left < one.right &&
@@ -237,14 +245,14 @@ function isSolid(style: CSSStyleDeclaration): boolean {
 }
 
 /** Whether an element leaves nothing to see of a canvas below it. */
-function hides(element: Element, canvas: Element, body: Element): boolean {
+function hides(element: Element, area: ReturnType<AreaOf>, body: Element): boolean {
   if (!isSolid(getComputedStyle(element))) return false;
   if (!element.checkVisibility({ visibilityProperty: true })) return false;
   for (let at: Element | null = element; at && at !== body; at = at.parentElement) {
     if (Number(getComputedStyle(at).opacity) < 0.99) return false;
   }
   const over = element.getBoundingClientRect();
-  const { left, top, right, bottom } = canvas.getBoundingClientRect();
+  const { left, top, right, bottom } = area;
   // Half a pixel is what rounding makes of a full screen.
   return (
     over.left <= Math.max(left, 0) + 0.5 &&
@@ -287,6 +295,7 @@ export function layersIn(
   body: HTMLElement,
   canvases: readonly HTMLCanvasElement[],
   report: (code: "canvas-hidden" | "canvas-layer" | "canvas-style", canvas: string) => void,
+  areaOf: AreaOf = (canvas) => canvas.getBoundingClientRect(),
 ): CanvasLayers {
   for (const canvas of canvases) {
     if (losesStyle(canvas, body)) report("canvas-style", nameOf(canvas));
@@ -304,13 +313,13 @@ export function layersIn(
     elements,
   );
   for (const { canvas, covers, under } of placed) {
-    if (under.some(({ element }) => hides(element, canvas.element, body))) {
+    if (under.some(({ element }) => hides(element, areaOf(canvas.element), body))) {
       report("canvas-hidden", nameOf(canvas.element));
     }
     const covered = covers.some(
       ({ element }) =>
         element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-        overlap(element, canvas.element),
+        overlap(element, areaOf(canvas.element)),
     );
     if (covered) report("canvas-layer", nameOf(canvas.element));
   }
