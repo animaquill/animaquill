@@ -102,4 +102,6 @@ pnpm dev     # http://localhost:5173
 
 用到的第三方代码和它们的许可证随每个版本一起发布，在站点的 `/THIRD_PARTY_LICENSES.txt`；部分代码改编自 [pi-web](https://github.com/agegr/pi-web)（MIT），全文见 [LICENSES](LICENSES)。
 
+示例短片里的四首歌经授权收录，不在 AGPL 之内；用到别的地方，要另外找权利人要授权，见 [example-songs.txt](LICENSES/example-songs.txt)。
+
 “AnimaQuill”这个名称和图标是项目的商标。分发修改过的版本时请换掉，不要让人误以为是官方版本。

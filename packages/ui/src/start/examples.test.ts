@@ -6,6 +6,7 @@ import {
   INSTRUCTIONS_START,
   MAX_PROJECT_NOTES,
   projectNotes,
+  secondsOf,
 } from "@animaquill/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../i18n/i18n.ts";
@@ -99,6 +100,8 @@ describe("the examples", () => {
 
 /** Those that come with the web app, see their README. */
 const SHIPPED = fileURLToPath(new URL("../../../web/examples", import.meta.url));
+/** Whose songs are in which of them. */
+const SONGS = fileURLToPath(new URL("../../../../LICENSES/example-songs.txt", import.meta.url));
 const ids = readdirSync(SHIPPED, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map(({ name }) => name);
@@ -146,6 +149,56 @@ describe.each(ids)("the example %s", (id) => {
       .flatMap(({ manifest }) => manifest.params ?? [])
       .map(({ id: param, name = param }) => name.replace(/（.+）$/, ""));
     expect(names.filter((name) => [...name].length > 8)).toEqual([]);
+  });
+
+  it("says whose each song is: in the project, and among the licenses", () => {
+    const at = (file: string) => join(folder, "project", file);
+    const { credits = [] } = JSON.parse(readFileSync(at("animaquill.json"), "utf8")) as {
+      credits?: readonly { readonly name: string }[];
+    };
+    const { assets } = existsSync(at("assets.json"))
+      ? (JSON.parse(readFileSync(at("assets.json"), "utf8")) as {
+          assets: Record<string, { kind: string; name: string; license?: string; credit?: string }>;
+        })
+      : { assets: {} };
+    const songs = Object.values(assets).filter(({ kind }) => kind === "audio");
+    const notices = readFileSync(SONGS, "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith(`${id} `));
+    expect(notices).toHaveLength(songs.length);
+    for (const { name, license, credit } of songs) {
+      expect(license, name).toBeTruthy();
+      expect(credits.map((each) => each.name)).toContain(credit);
+      expect(notices.some((line) => line.includes(` ${name}, by `))).toBe(true);
+    }
+    // Whoever goes on with the project, AI too, reads there that a song is not free to use elsewhere.
+    const instructions = readFileSync(at(INSTRUCTIONS_FILE), "utf8");
+    if (songs.length > 0) expect(instructions).toMatch(/经授权收录.+要授权/);
+  });
+
+  it("has the last word of every caption lit up for a moment, before the next one comes", () => {
+    const timelines = join(folder, "project", "timelines");
+    const unseen = readdirSync(timelines).flatMap((timeline) => {
+      const { tracks } = JSON.parse(
+        readFileSync(join(timelines, timeline, "timeline.json"), "utf8"),
+      ) as {
+        tracks: readonly {
+          readonly clips: readonly {
+            readonly id: string;
+            readonly duration: string;
+            readonly source: { readonly words?: readonly { text: string; time?: string }[] };
+          }[];
+        }[];
+      };
+      return tracks
+        .flatMap(({ clips }) => clips)
+        .filter(({ duration, source: { words = [] } }) => {
+          const last = words.findLast(({ text }) => text.trim() !== "")?.time;
+          return last !== undefined && secondsOf(duration) - secondsOf(last) < 0.09;
+        })
+        .map(({ id: clip }) => clip);
+    });
+    expect(unseen).toEqual([]);
   });
 
   it("tells AI how to change it, as a new project does, in as much as AI gets", () => {

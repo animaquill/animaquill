@@ -34,16 +34,30 @@
       "name": "Long Cang",
       "kind": "font",
       "path": "assets/fonts/long-cang.woff2",
-      "hash": "sha256-lGgEIvfx1W2XCoPiteJ1Trx1tk9XKVst2FSdAnho__A=",
-      "size": 24204,
+      "hash": "sha256-0icviPyEq6-4RZ9qFCpdLnwePwOTbivfLkYwfyUXBAE=",
+      "size": 28980,
       "font": {
         "family": "Long Cang",
         "weight": [400, 400],
         "style": "normal",
-        "covers": "IF5YALs+AQMBAgEIANofAQcD8jsAKQA0AFoAGwAVAIkFAKUIAMECAEkA9QgA7QQA8wEADgCHAQDXAQBaAMABAIUBAJ0IANkBABEADgA2AL8FAOYGALcTANAHALoaAOMGAEoA3QcAhBIAoswBAAYBAgANAQMAPgA="
+        "covers": "IF5YALs+AQMBAgEIANofAQcD8jsACQAfADQAJgAzABsAFQCJBQClCADBAgBJAPUIANIEABoA8wEADgCHAQDXAQBaAMABAIUBAHgApAcA2QEAEQAOADYAAwC7BQDmBgC3EwD3AQDYBQDDAwDiCACxAQDkBwD7AQCAAwDjBgBKAPsCAOAEAYQSAKLMAQAGAQIADQEDAD4A"
       },
       "license": "OFL-1.1",
       "credit": "龙藏体 Long Cang：Chen Xiaomin 等"
+    },
+    "song": {
+      "name": "i have no friends",
+      "kind": "audio",
+      "path": "assets/audio/i-have-no-friends.ogg",
+      "hash": "sha256-WM7RuAoJlU8xCtpFf5q1naANUwCKwZ8RtArQ-vaorr8=",
+      "size": 854978,
+      "info": {
+        "duration": "58.38",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "保留所有权利",
+      "credit": "s0rrow《i have no friends》"
     }
   }
 }

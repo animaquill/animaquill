@@ -44,6 +44,20 @@
       },
       "license": "OFL-1.1",
       "credit": "龙藏体 Long Cang：Chen Xiaomin 等"
+    },
+    "song": {
+      "name": "stalk ur socials",
+      "kind": "audio",
+      "path": "assets/audio/stalk-ur-socials.ogg",
+      "hash": "sha256-ivthn9hE7LmO-hVH1ZMjRvjjf-hHrX3f_elrFr9mH-k=",
+      "size": 753823,
+      "info": {
+        "duration": "49.55",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "保留所有权利",
+      "credit": "s0rrow《stalk ur socials》"
     }
   }
 }

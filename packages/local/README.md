@@ -135,6 +135,8 @@ pnpm start
 
 AGPL-3.0-only，源码在 [github.com/animaquill/animaquill](https://github.com/animaquill/animaquill)。你做出来的视频和项目归你，不受它约束。包里第三方代码的许可证在 `dist/THIRD_PARTY_LICENSES.txt`（命令行）和 `dist/site/THIRD_PARTY_LICENSES.txt`（网页）。
 
+示例短片里的四首歌经授权收录，不在 AGPL 之内；用到别的地方，要另外找权利人要授权，见 [example-songs.txt](https://github.com/animaquill/animaquill/blob/main/LICENSES/example-songs.txt)。
+
 ## 名称和图标
 
 “AnimaQuill”这个名称和图标是项目的商标。代码按 AGPL-3.0 许可证可以自由使用、修改和分发；二次发布修改后的版本时，请换掉名称和图标，不要让人误以为是官方版本。

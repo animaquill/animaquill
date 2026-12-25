@@ -96,4 +96,6 @@ The code is under [AGPL-3.0](LICENSE). **The videos and projects you make are yo
 
 The third-party code in each version, with its licenses, is listed at `/THIRD_PARTY_LICENSES.txt` on the site. Some code is adapted from [pi-web](https://github.com/agegr/pi-web) (MIT), see [LICENSES](LICENSES).
 
+The four songs in the example films are included by permission and are not under the AGPL. To use them anywhere else, ask their rights holders: [example-songs.txt](LICENSES/example-songs.txt).
+
 The AnimaQuill name and icon are trademarks of the project. Please replace them in modified versions you distribute, so that nobody takes them for the official one.

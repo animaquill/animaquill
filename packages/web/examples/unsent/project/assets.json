@@ -44,6 +44,20 @@
       },
       "license": "OFL-1.1",
       "credit": "龙藏体 Long Cang：Chen Xiaomin 等"
+    },
+    "song": {
+      "name": "unhappy",
+      "kind": "audio",
+      "path": "assets/audio/unhappy.ogg",
+      "hash": "sha256-vPH27YI6Y_v9NSL87Dp-g5LeKX2CdgUltRaOPaO5sts=",
+      "size": 871292,
+      "info": {
+        "duration": "58.99",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "保留所有权利",
+      "credit": "s0rrow《unhappy》"
     }
   }
 }

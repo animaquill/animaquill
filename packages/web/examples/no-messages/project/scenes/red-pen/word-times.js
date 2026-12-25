@@ -1,156 +1,183 @@
-// 四句话里，每个词在什么时候变亮。要让哪个词早一点、晚一点亮，改这里；换了新的句子不用来这里，词会自己排开。
+// 每个词在什么时候变亮。要让哪个词早一点、晚一点亮，改这里；换了新的句子不用来这里，词会自己排开。
 // 时间是秒，从片段开头算起。
 
-/** 一行是一句话：words 是每个词和它变亮的时刻，end 是最后一个词说完的时刻 */
-const SENTENCES = [
-  {
-    end: 3.575,
-    words: [
-      ["I", 0.184],
-      ["wrote", 0.445],
-      ["to", 0.706],
-      ["you,", 0.966],
-      ["it", 1.749],
-      ["never", 2.01],
-      ["left", 2.532],
-      ["my", 2.793],
-      ["phone", 3.053],
-    ],
+/** 红笔的第几句，两种语言各是什么：words 是每个词 [几个字, 几秒亮, 唱多久]，end 是最后一个词唱完的时刻 */
+const SENTENCES = {
+  1: {
+    英文: {
+      end: 4.322,
+      words: [
+        [5, 0.125, 0.489],
+        [1, 0.614, 0.256],
+        [8, 0.87, 0.567],
+        [4, 1.437, 0.216],
+        [1, 1.653, 0.288],
+        [4, 1.941, 0.232],
+        [2, 2.173, 0.272],
+        [7, 2.445, 0.266],
+        [3, 2.711, 0.28],
+        [3, 2.991, 0.229],
+        [2, 3.22, 0.302],
+        [5, 3.522, 0.8],
+      ],
+    },
+    中文: {
+      end: 4.322,
+      words: [
+        [2, 0.125, 0.489],
+        [1, 0.614, 0.256],
+        [3, 0.87, 0.567],
+        [2, 1.437, 0.216],
+        [1, 1.653, 0.288],
+        [2, 1.941, 0.232],
+        [2, 2.173, 0.272],
+        [2, 2.445, 0.266],
+        [2, 2.711, 0.28],
+        [1, 2.991, 0.229],
+        [1, 3.22, 0.302],
+        [2, 3.522, 0.8],
+      ],
+    },
   },
-  {
-    end: 3.575,
-    words: [
-      ["我", 0.184],
-      ["发了", 0.445],
-      ["一句话，", 0.966],
-      ["它", 2.01],
-      ["没能", 2.271],
-      ["发出去", 2.793],
-    ],
+  2: {
+    英文: {
+      end: 4.052,
+      words: [
+        [1, 0.122, 0.232],
+        [4, 0.354, 0.224],
+        [2, 0.578, 0.32],
+        [8, 0.898, 0.984],
+        [2, 1.882, 0.251],
+        [5, 2.133, 0.242],
+        [4, 2.375, 0.6],
+        [7, 2.975, 0.52],
+        [2, 3.495, 0.264],
+        [5, 3.759, 0.293],
+      ],
+    },
+    中文: {
+      end: 4.052,
+      words: [
+        [1, 0.122, 0.232],
+        [2, 0.354, 0.224],
+        [4, 0.578, 0.32],
+        [2, 0.898, 0.984],
+        [2, 1.882, 0.251],
+        [3, 2.133, 0.242],
+        [1, 2.375, 0.6],
+        [3, 2.975, 0.52],
+        [1, 3.495, 0.264],
+        [1, 3.759, 0.293],
+      ],
+    },
   },
-  {
-    end: 3.849,
-    words: [
-      ["The", 0.197],
-      ["number", 0.719],
-      ["on", 1.24],
-      ["the", 1.501],
-      ["screen", 1.762],
-      ["is", 2.023],
-      ["still", 2.284],
-      ["a", 2.545],
-      ["zero", 2.806],
-    ],
+  3: {
+    英文: {
+      end: 4.004,
+      words: [
+        [8, 0.132, 0.744],
+        [2, 0.876, 0.285],
+        [2, 1.161, 0.204],
+        [4, 1.365, 0.583],
+        [1, 2.164, 0.248],
+        [5, 2.412, 0.504],
+        [4, 2.916, 0.496],
+        [4, 3.412, 0.592],
+      ],
+    },
+    中文: {
+      end: 4.004,
+      words: [
+        [3, 0.132, 0.744],
+        [1, 0.876, 0.285],
+        [2, 1.161, 0.204],
+        [2, 1.365, 0.583],
+        [1, 2.164, 0.248],
+        [2, 2.412, 0.504],
+        [1, 2.916, 0.496],
+        [2, 3.412, 0.592],
+      ],
+    },
   },
-  {
-    end: 3.849,
-    words: [
-      ["手机上的", 0.197],
-      ["数字，", 1.762],
-      ["还是", 2.284],
-      ["零", 3.327],
-    ],
+  4: {
+    英文: {
+      end: 4.228,
+      words: [
+        [6, 0.111, 0.28],
+        [2, 0.391, 0.217],
+        [3, 0.608, 0.287],
+        [5, 0.895, 0.248],
+        [5, 1.143, 0.512],
+        [2, 1.655, 0.272],
+        [3, 1.927, 0.272],
+        [4, 2.199, 0.252],
+        [2, 2.451, 0.265],
+        [2, 2.716, 0.296],
+        [5, 3.012, 0.384],
+        [2, 3.396, 0.18],
+        [2, 3.556, 0.271],
+        [4, 3.827, 0.401],
+      ],
+    },
+    中文: {
+      end: 4.228,
+      words: [
+        [2, 0.111, 0.28],
+        [2, 0.391, 0.217],
+        [1, 0.608, 0.287],
+        [1, 0.895, 0.248],
+        [2, 1.143, 0.512],
+        [1, 1.655, 0.272],
+        [2, 1.927, 0.272],
+        [1, 2.199, 0.252],
+        [1, 2.451, 0.265],
+        [3, 3.012, 0.384],
+        [2, 3.396, 0.18],
+        [2, 3.556, 0.271],
+        [1, 3.827, 0.401],
+      ],
+    },
   },
-  {
-    end: 3.334,
-    words: [
-      ["No", 0.204],
-      ["one", 0.465],
-      ["said", 0.726],
-      ["a", 0.987],
-      ["word,", 1.248],
-      ["I", 1.508],
-      ["pulled", 1.769],
-      ["my", 2.03],
-      ["hood", 2.291],
-      ["up", 2.813],
-    ],
-  },
-  {
-    end: 3.334,
-    words: [
-      ["没有人", 0.204],
-      ["叫我，", 0.987],
-      ["我", 1.508],
-      ["拉起了", 1.769],
-      ["帽子", 2.291],
-    ],
-  },
-  {
-    end: 3.052,
-    words: [
-      ["I", 0.182],
-      ["heard", 0.443],
-      ["them", 0.704],
-      ["laugh,", 0.965],
-      ["I", 1.226],
-      ["didn't", 1.487],
-      ["ask", 2.008],
-      ["them", 2.269],
-      ["why", 2.53],
-    ],
-  },
-  {
-    end: 3.052,
-    words: [
-      ["全班", 0.182],
-      ["都在", 0.704],
-      ["笑，", 0.965],
-      ["我没敢", 1.226],
-      ["问", 2.008],
-      ["为什么", 2.269],
-    ],
-  },
-];
+};
 
-/** 整句是新写的：第一个词在片段开始以后多久亮，最后一个词说完时离片段结束还有多久 */
+/** 不是这里的句子：第一个词在片段开始以后多久亮，最后一个词说完时离片段结束还有多久 */
 const AFTER = 0.2,
   BEFORE = 0.25;
-
-/** 改过的句子和原来的有这么像，才算是那一句：1 是一样，0 是一个词也不同 */
-const ALIKE = 0.4;
 
 /** 一句话分成词：汉字一个一个分，标点跟着前面的字；别的按空格分 */
 const split = (line) => line.match(/\p{Script=Han}\p{P}*|[^\p{Script=Han}\s]+/gu) ?? [];
 
-/** 两句话有多像：一样的词占几成，不管标点 */
-function likeness(one, other) {
-  const [a, b] = [one, other].map((line) =>
-    split(line).map((word) => word.replace(/\p{P}/gu, "").toLowerCase()),
-  );
-  const left = [...b];
-  const same = a.filter((word) => {
-    const at = left.indexOf(word);
-    if (at >= 0) left.splice(at, 1);
-    return at >= 0;
-  });
-  return (2 * same.length) / Math.max(1, a.length + b.length);
-}
-
-/** line 的每个词和它变亮的时刻。length 是片段多长 */
-function timesOf(line, length) {
-  const known = SENTENCES.map(({ words, end }) => {
-    const whole = words.map(([word]) => word).join(" ");
-    return { words, end, whole, like: likeness(line, whole) };
-  });
-  const nearest = known.reduce((best, each) => (each.like > best.like ? each : best));
-  const plain = (text) => text.replace(/\s/g, "");
-  if (plain(line) === plain(nearest.whole)) return nearest.words;
-  const [from, to] =
-    nearest.like >= ALIKE
-      ? [nearest.words[0][1], nearest.end]
-      : [AFTER, Math.max(length - BEFORE, AFTER)];
+/** line 的每个词 [几个字, 几秒亮, 唱多久]。字数和这里的一样就照这里，改长改短了，就在同一段时间里平均排开 */
+function timesOf(line, length, { number, language }) {
+  const known = SENTENCES[number]?.[language];
+  const count = (words) => words.reduce((sum, [each]) => sum + each, 0);
   const words = split(line);
-  return words.map((word, i) => [word, from + ((to - from) * i) / words.length]);
+  if (known && count(known.words) === line.replace(/\s/g, "").length) return known.words;
+  const [from, to] = known
+    ? [known.words[0][1], known.end]
+    : [AFTER, Math.max(length - BEFORE, AFTER)];
+  const each = (to - from) / words.length;
+  return words.map((word, i) => [word.length, from + each * i, each]);
 }
 
-/** 到 seconds 这一刻，line 从头数起有几个字已经亮了 */
-export function litUpTo(line, seconds, length) {
-  let lit = 0;
-  for (const [word, time] of timesOf(line, length)) {
-    // 词的时刻只记到毫秒，让正好落在整帧上的不晚一帧
-    if (time > seconds + 1e-6) break;
-    lit = line.indexOf(word, lit) + word.length;
+/** 到 seconds 这一刻：line 从头数起有 lit 个字已经亮了，从第 now 个到第 lit 个正唱着，没有在唱的就两个一样；最后亮的词亮了 since 秒 */
+export function sungAt(line, seconds, length, song) {
+  // 从 at 往后数 count 个字，空格和换行不算
+  const past = (at, count) => {
+    for (let left = count; at < line.length && left > 0; at++) if (/\S/.test(line[at])) left--;
+    return at;
+  };
+  let now = 0,
+    lit = 0,
+    since = Infinity;
+  // 词的时刻只记到毫秒，让正好落在整帧上的不晚一帧
+  const until = seconds + 1e-6;
+  for (const [count, time, long] of timesOf(line, length, song)) {
+    if (time > until) break;
+    const end = past(lit, count);
+    now = until < time + long ? lit : end;
+    lit = end;
+    since = until - time;
   }
-  return lit;
+  return { now, lit, since };
 }

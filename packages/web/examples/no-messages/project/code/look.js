@@ -45,7 +45,8 @@ export const FONT = {
 export const GREY = 0.38;
 
 // 龙藏体只带了片子里写过的这些字。
-const PEN_HAS = "飞行模式希望有人记得我其实是开着未读消息条他们在憋一个惊喜这回也笑";
+const PEN_HAS =
+  "飞行模式希望有人记得我其实是开着未读消息条他们在憋一个惊喜这回也笑上了己把来砸糕脸自藏蛋起还";
 
 /** 手写 words 用的字体：有龙藏体没带的字，整句换成马善政毛笔，不让一句话里有两种笔迹。 */
 export const penFont = (words) =>

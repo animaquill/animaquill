@@ -548,76 +548,76 @@
       "kind": "video",
       "clips": [
         {
-          "id": "cn_9",
-          "name": "中文：我发了一句话",
-          "start": "1012/30",
-          "duration": "115/30",
+          "id": "cn_17",
+          "name": "红笔第 1 句（中文）",
+          "start": "1007/30",
+          "duration": "126/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
           },
           "properties": {
-            "transform.y": 543,
+            "transform.y": 504,
             "transform.width": 1080,
             "transform.height": 354,
             "param.language": "中文",
-            "param.line": "我发了一句话，它没能发出去",
-            "param.wrong": "它没能发出去",
+            "param.line": "今天我才明白\n原来我身边没有朋友  只剩我好孤单",
+            "param.wrong": "原来我身边没有朋友",
             "param.note": "其实是我开着飞行模式",
-            "param.at": 2.23
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.at": 2.192,
+            "param.number": 1,
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0
+                },
+                {
+                  "time": "14/30",
+                  "value": 1
+                }
+              ]
             }
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "0.16"
           }
         },
         {
-          "id": "cn_10",
-          "name": "中文：手机上的数字",
-          "start": "1129/30",
-          "duration": "123/30",
+          "id": "cn_18",
+          "name": "红笔第 2 句（中文）",
+          "start": "1133/30",
+          "duration": "126/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
           },
           "properties": {
-            "transform.y": 543,
+            "transform.y": 504,
             "transform.width": 1080,
             "transform.height": 354,
             "param.language": "中文",
-            "param.line": "手机上的数字，还是零",
-            "param.wrong": "还是零",
+            "param.line": "我好像被全世界孤立\n没有一个人会发消息给我",
+            "param.wrong": "没有一个人会发消息给我",
             "param.note": "99+ 条未读消息",
-            "param.at": 2.33
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.at": 2.192,
+            "param.number": 2,
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0
+                },
+                {
+                  "time": "14/30",
+                  "value": 1
+                }
+              ]
             }
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "0.16"
           }
         },
         {
-          "id": "cn_11",
-          "name": "中文：没有人叫我",
-          "start": "1254/30",
-          "duration": "142/30",
+          "id": "cn_19",
+          "name": "红笔第 3 句（中文）",
+          "start": "1259/30",
+          "duration": "124/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
@@ -627,57 +627,84 @@
             "transform.width": 1080,
             "transform.height": 354,
             "param.language": "中文",
-            "param.line": "没有人叫我，我拉起了帽子",
-            "param.wrong": "没有人叫我",
-            "param.note": "他们在憋一个惊喜",
-            "param.at": 1.57
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.line": "每个人都那么虚伪  我只想躲起来",
+            "param.wrong": "每个人都那么虚伪",
+            "param.note": "是我把自己藏起来了",
+            "param.at": 1.392,
+            "param.number": 3,
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0
+                },
+                {
+                  "time": "14/30",
+                  "value": 1
+                }
+              ]
             }
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "0.16"
           }
         },
         {
-          "id": "cn_12",
-          "name": "中文：全班都在笑",
-          "start": "1419/30",
-          "duration": "99/30",
+          "id": "cn_20",
+          "name": "红笔第 4 句（中文）",
+          "start": "1383/30",
+          "duration": "144/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
           },
           "properties": {
-            "transform.y": 543,
+            "transform.y": 504,
             "transform.width": 1080,
             "transform.height": 354,
             "param.language": "中文",
-            "param.line": "全班都在笑，我没敢问为什么",
-            "param.wrong": "我没敢问为什么",
-            "param.note": "这回我也在笑",
-            "param.at": 1.57
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.line": "因为没有人会在乎我\n他们只会嘲笑我  当着我的面",
+            "param.wrong": "没有人会在乎我",
+            "param.note": "（还把蛋糕砸在了我脸上）",
+            "param.at": 0.709,
+            "param.number": 4,
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0
+                },
+                {
+                  "time": "14/30",
+                  "value": 1
+                }
+              ]
             }
           },
           "exit": {
             "type": "fade",
-            "duration": "0.16"
+            "duration": "5/30"
           }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_cn_17",
+          "from": "cn_17",
+          "to": "cn_18",
+          "type": "fade",
+          "duration": "0.12"
+        },
+        {
+          "id": "join_cn_18",
+          "from": "cn_18",
+          "to": "cn_19",
+          "type": "fade",
+          "duration": "0.12"
+        },
+        {
+          "id": "join_cn_19",
+          "from": "cn_19",
+          "to": "cn_20",
+          "type": "fade",
+          "duration": "0.12"
         }
       ]
     },
@@ -687,76 +714,97 @@
       "kind": "video",
       "clips": [
         {
-          "id": "en_9",
-          "name": "英文：I wrote to you",
-          "start": "1012/30",
-          "duration": "115/30",
+          "id": "en_17",
+          "name": "红笔第 1 句（英文）",
+          "start": "1007/30",
+          "duration": "126/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
           },
           "properties": {
-            "transform.y": 234,
+            "transform.y": 195,
             "transform.width": 1080,
             "transform.height": 268,
             "param.language": "英文",
-            "param.line": "I wrote to you,\nit never left my phone",
-            "param.wrong": "it never left my phone",
+            "param.line": "Today I realized that I have no\nfriends and I'm so alone",
+            "param.wrong": "no",
             "param.note": "",
-            "param.at": 2.23
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.at": 2.192,
+            "param.number": 1,
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.4656,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 0.5,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
             }
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "0.16"
           }
         },
         {
-          "id": "en_10",
-          "name": "英文：The number on the",
-          "start": "1129/30",
-          "duration": "123/30",
+          "id": "en_18",
+          "name": "红笔第 2 句（英文）",
+          "start": "1133/30",
+          "duration": "126/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
           },
           "properties": {
-            "transform.y": 234,
+            "transform.y": 195,
             "transform.width": 1080,
             "transform.height": 268,
             "param.language": "英文",
-            "param.line": "The number on the\nscreen is still a zero",
-            "param.wrong": "still a zero",
+            "param.line": "I feel so isolated no one's ever\ntexting my phone",
+            "param.wrong": "no one's ever",
             "param.note": "",
-            "param.at": 2.33
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.at": 2.192,
+            "param.number": 2,
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.4656,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 0.5,
+                  "in": [0.355, 1]
+                }
+              ]
             }
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "0.16"
           }
         },
         {
-          "id": "en_11",
-          "name": "英文：No one said a word",
-          "start": "1254/30",
-          "duration": "142/30",
+          "id": "en_19",
+          "name": "红笔第 3 句（英文）",
+          "start": "1259/30",
+          "duration": "124/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
@@ -766,57 +814,90 @@
             "transform.width": 1080,
             "transform.height": 268,
             "param.language": "英文",
-            "param.line": "No one said a word,\nI pulled my hood up",
-            "param.wrong": "No one said a word",
+            "param.line": "Everyone is so fake I wanna hide\naway",
+            "param.wrong": "so fake",
             "param.note": "",
-            "param.at": 1.57
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.at": 1.392,
+            "param.number": 3,
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.4656,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 0.5,
+                  "in": [0.355, 1]
+                }
+              ]
             }
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "0.16"
           }
         },
         {
-          "id": "en_12",
-          "name": "英文：I heard them laugh",
-          "start": "1419/30",
-          "duration": "99/30",
+          "id": "en_20",
+          "name": "红笔第 4 句（英文）",
+          "start": "1383/30",
+          "duration": "144/30",
           "source": {
             "kind": "scene",
             "scene": "red-pen"
           },
           "properties": {
-            "transform.y": 234,
+            "transform.y": 195,
             "transform.width": 1080,
             "transform.height": 268,
             "param.language": "英文",
-            "param.line": "I heard them laugh,\nI didn't ask them why",
-            "param.wrong": "I didn't ask them why",
+            "param.line": "'Cause no one cares about me all\nthey do is laugh in my face",
+            "param.wrong": "no one",
             "param.note": "",
-            "param.at": 1.57
-          },
-          "enter": {
-            "type": "slide",
-            "duration": "7/30",
-            "curve": [0.215, 0.61, 0.355, 1],
-            "values": {
-              "direction": "up",
-              "distance": 0.0125
+            "param.at": 0.709,
+            "param.number": 4,
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.4656,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 0.5,
+                  "in": [0.355, 1]
+                }
+              ]
             }
           },
           "exit": {
             "type": "fade",
-            "duration": "0.16"
+            "duration": "5/30"
           }
+        }
+      ],
+      "joins": [
+        {
+          "id": "join_en_17",
+          "from": "en_17",
+          "to": "en_18",
+          "type": "fade",
+          "duration": "0.12"
+        },
+        {
+          "id": "join_en_18",
+          "from": "en_18",
+          "to": "en_19",
+          "type": "fade",
+          "duration": "0.12"
+        },
+        {
+          "id": "join_en_19",
+          "from": "en_19",
+          "to": "en_20",
+          "type": "fade",
+          "duration": "0.12"
         }
       ]
     },
@@ -827,434 +908,707 @@
       "clips": [
         {
           "id": "en_1",
-          "start": "18/30",
-          "duration": "107/30",
+          "start": "7/30",
+          "duration": "127/30",
           "source": {
             "kind": "text",
-            "text": "One little cake,\none candle, one chair",
+            "text": "Today I realized that I have no\nfriends and I'm so alone",
             "words": [
               {
-                "text": "One",
-                "time": "0.187"
+                "text": "Today",
+                "time": "0.174667"
               },
               {
-                "text": "little",
-                "time": "0.708"
+                "text": "I",
+                "time": "0.643667"
               },
               {
-                "text": "cake,",
-                "time": "1.23"
+                "text": "realized",
+                "time": "0.931667"
               },
               {
-                "text": "one",
-                "time": "1.491"
+                "text": "that",
+                "time": "1.435667"
               },
               {
-                "text": "candle,",
-                "time": "1.752"
+                "text": "I",
+                "time": "1.675667"
               },
               {
-                "text": "one",
-                "time": "2.535"
+                "text": "have",
+                "time": "1.923667"
               },
               {
-                "text": "chair",
-                "time": "2.795"
+                "text": "no",
+                "time": "2.179667"
+              },
+              {
+                "text": "friends",
+                "time": "2.452667"
+              },
+              {
+                "text": "and",
+                "time": "2.739667"
+              },
+              {
+                "text": "I'm",
+                "time": "3.003667"
+              },
+              {
+                "text": "so",
+                "time": "3.243667"
+              },
+              {
+                "text": "alone",
+                "time": "3.555667"
+              },
+              {
+                "text": "",
+                "time": "4.091667"
               }
             ]
           }
         },
         {
           "id": "en_2",
-          "start": "127/30",
-          "duration": "123/30",
+          "start": "134/30",
+          "duration": "125/30",
           "source": {
             "kind": "text",
-            "text": "The number on the\nscreen is still a zero",
+            "text": "I feel so isolated no one's ever\ntexting my phone",
             "words": [
               {
-                "text": "The",
-                "time": "0.206"
+                "text": "I",
+                "time": "0.106333"
               },
               {
-                "text": "number",
-                "time": "0.727"
+                "text": "feel",
+                "time": "0.346333"
               },
               {
-                "text": "on",
-                "time": "1.249"
+                "text": "so",
+                "time": "0.586333"
               },
               {
-                "text": "the",
-                "time": "1.51"
+                "text": "isolated",
+                "time": "0.842333"
               },
               {
-                "text": "screen",
-                "time": "1.771"
+                "text": "no",
+                "time": "1.843333"
               },
               {
-                "text": "is",
-                "time": "2.032"
+                "text": "one's",
+                "time": "2.107333"
               },
               {
-                "text": "still",
-                "time": "2.293"
+                "text": "ever",
+                "time": "2.394333"
               },
               {
-                "text": "a",
-                "time": "2.553"
+                "text": "texting",
+                "time": "2.938333"
               },
               {
-                "text": "zero",
-                "time": "2.814"
+                "text": "my",
+                "time": "3.450333"
+              },
+              {
+                "text": "phone",
+                "time": "3.698333"
+              },
+              {
+                "text": "",
+                "time": "4.040333"
               }
             ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_3",
-          "start": "252/30",
-          "duration": "132/30",
+          "start": "259/30",
+          "duration": "125/30",
           "source": {
             "kind": "text",
-            "text": "No one said a word,\nI pulled my hood up",
+            "text": "Everyone is so fake I wanna hide\naway",
             "words": [
               {
-                "text": "No",
-                "time": "0.213"
+                "text": "Everyone",
+                "time": "0.131667"
               },
               {
-                "text": "one",
-                "time": "0.474"
+                "text": "is",
+                "time": "0.803667"
               },
               {
-                "text": "said",
-                "time": "0.735"
+                "text": "so",
+                "time": "1.036667"
               },
               {
-                "text": "a",
-                "time": "0.995"
+                "text": "fake",
+                "time": "1.331667"
               },
               {
-                "text": "word,",
-                "time": "1.256"
+                "text": "",
+                "time": "1.875667"
               },
               {
                 "text": "I",
-                "time": "1.517"
+                "time": "2.135667"
               },
               {
-                "text": "pulled",
-                "time": "1.778"
+                "text": "wanna",
+                "time": "2.411667"
               },
               {
-                "text": "my",
-                "time": "2.039"
+                "text": "hide",
+                "time": "2.915667"
               },
               {
-                "text": "hood",
-                "time": "2.3"
+                "text": "away",
+                "time": "3.371667"
               },
               {
-                "text": "up",
-                "time": "2.822"
+                "text": "",
+                "time": "3.987667"
               }
             ]
+          },
+          "properties": {
+            "transform.y": 385.8,
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_4",
-          "start": "386/30",
+          "start": "384/30",
           "duration": "123/30",
           "source": {
             "kind": "text",
-            "text": "I heard them laugh,\nI didn't ask them why",
+            "text": "'Cause no one cares about me all\nthey do is laugh in my face",
             "words": [
               {
-                "text": "I",
-                "time": "0.181"
+                "text": "'Cause",
+                "time": "0.12"
               },
               {
-                "text": "heard",
-                "time": "0.442"
+                "text": "no",
+                "time": "0.333"
               },
               {
-                "text": "them",
-                "time": "0.703"
+                "text": "one",
+                "time": "0.573"
               },
               {
-                "text": "laugh,",
-                "time": "0.964"
+                "text": "cares",
+                "time": "0.853"
               },
               {
-                "text": "I",
-                "time": "1.224"
+                "text": "about",
+                "time": "1.11"
               },
               {
-                "text": "didn't",
-                "time": "1.485"
+                "text": "me",
+                "time": "1.624"
               },
               {
-                "text": "ask",
-                "time": "2.007"
+                "text": "all",
+                "time": "1.893"
               },
               {
-                "text": "them",
-                "time": "2.268"
+                "text": "they",
+                "time": "2.125"
               },
               {
-                "text": "why",
-                "time": "2.529"
+                "text": "do",
+                "time": "2.389"
+              },
+              {
+                "text": "is",
+                "time": "2.645"
+              },
+              {
+                "text": "laugh",
+                "time": "2.925"
+              },
+              {
+                "text": "in",
+                "time": "3.206"
+              },
+              {
+                "text": "my",
+                "time": "3.474"
+              },
+              {
+                "text": "face",
+                "time": "3.749"
               }
             ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_5",
-          "start": "511/30",
-          "duration": "123/30",
+          "start": "507/30",
+          "duration": "126/30",
           "source": {
             "kind": "text",
-            "text": "The bakery was warm,\nI didn't go inside",
+            "text": "Today I realized that I have no\nfriends and I'm so alone",
             "words": [
               {
-                "text": "The",
-                "time": "0.188"
-              },
-              {
-                "text": "bakery",
-                "time": "0.449"
-              },
-              {
-                "text": "was",
-                "time": "1.232"
-              },
-              {
-                "text": "warm,",
-                "time": "1.493"
+                "text": "Today",
+                "time": "0.136"
               },
               {
                 "text": "I",
-                "time": "1.753"
+                "time": "0.666"
               },
               {
-                "text": "didn't",
-                "time": "2.014"
-              },
-              {
-                "text": "go",
-                "time": "2.536"
-              },
-              {
-                "text": "inside",
-                "time": "2.797"
-              }
-            ]
-          }
-        },
-        {
-          "id": "en_6",
-          "start": "636/30",
-          "duration": "123/30",
-          "source": {
-            "kind": "text",
-            "text": "I wrote to you,\nit never left my phone",
-            "words": [
-              {
-                "text": "I",
-                "time": "0.195"
-              },
-              {
-                "text": "wrote",
-                "time": "0.456"
-              },
-              {
-                "text": "to",
-                "time": "0.717"
-              },
-              {
-                "text": "you,",
-                "time": "0.978"
-              },
-              {
-                "text": "it",
-                "time": "1.761"
-              },
-              {
-                "text": "never",
-                "time": "2.022"
-              },
-              {
-                "text": "left",
-                "time": "2.543"
-              },
-              {
-                "text": "my",
-                "time": "2.804"
-              },
-              {
-                "text": "phone",
-                "time": "3.065"
-              }
-            ]
-          }
-        },
-        {
-          "id": "en_7",
-          "start": "761/30",
-          "duration": "108/30",
-          "source": {
-            "kind": "text",
-            "text": "I'll put the party hat on by myself",
-            "words": [
-              {
-                "text": "I'll",
-                "time": "0.203"
-              },
-              {
-                "text": "put",
-                "time": "0.464"
-              },
-              {
-                "text": "the",
-                "time": "0.724"
-              },
-              {
-                "text": "party",
-                "time": "0.985"
-              },
-              {
-                "text": "hat",
-                "time": "1.507"
-              },
-              {
-                "text": "on",
-                "time": "2.029"
-              },
-              {
-                "text": "by",
-                "time": "2.551"
-              },
-              {
-                "text": "myself",
-                "time": "2.811"
-              }
-            ]
-          }
-        },
-        {
-          "id": "en_8",
-          "start": "871/30",
-          "duration": "134/30",
-          "source": {
-            "kind": "text",
-            "text": "I wish that someone\nwould remember me",
-            "words": [
-              {
-                "text": "I",
-                "time": "0.188"
-              },
-              {
-                "text": "wish",
-                "time": "0.449"
+                "text": "realized",
+                "time": "0.946"
               },
               {
                 "text": "that",
-                "time": "0.71"
+                "time": "1.336"
               },
               {
-                "text": "someone",
-                "time": "0.971"
+                "text": "I",
+                "time": "1.577"
               },
               {
-                "text": "would",
-                "time": "1.493"
+                "text": "have",
+                "time": "1.857"
               },
               {
-                "text": "remember",
-                "time": "1.753"
+                "text": "no",
+                "time": "2.096"
               },
               {
-                "text": "me",
-                "time": "2.536"
-              }
-            ]
-          }
-        },
-        {
-          "id": "en_13",
-          "start": "1520/30",
-          "duration": "92/30",
-          "source": {
-            "kind": "text",
-            "text": "Thank you for the light\noutside my door",
-            "words": [
-              {
-                "text": "Thank",
-                "time": "0.207"
+                "text": "friends",
+                "time": "2.393"
               },
               {
-                "text": "you",
-                "time": "0.468"
+                "text": "and",
+                "time": "2.632"
               },
               {
-                "text": "for",
-                "time": "0.729"
+                "text": "I'm",
+                "time": "2.896"
               },
               {
-                "text": "the",
-                "time": "0.99"
+                "text": "so",
+                "time": "3.153"
               },
               {
-                "text": "light",
-                "time": "1.251"
+                "text": "alone",
+                "time": "3.473"
               },
               {
-                "text": "outside",
-                "time": "1.511"
-              },
-              {
-                "text": "my",
-                "time": "2.033"
-              },
-              {
-                "text": "door",
-                "time": "2.294"
+                "text": "",
+                "time": "4.098"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffd166"
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_14",
-          "start": "1614/30",
-          "duration": "84/30",
+          "start": "633/30",
+          "duration": "124/30",
           "source": {
             "kind": "text",
-            "text": "Seventeen, and not alone",
+            "text": "I feel so isolated no one's ever\ntexting my phone",
             "words": [
               {
-                "text": "Seventeen,",
-                "time": "0.204"
+                "text": "I",
+                "time": "0.120696"
               },
               {
-                "text": "and",
-                "time": "0.987"
+                "text": "feel",
+                "time": "0.383696"
               },
               {
-                "text": "not",
-                "time": "1.248"
+                "text": "so",
+                "time": "0.631696"
               },
               {
-                "text": "alone",
-                "time": "1.508"
+                "text": "isolated",
+                "time": "0.863696"
+              },
+              {
+                "text": "no",
+                "time": "1.887696"
+              },
+              {
+                "text": "one's",
+                "time": "2.127696"
+              },
+              {
+                "text": "ever",
+                "time": "2.455696"
+              },
+              {
+                "text": "texting",
+                "time": "2.944696"
+              },
+              {
+                "text": "my",
+                "time": "3.463696"
+              },
+              {
+                "text": "phone",
+                "time": "3.696696"
+              },
+              {
+                "text": "",
+                "time": "4.021696"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffd166"
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "en_15",
+          "start": "757/30",
+          "duration": "126/30",
+          "source": {
+            "kind": "text",
+            "text": "Everyone is so fake I wanna hide\naway",
+            "words": [
+              {
+                "text": "Everyone",
+                "time": "0.128362"
+              },
+              {
+                "text": "is",
+                "time": "0.872362"
+              },
+              {
+                "text": "so",
+                "time": "1.096362"
+              },
+              {
+                "text": "fake",
+                "time": "1.393362"
+              },
+              {
+                "text": "",
+                "time": "1.952362"
+              },
+              {
+                "text": "I",
+                "time": "2.184362"
+              },
+              {
+                "text": "wanna",
+                "time": "2.459362"
+              },
+              {
+                "text": "hide",
+                "time": "2.960362"
+              },
+              {
+                "text": "away",
+                "time": "3.408362"
+              },
+              {
+                "text": "",
+                "time": "4.048362"
+              }
+            ]
+          },
+          "properties": {
+            "transform.y": 385.8,
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "en_16",
+          "start": "883/30",
+          "duration": "124/30",
+          "source": {
+            "kind": "text",
+            "text": "'Cause no one cares about me all\nthey do is laugh in my face",
+            "words": [
+              {
+                "text": "'Cause",
+                "time": "0.112362"
+              },
+              {
+                "text": "no",
+                "time": "0.440362"
+              },
+              {
+                "text": "one",
+                "time": "0.608362"
+              },
+              {
+                "text": "cares",
+                "time": "0.883362"
+              },
+              {
+                "text": "about",
+                "time": "1.128362"
+              },
+              {
+                "text": "me",
+                "time": "1.624362"
+              },
+              {
+                "text": "all",
+                "time": "1.904362"
+              },
+              {
+                "text": "they",
+                "time": "2.160362"
+              },
+              {
+                "text": "do",
+                "time": "2.440362"
+              },
+              {
+                "text": "is",
+                "time": "2.664362"
+              },
+              {
+                "text": "laugh",
+                "time": "2.928362"
+              },
+              {
+                "text": "in",
+                "time": "3.176362"
+              },
+              {
+                "text": "my",
+                "time": "3.448362"
+              },
+              {
+                "text": "face",
+                "time": "3.752362"
+              }
+            ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         }
       ],
@@ -1262,11 +1616,13 @@
         "text.font": "Gochi Hand",
         "text.size": 58,
         "text.color": "#ffffff6b",
-        "transform.y": 385.8,
+        "transform.y": 346.8,
         "transform.anchorY": 1,
         "text.weight": 400,
         "text.align": "center",
+        "text.speaking.color": "#ffe45c",
         "text.spoken.color": "#ffffff",
+        "text.speaking.pop": 0.06,
         "text.stroke.color": "#0e0c12eb",
         "text.stroke.width": 5.5,
         "text.place": "center",
@@ -1284,7 +1640,7 @@
       },
       "exit": {
         "type": "fade",
-        "duration": "0.16"
+        "duration": "2/30"
       }
     },
     {
@@ -1294,310 +1650,500 @@
       "clips": [
         {
           "id": "cn_1",
-          "start": "18/30",
-          "duration": "107/30",
+          "start": "7/30",
+          "duration": "127/30",
           "source": {
             "kind": "text",
-            "text": "一块蛋糕，一根蜡烛，一把椅子",
+            "text": "今天我才明白\n原来我身边没有朋友  只剩我好孤单",
             "words": [
               {
-                "text": "一块",
-                "time": "0.187"
+                "text": "今天",
+                "time": "0.174667"
               },
               {
-                "text": "蛋糕，",
-                "time": "0.969"
+                "text": "我",
+                "time": "0.643667"
               },
               {
-                "text": "一根",
-                "time": "1.23"
+                "text": "才明白",
+                "time": "0.931667"
               },
               {
-                "text": "蜡烛，",
-                "time": "1.752"
+                "text": "原来",
+                "time": "1.435667"
               },
               {
-                "text": "一把",
-                "time": "2.013"
+                "text": "我",
+                "time": "1.675667"
               },
               {
-                "text": "椅子",
-                "time": "2.795"
+                "text": "身边",
+                "time": "1.923667"
+              },
+              {
+                "text": "没有",
+                "time": "2.179667"
+              },
+              {
+                "text": "朋友",
+                "time": "2.452667"
+              },
+              {
+                "text": "只剩",
+                "time": "2.739667"
+              },
+              {
+                "text": "我",
+                "time": "3.003667"
+              },
+              {
+                "text": "好",
+                "time": "3.243667"
+              },
+              {
+                "text": "孤单",
+                "time": "3.555667"
+              },
+              {
+                "text": "",
+                "time": "4.091667"
               }
             ]
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "16/30",
+            "curve": [0.3, 0, 0.72, 0.78]
           }
         },
         {
           "id": "cn_2",
-          "start": "127/30",
-          "duration": "123/30",
+          "start": "134/30",
+          "duration": "125/30",
           "source": {
             "kind": "text",
-            "text": "手机上的数字，还是零",
+            "text": "我好像被全世界孤立\n没有一个人会发消息给我",
             "words": [
               {
-                "text": "手机上的",
-                "time": "0.206"
+                "text": "我",
+                "time": "0.106333"
               },
               {
-                "text": "数字，",
-                "time": "1.771"
+                "text": "好像",
+                "time": "0.346333"
               },
               {
-                "text": "还是",
-                "time": "2.293"
+                "text": "被全世界",
+                "time": "0.586333"
               },
               {
-                "text": "零",
-                "time": "3.336"
+                "text": "孤立",
+                "time": "0.842333"
+              },
+              {
+                "text": "没有",
+                "time": "1.843333"
+              },
+              {
+                "text": "一个人",
+                "time": "2.107333"
+              },
+              {
+                "text": "会",
+                "time": "2.394333"
+              },
+              {
+                "text": "发消息",
+                "time": "2.938333"
+              },
+              {
+                "text": "给",
+                "time": "3.450333"
+              },
+              {
+                "text": "我",
+                "time": "3.698333"
+              },
+              {
+                "text": "",
+                "time": "4.040333"
               }
             ]
           }
         },
         {
           "id": "cn_3",
-          "start": "252/30",
-          "duration": "132/30",
+          "start": "259/30",
+          "duration": "125/30",
           "source": {
             "kind": "text",
-            "text": "没有人叫我，我拉起了帽子",
+            "text": "每个人都那么虚伪  我只想躲起来",
             "words": [
               {
-                "text": "没有人",
-                "time": "0.213"
+                "text": "每个人",
+                "time": "0.131667"
               },
               {
-                "text": "叫我，",
-                "time": "0.995"
+                "text": "都",
+                "time": "0.803667"
+              },
+              {
+                "text": "那么",
+                "time": "1.036667"
+              },
+              {
+                "text": "虚伪",
+                "time": "1.331667"
+              },
+              {
+                "text": "",
+                "time": "1.875667"
               },
               {
                 "text": "我",
-                "time": "1.517"
+                "time": "2.135667"
               },
               {
-                "text": "拉起了",
-                "time": "1.778"
+                "text": "只想",
+                "time": "2.411667"
               },
               {
-                "text": "帽子",
-                "time": "2.3"
+                "text": "躲",
+                "time": "2.915667"
+              },
+              {
+                "text": "起来",
+                "time": "3.371667"
+              },
+              {
+                "text": "",
+                "time": "3.987667"
               }
             ]
+          },
+          "properties": {
+            "transform.y": 414
           }
         },
         {
           "id": "cn_4",
-          "start": "386/30",
+          "start": "384/30",
           "duration": "123/30",
           "source": {
             "kind": "text",
-            "text": "全班都在笑，我没敢问为什么",
+            "text": "因为没有人会在乎我\n他们只会嘲笑我  当着我的面",
             "words": [
               {
-                "text": "全班",
-                "time": "0.181"
+                "text": "因为",
+                "time": "0.12"
               },
               {
-                "text": "都在",
-                "time": "0.703"
+                "text": "没有",
+                "time": "0.333"
               },
               {
-                "text": "笑，",
-                "time": "0.964"
+                "text": "人",
+                "time": "0.573"
               },
               {
-                "text": "我没敢",
-                "time": "1.224"
+                "text": "会",
+                "time": "0.853"
               },
               {
-                "text": "问",
-                "time": "2.007"
+                "text": "在乎",
+                "time": "1.11"
               },
               {
-                "text": "为什么",
-                "time": "2.268"
+                "text": "我",
+                "time": "1.624"
+              },
+              {
+                "text": "他们",
+                "time": "1.893"
+              },
+              {
+                "text": "只",
+                "time": "2.125"
+              },
+              {
+                "text": "会",
+                "time": "2.389"
+              },
+              {
+                "text": "",
+                "time": "2.645"
+              },
+              {
+                "text": "嘲笑我",
+                "time": "2.925"
+              },
+              {
+                "text": "当着",
+                "time": "3.206"
+              },
+              {
+                "text": "我的",
+                "time": "3.474"
+              },
+              {
+                "text": "面",
+                "time": "3.749"
               }
             ]
           }
         },
         {
           "id": "cn_5",
-          "start": "511/30",
-          "duration": "123/30",
+          "start": "507/30",
+          "duration": "126/30",
           "source": {
             "kind": "text",
-            "text": "蛋糕店亮着灯，我没有进去",
+            "text": "今天我才明白\n原来我身边没有朋友  只剩我好孤单",
             "words": [
               {
-                "text": "蛋糕店",
-                "time": "0.188"
-              },
-              {
-                "text": "亮着灯，",
-                "time": "0.971"
+                "text": "今天",
+                "time": "0.136"
               },
               {
                 "text": "我",
-                "time": "2.014"
+                "time": "0.666"
+              },
+              {
+                "text": "才明白",
+                "time": "0.946"
+              },
+              {
+                "text": "原来",
+                "time": "1.336"
+              },
+              {
+                "text": "我",
+                "time": "1.577"
+              },
+              {
+                "text": "身边",
+                "time": "1.857"
               },
               {
                 "text": "没有",
-                "time": "2.275"
+                "time": "2.096"
               },
               {
-                "text": "进去",
-                "time": "2.797"
-              }
-            ]
-          }
-        },
-        {
-          "id": "cn_6",
-          "start": "636/30",
-          "duration": "123/30",
-          "source": {
-            "kind": "text",
-            "text": "我发了一句话，它没能发出去",
-            "words": [
-              {
-                "text": "我",
-                "time": "0.195"
+                "text": "朋友",
+                "time": "2.393"
               },
               {
-                "text": "发了",
-                "time": "0.456"
-              },
-              {
-                "text": "一句话，",
-                "time": "0.978"
-              },
-              {
-                "text": "它",
-                "time": "2.022"
-              },
-              {
-                "text": "没能",
-                "time": "2.282"
-              },
-              {
-                "text": "发出去",
-                "time": "2.804"
-              }
-            ]
-          }
-        },
-        {
-          "id": "cn_7",
-          "start": "761/30",
-          "duration": "108/30",
-          "source": {
-            "kind": "text",
-            "text": "生日帽，我自己戴上",
-            "words": [
-              {
-                "text": "生日帽，",
-                "time": "0.203"
+                "text": "只剩",
+                "time": "2.632"
               },
               {
                 "text": "我",
-                "time": "1.246"
+                "time": "2.896"
               },
               {
-                "text": "自己",
-                "time": "1.507"
+                "text": "好",
+                "time": "3.153"
               },
               {
-                "text": "戴上",
-                "time": "2.811"
+                "text": "孤单",
+                "time": "3.473"
+              },
+              {
+                "text": "",
+                "time": "4.098"
               }
             ]
-          }
-        },
-        {
-          "id": "cn_8",
-          "start": "871/30",
-          "duration": "134/30",
-          "source": {
-            "kind": "text",
-            "text": "希望有人，还记得我",
-            "words": [
-              {
-                "text": "希望",
-                "time": "0.188"
-              },
-              {
-                "text": "有人，",
-                "time": "0.971"
-              },
-              {
-                "text": "还",
-                "time": "1.493"
-              },
-              {
-                "text": "记得",
-                "time": "1.753"
-              },
-              {
-                "text": "我",
-                "time": "2.536"
-              }
-            ]
-          }
-        },
-        {
-          "id": "cn_13",
-          "start": "1520/30",
-          "duration": "92/30",
-          "source": {
-            "kind": "text",
-            "text": "谢谢你们，来找我",
-            "words": [
-              {
-                "text": "谢谢",
-                "time": "0.207"
-              },
-              {
-                "text": "你们，",
-                "time": "0.99"
-              },
-              {
-                "text": "来找",
-                "time": "1.511"
-              },
-              {
-                "text": "我",
-                "time": "2.294"
-              }
-            ]
-          },
-          "properties": {
-            "text.spoken.color": "#ffd166"
           }
         },
         {
           "id": "cn_14",
-          "start": "1614/30",
-          "duration": "84/30",
+          "start": "633/30",
+          "duration": "124/30",
           "source": {
             "kind": "text",
-            "text": "十七岁，不是一个人",
+            "text": "我好像被全世界孤立\n没有一个人会发消息给我",
             "words": [
               {
-                "text": "十七岁，",
-                "time": "0.204"
+                "text": "我",
+                "time": "0.120696"
               },
               {
-                "text": "不是",
-                "time": "0.987"
+                "text": "好像",
+                "time": "0.383696"
+              },
+              {
+                "text": "被全世界",
+                "time": "0.631696"
+              },
+              {
+                "text": "孤立",
+                "time": "0.863696"
+              },
+              {
+                "text": "没有",
+                "time": "1.887696"
               },
               {
                 "text": "一个人",
-                "time": "1.248"
+                "time": "2.127696"
+              },
+              {
+                "text": "会",
+                "time": "2.455696"
+              },
+              {
+                "text": "发消息",
+                "time": "2.944696"
+              },
+              {
+                "text": "给",
+                "time": "3.463696"
+              },
+              {
+                "text": "我",
+                "time": "3.696696"
+              },
+              {
+                "text": "",
+                "time": "4.021696"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffd166"
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0
+                },
+                {
+                  "time": "14/30",
+                  "value": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "cn_15",
+          "start": "757/30",
+          "duration": "126/30",
+          "source": {
+            "kind": "text",
+            "text": "每个人都那么虚伪  我只想躲起来",
+            "words": [
+              {
+                "text": "每个人",
+                "time": "0.128362"
+              },
+              {
+                "text": "都",
+                "time": "0.872362"
+              },
+              {
+                "text": "那么",
+                "time": "1.096362"
+              },
+              {
+                "text": "虚伪",
+                "time": "1.393362"
+              },
+              {
+                "text": "",
+                "time": "1.952362"
+              },
+              {
+                "text": "我",
+                "time": "2.184362"
+              },
+              {
+                "text": "只想",
+                "time": "2.459362"
+              },
+              {
+                "text": "躲",
+                "time": "2.960362"
+              },
+              {
+                "text": "起来",
+                "time": "3.408362"
+              },
+              {
+                "text": "",
+                "time": "4.048362"
+              }
+            ]
+          },
+          "properties": {
+            "transform.y": 414
+          }
+        },
+        {
+          "id": "cn_16",
+          "start": "883/30",
+          "duration": "124/30",
+          "source": {
+            "kind": "text",
+            "text": "因为没有人会在乎我\n他们只会嘲笑我  当着我的面",
+            "words": [
+              {
+                "text": "因为",
+                "time": "0.112362"
+              },
+              {
+                "text": "没有",
+                "time": "0.440362"
+              },
+              {
+                "text": "人",
+                "time": "0.608362"
+              },
+              {
+                "text": "会",
+                "time": "0.883362"
+              },
+              {
+                "text": "在乎",
+                "time": "1.128362"
+              },
+              {
+                "text": "我",
+                "time": "1.624362"
+              },
+              {
+                "text": "他们",
+                "time": "1.904362"
+              },
+              {
+                "text": "只",
+                "time": "2.160362"
+              },
+              {
+                "text": "会",
+                "time": "2.440362"
+              },
+              {
+                "text": "",
+                "time": "2.664362"
+              },
+              {
+                "text": "嘲笑我",
+                "time": "2.928362"
+              },
+              {
+                "text": "当着",
+                "time": "3.176362"
+              },
+              {
+                "text": "我的",
+                "time": "3.448362"
+              },
+              {
+                "text": "面",
+                "time": "3.752362"
+              }
+            ]
           }
         }
       ],
@@ -1605,11 +2151,13 @@
         "text.font": "ZCOOL KuaiLe",
         "text.size": 64,
         "text.color": "#ffffff80",
-        "transform.y": 414,
+        "transform.y": 374.9,
         "transform.anchorY": 0,
         "text.weight": 400,
         "text.align": "center",
+        "text.speaking.color": "#ffe45c",
         "text.spoken.color": "#ffffff",
+        "text.speaking.pop": 0.08,
         "text.stroke.color": "#0e0c12eb",
         "text.stroke.width": 5.5,
         "text.place": "center",
@@ -1617,17 +2165,12 @@
         "text.lineHeight": 1.22
       },
       "enter": {
-        "type": "slide",
-        "duration": "7/30",
-        "curve": [0.215, 0.61, 0.355, 1],
-        "values": {
-          "direction": "up",
-          "distance": 0.0125
-        }
+        "type": "fade",
+        "duration": "14/30"
       },
       "exit": {
         "type": "fade",
-        "duration": "0.16"
+        "duration": "2/30"
       }
     },
     {
@@ -1635,40 +2178,386 @@
       "name": "音乐",
       "kind": "audio",
       "role": "music",
+      "joins": [
+        {
+          "id": "join_song",
+          "from": "song",
+          "to": "song_end",
+          "type": "fade-linear",
+          "duration": "0.06"
+        }
+      ],
       "clips": [
         {
-          "id": "music",
-          "name": "配乐：第十七根蜡烛",
+          "id": "song",
+          "name": "歌：第一遍副歌和第二遍的第一句",
           "start": "0",
-          "duration": "1698/30",
+          "duration": "21.1",
           "source": {
-            "kind": "sound",
-            "sound": "music"
+            "kind": "audio",
+            "media": {
+              "asset": "song"
+            }
           },
           "properties": {
-            "param.duration": 56.61,
+            "audio.volume": {
+              "keys": [
+                {
+                  "time": "2.5928",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.6128",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "2.7628",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "3.0128",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.767",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.787",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "6.937",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "7.187",
+                  "value": 0,
+                  "interp": "linear"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "song_end",
+          "name": "歌：最后两遍副歌和尾奏",
+          "start": "21.1",
+          "duration": "35.5128",
+          "offset": "22.3613",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "song"
+            }
+          },
+          "properties": {
+            "audio.volume": {
+              "keys": [
+                {
+                  "time": "22.75",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "22.77",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "24.8828",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.1328",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.2454",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.2654",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "25.7654",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.0154",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "29.1585",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "29.1785",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "29.9785",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "30.2285",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33.1",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33.12",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33.17",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33.47",
+                  "value": -1.412,
+                  "interp": "linear"
+                },
+                {
+                  "time": "34.91",
+                  "value": -1.412,
+                  "interp": "linear"
+                },
+                {
+                  "time": "34.94",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "35.941",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "35.961",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "36.111",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "36.361",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "38.5498",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "38.5698",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "38.7198",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "38.9698",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "39.152",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "39.172",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "41.772",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "42.022",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "47.93",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "47.95",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "48.45",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "48.7",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "50.3",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "50.32",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "51.8513",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "52.1013",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "52.6367",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "52.6567",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "53.0567",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "53.1585",
+                  "value": -1.701,
+                  "interp": "linear"
+                },
+                {
+                  "time": "53.1785",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "55.0741",
+                  "value": -3.098,
+                  "interp": "linear"
+                },
+                {
+                  "time": "55.3241",
+                  "value": 0,
+                  "interp": "linear"
+                }
+              ]
+            },
             "effect.muffle.lp.on": true,
-            "effect.muffle.lp.slope": "24",
             "effect.muffle.lp.freq": {
               "keys": [
                 {
-                  "time": "32.1887",
-                  "value": 18000,
-                  "interp": "linear"
+                  "time": "33.3868",
+                  "value": 20000,
+                  "interp": "bezier",
+                  "out": [0.408, 1]
                 },
                 {
-                  "time": "32.2687",
-                  "value": 900,
+                  "time": "33.47",
+                  "value": 1500,
+                  "in": [0, 0.96],
                   "interp": "hold"
                 },
                 {
-                  "time": "33.596304348",
-                  "value": 900,
+                  "time": "34.91",
+                  "value": 1500,
+                  "interp": "bezier",
+                  "out": [0.5, 0.1]
+                },
+                {
+                  "time": "34.94",
+                  "value": 20000,
+                  "in": [0.8, 0.5]
+                }
+              ]
+            },
+            "effect.muffle.mid1.freq": 1500,
+            "effect.muffle.mid1.q": 0.865,
+            "effect.muffle.mid1.gain": {
+              "keys": [
+                {
+                  "time": "33.2622",
+                  "value": 0,
                   "interp": "linear"
                 },
                 {
-                  "time": "33.656304348",
-                  "value": 18000,
+                  "time": "33.47",
+                  "value": 3.51,
+                  "interp": "linear"
+                },
+                {
+                  "time": "34.91",
+                  "value": 3.51,
+                  "interp": "linear"
+                },
+                {
+                  "time": "34.94",
+                  "value": 0,
+                  "interp": "linear"
+                }
+              ]
+            },
+            "effect.muffle.high.freq": 1700,
+            "effect.muffle.high.gain": {
+              "keys": [
+                {
+                  "time": "33.17",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33.4102",
+                  "value": -14.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "33.47",
+                  "value": 0,
                   "interp": "linear"
                 }
               ]
@@ -1679,7 +2568,11 @@
               "id": "muffle",
               "type": "eq"
             }
-          ]
+          ],
+          "exit": {
+            "type": "fade-linear",
+            "duration": "1.2"
+          }
         }
       ]
     },

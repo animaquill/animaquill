@@ -837,838 +837,1221 @@
         {
           "id": "en_1",
           "start": "4/30",
-          "duration": "105/30",
+          "duration": "109/30",
           "source": {
             "kind": "text",
-            "text": "I sent you all I had to say",
+            "text": "Every day we talk a little less",
             "words": [
               {
-                "text": "I",
-                "time": "0.196"
+                "text": "Every",
+                "time": "0.195667"
               },
               {
-                "text": "sent",
-                "time": "0.451"
+                "text": "day",
+                "time": "0.947667"
               },
               {
-                "text": "you",
-                "time": "0.707"
+                "text": "we",
+                "time": "1.491667"
               },
               {
-                "text": "all",
-                "time": "0.963"
+                "text": "talk",
+                "time": "1.850667"
               },
               {
-                "text": "I",
-                "time": "1.729"
+                "text": "a",
+                "time": "2.378667"
               },
               {
-                "text": "had",
-                "time": "1.985"
+                "text": "little",
+                "time": "2.627667"
               },
               {
-                "text": "to",
-                "time": "2.24"
+                "text": "less",
+                "time": "3.123667"
               },
               {
-                "text": "say",
-                "time": "2.496"
+                "text": "",
+                "time": "3.524667"
               }
             ]
+          },
+          "properties": {
+            "text.speaking.color": "#ffe45c"
           }
         },
         {
           "id": "en_2",
-          "start": "111/30",
-          "duration": "129/30",
+          "start": "113/30",
+          "duration": "124/30",
           "source": {
             "kind": "text",
-            "text": "You sent me back a single word",
+            "text": "It looks like you are losing interest",
             "words": [
               {
-                "text": "You",
-                "time": "0.207"
+                "text": "It",
+                "time": "0.106333"
               },
               {
-                "text": "sent",
-                "time": "0.463"
+                "text": "looks",
+                "time": "0.322333"
               },
               {
-                "text": "me",
-                "time": "0.718"
+                "text": "like",
+                "time": "0.761333"
               },
               {
-                "text": "back",
-                "time": "0.974"
+                "text": "you",
+                "time": "1.275333"
               },
               {
-                "text": "a",
-                "time": "1.74"
+                "text": "are",
+                "time": "1.762333"
               },
               {
-                "text": "single",
-                "time": "1.996"
+                "text": "",
+                "time": "1.944333"
               },
               {
-                "text": "word",
-                "time": "2.507"
+                "text": "losing",
+                "time": "2.251333"
+              },
+              {
+                "text": "interest",
+                "time": "3.016333"
+              },
+              {
+                "text": "",
+                "time": "3.865333"
               }
             ]
+          },
+          "properties": {
+            "text.speaking.color": "#ffe45c",
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_3",
-          "start": "242/30",
-          "duration": "74/30",
+          "start": "237/30",
+          "duration": "80/30",
           "source": {
             "kind": "text",
-            "text": "I saved this strawberry milk for you",
+            "text": "These feelings I have for you",
             "words": [
               {
+                "text": "These",
+                "time": "0.11"
+              },
+              {
+                "text": "feelings",
+                "time": "0.284"
+              },
+              {
                 "text": "I",
-                "time": "0.185"
+                "time": "1.052"
               },
               {
-                "text": "saved",
-                "time": "0.44"
-              },
-              {
-                "text": "this",
-                "time": "0.696"
-              },
-              {
-                "text": "strawberry",
-                "time": "0.952"
-              },
-              {
-                "text": "milk",
-                "time": "1.718"
+                "text": "have",
+                "time": "1.22"
               },
               {
                 "text": "for",
-                "time": "1.974"
+                "time": "1.98"
               },
               {
                 "text": "you",
-                "time": "2.229"
+                "time": "2.243"
+              },
+              {
+                "text": "",
+                "time": "2.547"
               }
             ]
+          },
+          "properties": {
+            "text.speaking.color": "#ffe45c",
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_4",
-          "start": "318/30",
-          "duration": "67/30",
+          "start": "317/30",
+          "duration": "2",
           "source": {
             "kind": "text",
-            "text": "You ran before I said a thing",
+            "text": "But you don't feel the same",
             "words": [
               {
-                "text": "You",
-                "time": "0.207"
+                "text": "But",
+                "time": "0.127333"
               },
               {
-                "text": "ran",
-                "time": "0.463"
+                "text": "you",
+                "time": "0.335333"
               },
               {
-                "text": "before",
-                "time": "0.718"
+                "text": "don't",
+                "time": "0.583333"
               },
               {
-                "text": "I",
-                "time": "1.229"
+                "text": "feel",
+                "time": "1.127333"
               },
               {
-                "text": "said",
-                "time": "1.485"
+                "text": "the",
+                "time": "1.391333"
               },
               {
-                "text": "a",
-                "time": "1.741"
+                "text": "same",
+                "time": "1.631333"
               },
               {
-                "text": "thing",
-                "time": "1.996"
+                "text": "",
+                "time": "1.852333"
               }
             ]
           },
-          "exit": {
-            "type": "fade",
-            "duration": "2/30"
+          "properties": {
+            "text.speaking.color": "#ffe45c",
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_5",
-          "start": "385/30",
-          "duration": "46/30",
+          "start": "377/30",
+          "duration": "63/30",
           "source": {
             "kind": "text",
-            "text": "I type, I take it back",
+            "text": "So I'll pack all my things",
             "words": [
               {
-                "text": "I",
-                "time": "0.018"
+                "text": "So",
+                "time": "0.116333"
               },
               {
-                "text": "type,",
-                "time": "0.274"
+                "text": "I'll",
+                "time": "0.348333"
               },
               {
-                "text": "I",
-                "time": "0.529"
+                "text": "pack",
+                "time": "0.636333"
               },
               {
-                "text": "take",
-                "time": "0.785"
+                "text": "all",
+                "time": "1.161333"
               },
               {
-                "text": "it",
-                "time": "1.041"
+                "text": "my",
+                "time": "1.380333"
               },
               {
-                "text": "back",
-                "time": "1.296"
+                "text": "things",
+                "time": "1.676333"
+              },
+              {
+                "text": "",
+                "time": "2.053333"
               }
             ]
           },
-          "enter": {
-            "type": "fade",
-            "duration": "2/30"
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "2/30"
+          "properties": {
+            "text.speaking.color": "#ffe45c",
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_6",
-          "start": "431/30",
-          "duration": "62/30",
+          "start": "440/30",
+          "duration": "52/30",
           "source": {
             "kind": "text",
-            "text": "I won't bother you again",
+            "text": "And go run far away",
             "words": [
               {
-                "text": "I",
-                "time": "0.018"
+                "text": "And",
+                "time": "0.120333"
               },
               {
-                "text": "won't",
-                "time": "0.274"
+                "text": "go",
+                "time": "0.352333"
               },
               {
-                "text": "bother",
-                "time": "0.529"
+                "text": "run",
+                "time": "0.520333"
               },
               {
-                "text": "you",
-                "time": "1.296"
+                "text": "far",
+                "time": "1.087333"
               },
               {
-                "text": "again",
-                "time": "1.552"
+                "text": "away",
+                "time": "1.407333"
               }
             ]
           },
-          "enter": {
-            "type": "fade",
-            "duration": "2/30"
+          "properties": {
+            "text.speaking.color": "#ffe45c",
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_7",
-          "start": "495/30",
-          "duration": "82/30",
+          "start": "492/30",
+          "duration": "92/30",
           "source": {
             "kind": "text",
-            "text": "In every picture\nyou smile like the sun",
+            "text": "You are you are very pretty",
             "words": [
               {
-                "text": "In",
-                "time": "0.185"
+                "text": "You",
+                "time": "0.125"
               },
               {
-                "text": "every",
-                "time": "0.441"
-              },
-              {
-                "text": "picture",
-                "time": "0.952"
+                "text": "are",
+                "time": "0.637"
               },
               {
                 "text": "you",
-                "time": "1.463"
+                "time": "1.165"
               },
               {
-                "text": "smile",
-                "time": "1.718"
+                "text": "are",
+                "time": "1.395"
               },
               {
-                "text": "like",
-                "time": "1.974"
+                "text": "very",
+                "time": "1.675"
               },
               {
-                "text": "the",
-                "time": "2.229"
+                "text": "pretty",
+                "time": "2.155"
               },
               {
-                "text": "sun",
-                "time": "2.485"
+                "text": "",
+                "time": "2.925"
               }
             ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_8",
-          "start": "579/30",
-          "duration": "67/30",
+          "start": "584/30",
+          "duration": "62/30",
           "source": {
             "kind": "text",
-            "text": "And I'm just here in the dark",
+            "text": "I'm so very ugly",
             "words": [
               {
-                "text": "And",
-                "time": "0.196"
-              },
-              {
                 "text": "I'm",
-                "time": "0.452"
+                "time": "0.113333"
               },
               {
-                "text": "just",
-                "time": "0.707"
+                "text": "so",
+                "time": "0.322333"
               },
               {
-                "text": "here",
-                "time": "1.218"
+                "text": "very",
+                "time": "0.597333"
               },
               {
-                "text": "in",
-                "time": "1.474"
+                "text": "ugly",
+                "time": "1.113333"
               },
               {
-                "text": "the",
-                "time": "1.729"
-              },
-              {
-                "text": "dark",
-                "time": "1.985"
+                "text": "",
+                "time": "1.977333"
               }
             ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_9",
-          "start": "648/30",
-          "duration": "67/30",
+          "start": "646/30",
+          "duration": "69/30",
           "source": {
             "kind": "text",
-            "text": "Three dots light up,\nthree dots go out",
+            "text": "Will you even love me anymore",
             "words": [
               {
-                "text": "Three",
-                "time": "0.196"
+                "text": "Will",
+                "time": "0.126667"
               },
               {
-                "text": "dots",
-                "time": "0.452"
+                "text": "you",
+                "time": "0.326667"
               },
               {
-                "text": "light",
-                "time": "0.707"
+                "text": "even",
+                "time": "0.513667"
               },
               {
-                "text": "up,",
-                "time": "0.963"
+                "text": "love",
+                "time": "1.084667"
               },
               {
-                "text": "three",
-                "time": "1.218"
+                "text": "me",
+                "time": "1.584667"
               },
               {
-                "text": "dots",
-                "time": "1.474"
+                "text": "",
+                "time": "1.894667"
               },
               {
-                "text": "go",
-                "time": "1.73"
-              },
-              {
-                "text": "out",
-                "time": "1.985"
+                "text": "anymore",
+                "time": "2.166667"
               }
             ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_10",
-          "start": "717/30",
-          "duration": "29/30",
+          "start": "715/30",
+          "duration": "23/30",
           "source": {
             "kind": "text",
-            "text": "So good night",
+            "text": "Love me",
             "words": [
               {
-                "text": "So",
-                "time": "0.196"
+                "text": "Love",
+                "time": "0.121667"
               },
               {
-                "text": "good",
-                "time": "0.452"
-              },
-              {
-                "text": "night",
-                "time": "0.707"
+                "text": "me",
+                "time": "0.433667"
               }
             ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_11",
-          "start": "748/30",
-          "duration": "82/30",
+          "start": "738/30",
+          "duration": "91/30",
           "source": {
             "kind": "text",
-            "text": "Under the blanket\nthe music goes small",
+            "text": "You can you can live without me",
             "words": [
               {
-                "text": "Under",
-                "time": "0.185"
+                "text": "You",
+                "time": "0.115"
               },
               {
-                "text": "the",
-                "time": "0.696"
+                "text": "can",
+                "time": "0.539"
               },
               {
-                "text": "blanket",
-                "time": "0.952"
+                "text": "you",
+                "time": "1.115"
               },
               {
-                "text": "the",
-                "time": "1.463"
+                "text": "can",
+                "time": "1.338"
               },
               {
-                "text": "music",
-                "time": "1.718"
+                "text": "live",
+                "time": "1.571"
               },
               {
-                "text": "goes",
-                "time": "2.23"
+                "text": "without",
+                "time": "1.986"
               },
               {
-                "text": "small",
-                "time": "2.485"
+                "text": "me",
+                "time": "2.611"
+              },
+              {
+                "text": "",
+                "time": "2.939"
               }
             ]
+          },
+          "properties": {
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_12",
-          "start": "832/30",
-          "duration": "59/30",
+          "start": "829/30",
+          "duration": "62/30",
           "source": {
             "kind": "text",
-            "text": "There's a window\nstill alight",
+            "text": "That makes me\nunhappy",
             "words": [
               {
-                "text": "There's",
-                "time": "0.196"
+                "text": "That",
+                "time": "0.113667"
               },
               {
-                "text": "a",
-                "time": "0.452"
+                "text": "makes",
+                "time": "0.345667"
               },
               {
-                "text": "window",
-                "time": "0.707"
+                "text": "me",
+                "time": "0.617667"
               },
               {
-                "text": "still",
-                "time": "1.218"
+                "text": "unhappy",
+                "time": "0.931667"
               },
               {
-                "text": "alight",
-                "time": "1.474"
+                "text": "",
+                "time": "1.953667"
               }
             ]
           },
           "properties": {
             "text.size": 84,
-            "text.spoken.color": "#ff9ec4"
+            "transform.y": 402.3,
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.953,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_13",
-          "start": "893/30",
-          "duration": "3",
+          "start": "891/30",
+          "duration": "94/30",
           "source": {
             "kind": "text",
-            "text": "Here's the page of words\nI never sent to you",
+            "text": "I should get a piercing through\nmy heart",
             "words": [
               {
-                "text": "Here's",
-                "time": "0.207"
-              },
-              {
-                "text": "the",
-                "time": "0.463"
-              },
-              {
-                "text": "page",
-                "time": "0.718"
-              },
-              {
-                "text": "of",
-                "time": "0.974"
-              },
-              {
-                "text": "words",
-                "time": "1.23"
-              },
-              {
                 "text": "I",
-                "time": "1.485"
+                "time": "0.119"
               },
               {
-                "text": "never",
-                "time": "1.741"
+                "text": "should",
+                "time": "0.327"
               },
               {
-                "text": "sent",
-                "time": "2.252"
+                "text": "get",
+                "time": "0.591"
               },
               {
-                "text": "to",
-                "time": "2.507"
+                "text": "a",
+                "time": "0.815"
               },
               {
-                "text": "you",
-                "time": "2.763"
+                "text": "piercing",
+                "time": "1.111"
+              },
+              {
+                "text": "through",
+                "time": "2.135"
+              },
+              {
+                "text": "my",
+                "time": "2.647"
+              },
+              {
+                "text": "heart",
+                "time": "2.952"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ff9ec4"
+            "transform.y": 385.8,
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_14",
           "start": "985/30",
-          "duration": "106/30",
+          "duration": "111/30",
           "source": {
             "kind": "text",
-            "text": "I was so happy I could hardly type",
+            "text": "What do you even want me to be",
             "words": [
               {
-                "text": "I",
-                "time": "0.207"
+                "text": "What",
+                "time": "0.109667"
               },
               {
-                "text": "was",
-                "time": "0.463"
+                "text": "do",
+                "time": "0.619667"
               },
               {
-                "text": "so",
-                "time": "0.719"
+                "text": "you",
+                "time": "0.835667"
               },
               {
-                "text": "happy",
-                "time": "0.974"
+                "text": "even",
+                "time": "1.546667"
               },
               {
-                "text": "I",
-                "time": "1.485"
+                "text": "want",
+                "time": "1.819667"
               },
               {
-                "text": "could",
-                "time": "1.741"
+                "text": "me",
+                "time": "2.363667"
               },
               {
-                "text": "hardly",
-                "time": "1.996"
+                "text": "to",
+                "time": "2.714667"
               },
               {
-                "text": "type",
-                "time": "2.507"
+                "text": "be",
+                "time": "2.891667"
+              },
+              {
+                "text": "",
+                "time": "3.489667"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ff9ec4"
+            "text.speaking.color": "#ffd166",
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_15",
-          "start": "1093/30",
-          "duration": "113/30",
+          "start": "1096/30",
+          "duration": "116/30",
           "source": {
             "kind": "text",
-            "text": "They said play it cool,\nso I just wrote you \"mm\"",
+            "text": "You never ever pay attention to\nme",
             "words": [
               {
-                "text": "They",
-                "time": "0.185"
+                "text": "You",
+                "time": "0.116667"
               },
               {
-                "text": "said",
-                "time": "0.441"
+                "text": "never",
+                "time": "0.340667"
               },
               {
-                "text": "play",
-                "time": "0.696"
+                "text": "ever",
+                "time": "1.157667"
               },
               {
-                "text": "it",
-                "time": "0.952"
+                "text": "pay",
+                "time": "1.989667"
               },
               {
-                "text": "cool,",
-                "time": "1.207"
+                "text": "attention",
+                "time": "2.245667"
               },
               {
-                "text": "so",
-                "time": "1.463"
+                "text": "to",
+                "time": "2.933667"
               },
               {
-                "text": "I",
-                "time": "1.719"
+                "text": "me",
+                "time": "3.173667"
               },
               {
-                "text": "just",
-                "time": "1.974"
-              },
-              {
-                "text": "wrote",
-                "time": "2.23"
-              },
-              {
-                "text": "you",
-                "time": "2.485"
-              },
-              {
-                "text": "\"mm\"",
-                "time": "2.741"
+                "text": "",
+                "time": "3.754667"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ff9ec4"
+            "text.speaking.color": "#ffd166",
+            "transform.y": 385.8,
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_16",
-          "start": "1208/30",
-          "duration": "4",
+          "start": "1212/30",
+          "duration": "114/30",
           "source": {
             "kind": "text",
-            "text": "Tonight I'm sending you\nall of the rest",
+            "text": "So I'll close my blinds in misery",
             "words": [
               {
-                "text": "Tonight",
-                "time": "0.185"
+                "text": "So",
+                "time": "0.134"
               },
               {
-                "text": "I'm",
-                "time": "0.952"
+                "text": "I'll",
+                "time": "0.374"
               },
               {
-                "text": "sending",
-                "time": "1.207"
+                "text": "close",
+                "time": "0.699"
               },
               {
-                "text": "you",
-                "time": "1.719"
+                "text": "my",
+                "time": "1.167"
               },
               {
-                "text": "all",
-                "time": "1.974"
+                "text": "blinds",
+                "time": "1.422"
               },
               {
-                "text": "of",
-                "time": "2.23"
+                "text": "in",
+                "time": "2.07"
               },
               {
-                "text": "the",
-                "time": "2.485"
-              },
-              {
-                "text": "rest",
-                "time": "2.741"
+                "text": "misery",
+                "time": "2.423"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ff9ec4"
+            "text.speaking.color": "#ffd166",
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.864,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
           }
         },
         {
           "id": "en_17",
-          "start": "1330/30",
-          "duration": "144/30",
+          "start": "1326/30",
+          "duration": "147/30",
           "source": {
             "kind": "text",
-            "text": "The sun comes in,\nyour phone lights up, it's me",
+            "text": "And I'll wait for you for a couple\nof weeks",
             "words": [
               {
-                "text": "The",
-                "time": "0.208"
+                "text": "And",
+                "time": "0.122"
               },
               {
-                "text": "sun",
-                "time": "0.463"
+                "text": "I'll",
+                "time": "0.363"
               },
               {
-                "text": "comes",
-                "time": "0.719"
+                "text": "wait",
+                "time": "0.638"
               },
               {
-                "text": "in,",
-                "time": "0.974"
+                "text": "",
+                "time": "1.165"
               },
               {
-                "text": "your",
-                "time": "1.485"
-              },
-              {
-                "text": "phone",
-                "time": "1.741"
-              },
-              {
-                "text": "lights",
-                "time": "1.996"
-              },
-              {
-                "text": "up,",
-                "time": "2.252"
-              },
-              {
-                "text": "it's",
-                "time": "2.508"
-              },
-              {
-                "text": "me",
-                "time": "2.763"
-              }
-            ]
-          },
-          "properties": {
-            "text.spoken.color": "#ff9ec4"
-          }
-        },
-        {
-          "id": "en_18",
-          "start": "1476/30",
-          "duration": "113/30",
-          "source": {
-            "kind": "text",
-            "text": "Take your time and read it twice",
-            "words": [
-              {
-                "text": "Take",
-                "time": "0.196"
-              },
-              {
-                "text": "your",
-                "time": "0.452"
-              },
-              {
-                "text": "time",
-                "time": "0.708"
-              },
-              {
-                "text": "and",
-                "time": "1.219"
-              },
-              {
-                "text": "read",
-                "time": "1.474"
-              },
-              {
-                "text": "it",
-                "time": "1.985"
-              },
-              {
-                "text": "twice",
-                "time": "2.241"
-              }
-            ]
-          },
-          "properties": {
-            "text.spoken.color": "#ffd166"
-          }
-        },
-        {
-          "id": "en_19",
-          "start": "1591/30",
-          "duration": "59/30",
-          "source": {
-            "kind": "text",
-            "text": "\"Mm\" means yes, it always did",
-            "words": [
-              {
-                "text": "\"Mm\"",
-                "time": "0.197"
-              },
-              {
-                "text": "means",
-                "time": "0.452"
-              },
-              {
-                "text": "yes,",
-                "time": "0.708"
-              },
-              {
-                "text": "it",
-                "time": "0.963"
-              },
-              {
-                "text": "always",
-                "time": "1.219"
-              },
-              {
-                "text": "did",
-                "time": "1.73"
-              }
-            ]
-          },
-          "properties": {
-            "text.spoken.color": "#ffd166"
-          }
-        },
-        {
-          "id": "en_20",
-          "start": "1652/30",
-          "duration": "58/30",
-          "source": {
-            "kind": "text",
-            "text": "See you by the gate",
-            "words": [
-              {
-                "text": "See",
-                "time": "0.208"
+                "text": "for",
+                "time": "1.406"
               },
               {
                 "text": "you",
-                "time": "0.463"
+                "time": "1.7"
               },
               {
-                "text": "by",
-                "time": "0.719"
+                "text": "for",
+                "time": "2.286"
               },
               {
-                "text": "the",
-                "time": "0.974"
+                "text": "a",
+                "time": "2.468"
               },
               {
-                "text": "gate",
-                "time": "1.23"
+                "text": "couple",
+                "time": "2.708"
+              },
+              {
+                "text": "of",
+                "time": "3.387"
+              },
+              {
+                "text": "weeks",
+                "time": "3.699"
+              },
+              {
+                "text": "",
+                "time": "4.555"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffd166",
-            "transform.y": 140.8
+            "text.speaking.color": "#ffd166",
+            "transform.y": 385.8,
+            "text.enter": "none",
+            "opacity": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.6153,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            },
+            "transform.anchorY": {
+              "keys": [
+                {
+                  "time": "0",
+                  "value": 0.932,
+                  "interp": "bezier",
+                  "out": [0.215, 0.61]
+                },
+                {
+                  "time": "5/30",
+                  "value": 1,
+                  "in": [0.355, 1]
+                }
+              ]
+            }
+          },
+          "exit": {
+            "type": "fade",
+            "duration": "5/30"
           }
         }
       ],
@@ -1680,7 +2063,9 @@
         "transform.anchorY": 1,
         "text.weight": 400,
         "text.align": "center",
+        "text.speaking.color": "#ff9ec4",
         "text.spoken.color": "#ffffff",
+        "text.speaking.pop": 0.06,
         "text.stroke.color": "#0e0c12eb",
         "text.stroke.width": 5.5,
         "text.place": "center",
@@ -1698,7 +2083,7 @@
       },
       "exit": {
         "type": "fade",
-        "duration": "5/30"
+        "duration": "2/30"
       }
     },
     {
@@ -1709,654 +2094,737 @@
         {
           "id": "cn_1",
           "start": "4/30",
-          "duration": "105/30",
+          "duration": "109/30",
           "source": {
             "kind": "text",
-            "text": "想说的话，我全发给你了",
+            "text": "每天我们  聊得越来越少",
             "words": [
               {
-                "text": "想说的话，",
-                "time": "0.196"
+                "text": "每",
+                "time": "0.195667"
               },
               {
-                "text": "我",
-                "time": "0.963"
+                "text": "天",
+                "time": "0.947667"
               },
               {
-                "text": "全",
-                "time": "1.729"
+                "text": "我们",
+                "time": "1.491667"
               },
               {
-                "text": "发给你了",
-                "time": "1.985"
+                "text": "聊得",
+                "time": "1.850667"
+              },
+              {
+                "text": "越",
+                "time": "2.378667"
+              },
+              {
+                "text": "来越",
+                "time": "2.627667"
+              },
+              {
+                "text": "少",
+                "time": "3.123667"
+              },
+              {
+                "text": "",
+                "time": "3.524667"
               }
             ]
+          },
+          "properties": {
+            "text.speaking.color": "#ffe45c"
+          },
+          "enter": {
+            "type": "fade",
+            "duration": "16/30",
+            "curve": [0.3, 0, 0.72, 0.78]
           }
         },
         {
           "id": "cn_2",
-          "start": "111/30",
-          "duration": "129/30",
+          "start": "113/30",
+          "duration": "124/30",
           "source": {
             "kind": "text",
-            "text": "你只回了我一个字",
+            "text": "看起来  你对我渐渐没了兴趣",
             "words": [
               {
+                "text": "看",
+                "time": "0.106333"
+              },
+              {
+                "text": "起来",
+                "time": "0.322333"
+              },
+              {
                 "text": "你",
-                "time": "0.207"
+                "time": "0.761333"
               },
               {
-                "text": "只",
-                "time": "0.463"
+                "text": "对我",
+                "time": "1.275333"
               },
               {
-                "text": "回了我",
-                "time": "0.718"
+                "text": "渐渐",
+                "time": "1.762333"
               },
               {
-                "text": "一个字",
-                "time": "1.996"
+                "text": "",
+                "time": "1.944333"
+              },
+              {
+                "text": "没了",
+                "time": "2.251333"
+              },
+              {
+                "text": "兴趣",
+                "time": "3.016333"
+              },
+              {
+                "text": "",
+                "time": "3.865333"
               }
             ]
+          },
+          "properties": {
+            "text.speaking.color": "#ffe45c"
           }
         },
         {
           "id": "cn_3",
-          "start": "242/30",
-          "duration": "74/30",
+          "start": "237/30",
+          "duration": "80/30",
           "source": {
             "kind": "text",
-            "text": "这瓶草莓牛奶，是留给你的",
+            "text": "这份心意  我只给你",
             "words": [
               {
-                "text": "这瓶",
-                "time": "0.185"
+                "text": "这份",
+                "time": "0.11"
               },
               {
-                "text": "草莓",
-                "time": "0.696"
+                "text": "心意",
+                "time": "0.284"
               },
               {
-                "text": "牛奶，",
-                "time": "0.952"
+                "text": "我",
+                "time": "1.052"
               },
               {
-                "text": "是",
-                "time": "1.463"
+                "text": "只",
+                "time": "1.22"
               },
               {
-                "text": "留给你的",
-                "time": "1.718"
+                "text": "给",
+                "time": "1.98"
+              },
+              {
+                "text": "你",
+                "time": "2.243"
+              },
+              {
+                "text": "",
+                "time": "2.547"
               }
             ]
+          },
+          "properties": {
+            "text.speaking.color": "#ffe45c"
           }
         },
         {
           "id": "cn_4",
-          "start": "318/30",
-          "duration": "67/30",
+          "start": "317/30",
+          "duration": "2",
           "source": {
             "kind": "text",
-            "text": "我还没开口，你就跑了",
+            "text": "可你却不这么想",
             "words": [
               {
-                "text": "我",
-                "time": "0.207"
+                "text": "可",
+                "time": "0.127333"
               },
               {
-                "text": "还没",
-                "time": "0.463"
+                "text": "你",
+                "time": "0.335333"
               },
               {
-                "text": "开口，",
-                "time": "0.974"
+                "text": "却",
+                "time": "0.583333"
               },
               {
-                "text": "你就",
-                "time": "1.229"
+                "text": "不",
+                "time": "1.127333"
               },
               {
-                "text": "跑了",
-                "time": "1.741"
+                "text": "这么",
+                "time": "1.391333"
+              },
+              {
+                "text": "想",
+                "time": "1.631333"
+              },
+              {
+                "text": "",
+                "time": "1.852333"
               }
             ]
           },
-          "exit": {
-            "type": "fade",
-            "duration": "2/30"
+          "properties": {
+            "text.speaking.color": "#ffe45c"
           }
         },
         {
           "id": "cn_5",
-          "start": "385/30",
-          "duration": "46/30",
+          "start": "377/30",
+          "duration": "63/30",
           "source": {
             "kind": "text",
-            "text": "打了一句，又删掉一句",
+            "text": "所以我会  收拾好我的行李",
             "words": [
               {
-                "text": "打了",
-                "time": "0.018"
+                "text": "所以",
+                "time": "0.116333"
               },
               {
-                "text": "一句，",
-                "time": "0.274"
+                "text": "我会",
+                "time": "0.348333"
               },
               {
-                "text": "又",
-                "time": "0.785"
+                "text": "收拾",
+                "time": "0.636333"
               },
               {
-                "text": "删掉",
-                "time": "1.041"
+                "text": "好",
+                "time": "1.161333"
               },
               {
-                "text": "一句",
-                "time": "1.296"
+                "text": "我的",
+                "time": "1.380333"
+              },
+              {
+                "text": "行李",
+                "time": "1.676333"
+              },
+              {
+                "text": "",
+                "time": "2.053333"
               }
             ]
           },
-          "enter": {
-            "type": "fade",
-            "duration": "2/30"
-          },
-          "exit": {
-            "type": "fade",
-            "duration": "2/30"
+          "properties": {
+            "text.speaking.color": "#ffe45c"
           }
         },
         {
           "id": "cn_6",
-          "start": "431/30",
-          "duration": "62/30",
+          "start": "440/30",
+          "duration": "52/30",
           "source": {
             "kind": "text",
-            "text": "以后，我不打扰你了",
+            "text": "然后逃得远远的",
             "words": [
               {
-                "text": "以后，",
-                "time": "0.018"
+                "text": "然后",
+                "time": "0.120333"
               },
               {
-                "text": "我",
-                "time": "0.529"
+                "text": "逃",
+                "time": "0.352333"
               },
               {
-                "text": "不打扰",
-                "time": "0.785"
+                "text": "得",
+                "time": "0.520333"
               },
               {
-                "text": "你了",
-                "time": "1.552"
+                "text": "远",
+                "time": "1.087333"
+              },
+              {
+                "text": "远的",
+                "time": "1.407333"
               }
             ]
           },
-          "enter": {
-            "type": "fade",
-            "duration": "2/30"
+          "properties": {
+            "text.speaking.color": "#ffe45c"
           }
         },
         {
           "id": "cn_7",
-          "start": "495/30",
-          "duration": "82/30",
+          "start": "492/30",
+          "duration": "92/30",
           "source": {
             "kind": "text",
-            "text": "每张照片里，你都笑得像太阳",
+            "text": "你是  你是那么漂亮",
             "words": [
               {
-                "text": "每张",
-                "time": "0.185"
+                "text": "你",
+                "time": "0.125"
               },
               {
-                "text": "照片里，",
-                "time": "0.696"
+                "text": "是",
+                "time": "0.637"
               },
               {
-                "text": "你都",
-                "time": "1.207"
+                "text": "你",
+                "time": "1.165"
               },
               {
-                "text": "笑得",
-                "time": "1.718"
+                "text": "是",
+                "time": "1.395"
               },
               {
-                "text": "像",
-                "time": "2.229"
+                "text": "那么",
+                "time": "1.675"
               },
               {
-                "text": "太阳",
-                "time": "2.485"
+                "text": "漂亮",
+                "time": "2.155"
+              },
+              {
+                "text": "",
+                "time": "2.925"
               }
             ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
           }
         },
         {
           "id": "cn_8",
-          "start": "579/30",
-          "duration": "67/30",
+          "start": "584/30",
+          "duration": "62/30",
           "source": {
             "kind": "text",
-            "text": "我却只敢在黑暗里看",
+            "text": "我却那么丑",
             "words": [
               {
-                "text": "我却",
-                "time": "0.196"
+                "text": "我",
+                "time": "0.113333"
               },
               {
-                "text": "只敢",
-                "time": "0.707"
+                "text": "却",
+                "time": "0.322333"
               },
               {
-                "text": "在",
-                "time": "1.218"
+                "text": "那么",
+                "time": "0.597333"
               },
               {
-                "text": "黑暗里",
-                "time": "1.474"
+                "text": "丑",
+                "time": "1.113333"
               },
               {
-                "text": "看",
-                "time": "1.985"
+                "text": "",
+                "time": "1.977333"
               }
             ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
           }
         },
         {
           "id": "cn_9",
-          "start": "648/30",
-          "duration": "67/30",
+          "start": "646/30",
+          "duration": "69/30",
           "source": {
             "kind": "text",
-            "text": "「正在输入」亮了，又灭了",
+            "text": "你还会爱我吗",
             "words": [
               {
-                "text": "「正在",
-                "time": "0.196"
+                "text": "你",
+                "time": "0.126667"
               },
               {
-                "text": "输入」",
-                "time": "0.707"
+                "text": "还",
+                "time": "0.326667"
               },
               {
-                "text": "亮了，",
-                "time": "1.218"
+                "text": "会",
+                "time": "0.513667"
               },
               {
-                "text": "又",
-                "time": "1.474"
+                "text": "爱",
+                "time": "1.084667"
               },
               {
-                "text": "灭了",
-                "time": "1.73"
+                "text": "我",
+                "time": "1.584667"
+              },
+              {
+                "text": "",
+                "time": "1.894667"
+              },
+              {
+                "text": "吗",
+                "time": "2.166667"
               }
             ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
           }
         },
         {
           "id": "cn_10",
-          "start": "717/30",
-          "duration": "29/30",
+          "start": "715/30",
+          "duration": "23/30",
           "source": {
             "kind": "text",
-            "text": "那，晚安吧",
+            "text": "爱我",
             "words": [
               {
-                "text": "那，",
-                "time": "0.196"
+                "text": "爱",
+                "time": "0.121667"
               },
               {
-                "text": "晚安",
-                "time": "0.452"
-              },
-              {
-                "text": "吧",
-                "time": "0.707"
+                "text": "我",
+                "time": "0.433667"
               }
             ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
           }
         },
         {
           "id": "cn_11",
-          "start": "748/30",
-          "duration": "82/30",
+          "start": "738/30",
+          "duration": "91/30",
           "source": {
             "kind": "text",
-            "text": "蒙进被子，连歌声都变小了",
+            "text": "你可以  你可以  没有我也能活",
             "words": [
               {
-                "text": "蒙进",
-                "time": "0.185"
+                "text": "你",
+                "time": "0.115"
               },
               {
-                "text": "被子，",
-                "time": "0.696"
+                "text": "可以",
+                "time": "0.539"
               },
               {
-                "text": "连",
-                "time": "1.207"
+                "text": "你",
+                "time": "1.115"
               },
               {
-                "text": "歌声",
-                "time": "1.463"
+                "text": "可以",
+                "time": "1.338"
               },
               {
-                "text": "都",
-                "time": "1.718"
+                "text": "没有",
+                "time": "1.571"
               },
               {
-                "text": "变小了",
-                "time": "1.974"
+                "text": "我",
+                "time": "1.986"
+              },
+              {
+                "text": "也能活",
+                "time": "2.611"
+              },
+              {
+                "text": "",
+                "time": "2.939"
               }
             ]
+          },
+          "properties": {
+            "text.spoken.color": "#ffe0ec"
           }
         },
         {
           "id": "cn_12",
-          "start": "832/30",
-          "duration": "59/30",
+          "start": "829/30",
+          "duration": "62/30",
           "source": {
             "kind": "text",
-            "text": "对面还有一扇窗，亮着",
+            "text": "这让我不开心",
             "words": [
               {
-                "text": "对面",
-                "time": "0.196"
+                "text": "这",
+                "time": "0.113667"
               },
               {
-                "text": "还有",
-                "time": "0.707"
+                "text": "让",
+                "time": "0.345667"
               },
               {
-                "text": "一扇",
-                "time": "0.963"
+                "text": "我",
+                "time": "0.617667"
               },
               {
-                "text": "窗，",
-                "time": "1.474"
+                "text": "不开心",
+                "time": "0.931667"
               },
               {
-                "text": "亮着",
-                "time": "1.73"
+                "text": "",
+                "time": "1.953667"
               }
             ]
           },
           "properties": {
             "text.size": 76,
-            "text.spoken.color": "#ffe0ec"
+            "text.spoken.color": "#ffe0ec",
+            "transform.y": 428.6
           }
         },
         {
           "id": "cn_13",
-          "start": "893/30",
-          "duration": "3",
+          "start": "891/30",
+          "duration": "94/30",
           "source": {
             "kind": "text",
-            "text": "这一整段话，我从来没敢发给你",
+            "text": "我该让针  刺穿我的心",
             "words": [
               {
-                "text": "这",
-                "time": "0.207"
-              },
-              {
-                "text": "一整段",
-                "time": "0.463"
-              },
-              {
-                "text": "话，",
-                "time": "0.974"
-              },
-              {
                 "text": "我",
-                "time": "1.23"
+                "time": "0.119"
               },
               {
-                "text": "从来",
-                "time": "1.485"
+                "text": "该",
+                "time": "0.327"
               },
               {
-                "text": "没敢",
-                "time": "1.996"
+                "text": "让",
+                "time": "0.591"
               },
               {
-                "text": "发给你",
-                "time": "2.252"
+                "text": "针",
+                "time": "0.815"
+              },
+              {
+                "text": "刺",
+                "time": "1.111"
+              },
+              {
+                "text": "穿",
+                "time": "2.135"
+              },
+              {
+                "text": "我的",
+                "time": "2.647"
+              },
+              {
+                "text": "心",
+                "time": "2.952"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffe0ec"
+            "text.spoken.color": "#ffe0ec",
+            "transform.y": 414
           }
         },
         {
           "id": "cn_14",
           "start": "985/30",
-          "duration": "106/30",
+          "duration": "111/30",
           "source": {
             "kind": "text",
-            "text": "我高兴得，字都打不利索",
+            "text": "你到底想要  我变成什么样",
             "words": [
               {
+                "text": "你",
+                "time": "0.109667"
+              },
+              {
+                "text": "到底",
+                "time": "0.619667"
+              },
+              {
+                "text": "想",
+                "time": "0.835667"
+              },
+              {
+                "text": "要",
+                "time": "1.546667"
+              },
+              {
                 "text": "我",
-                "time": "0.207"
+                "time": "1.819667"
               },
               {
-                "text": "高兴得，",
-                "time": "0.463"
+                "text": "变成",
+                "time": "2.363667"
               },
               {
-                "text": "字",
-                "time": "1.23"
+                "text": "什么",
+                "time": "2.714667"
               },
               {
-                "text": "都",
-                "time": "1.485"
+                "text": "样",
+                "time": "2.891667"
               },
               {
-                "text": "打不",
-                "time": "1.741"
-              },
-              {
-                "text": "利索",
-                "time": "2.252"
+                "text": "",
+                "time": "3.489667"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffe0ec"
+            "text.speaking.color": "#ffd166"
           }
         },
         {
           "id": "cn_15",
-          "start": "1093/30",
-          "duration": "113/30",
+          "start": "1096/30",
+          "duration": "116/30",
           "source": {
             "kind": "text",
-            "text": "她们说要矜持，我就只回了「嗯」",
+            "text": "你从来都不在意过我",
             "words": [
               {
-                "text": "她们说",
-                "time": "0.185"
+                "text": "你",
+                "time": "0.116667"
               },
               {
-                "text": "要",
-                "time": "0.952"
+                "text": "从来",
+                "time": "0.340667"
               },
               {
-                "text": "矜持，",
-                "time": "1.207"
+                "text": "都",
+                "time": "1.157667"
               },
               {
-                "text": "我就",
-                "time": "1.719"
+                "text": "不",
+                "time": "1.989667"
               },
               {
-                "text": "只回了",
-                "time": "1.974"
+                "text": "在意",
+                "time": "2.245667"
               },
               {
-                "text": "「嗯」",
-                "time": "2.741"
+                "text": "过",
+                "time": "2.933667"
+              },
+              {
+                "text": "我",
+                "time": "3.173667"
+              },
+              {
+                "text": "",
+                "time": "3.754667"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffe0ec"
+            "text.speaking.color": "#ffd166",
+            "transform.y": 414
           }
         },
         {
           "id": "cn_16",
-          "start": "1208/30",
-          "duration": "4",
+          "start": "1212/30",
+          "duration": "114/30",
           "source": {
             "kind": "text",
-            "text": "今晚，剩下的话我全都发给你",
+            "text": "所以我拉上了窗帘  独自难过",
             "words": [
               {
-                "text": "今晚，",
-                "time": "0.185"
-              },
-              {
-                "text": "剩下的话",
-                "time": "0.952"
+                "text": "所以",
+                "time": "0.134"
               },
               {
                 "text": "我",
-                "time": "1.719"
+                "time": "0.374"
               },
               {
-                "text": "全都",
-                "time": "1.974"
+                "text": "拉上",
+                "time": "0.699"
               },
               {
-                "text": "发给你",
-                "time": "2.485"
+                "text": "了",
+                "time": "1.167"
+              },
+              {
+                "text": "窗帘",
+                "time": "1.422"
+              },
+              {
+                "text": "独自",
+                "time": "2.07"
+              },
+              {
+                "text": "难过",
+                "time": "2.423"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffe0ec"
+            "text.speaking.color": "#ffd166"
           }
         },
         {
           "id": "cn_17",
-          "start": "1330/30",
-          "duration": "144/30",
+          "start": "1326/30",
+          "duration": "147/30",
           "source": {
             "kind": "text",
-            "text": "天亮了，你的手机亮了，是我",
+            "text": "然后我会等你  等上几个星期",
             "words": [
               {
-                "text": "天亮了，",
-                "time": "0.208"
+                "text": "然后",
+                "time": "0.122"
               },
               {
-                "text": "你的",
-                "time": "0.974"
+                "text": "我",
+                "time": "0.363"
               },
               {
-                "text": "手机",
-                "time": "1.741"
+                "text": "会",
+                "time": "0.638"
               },
               {
-                "text": "亮了，",
-                "time": "1.996"
+                "text": "",
+                "time": "1.165"
               },
               {
-                "text": "是我",
-                "time": "2.508"
+                "text": "等",
+                "time": "1.406"
+              },
+              {
+                "text": "你",
+                "time": "1.7"
+              },
+              {
+                "text": "等",
+                "time": "2.286"
+              },
+              {
+                "text": "上",
+                "time": "2.468"
+              },
+              {
+                "text": "几",
+                "time": "2.708"
+              },
+              {
+                "text": "个",
+                "time": "3.387"
+              },
+              {
+                "text": "星期",
+                "time": "3.699"
+              },
+              {
+                "text": "",
+                "time": "4.555"
               }
             ]
           },
           "properties": {
-            "text.spoken.color": "#ffe0ec"
-          }
-        },
-        {
-          "id": "cn_18",
-          "start": "1476/30",
-          "duration": "113/30",
-          "source": {
-            "kind": "text",
-            "text": "慢慢看，看两遍也行",
-            "words": [
-              {
-                "text": "慢慢看，",
-                "time": "0.196"
-              },
-              {
-                "text": "看",
-                "time": "1.219"
-              },
-              {
-                "text": "两遍",
-                "time": "1.474"
-              },
-              {
-                "text": "也行",
-                "time": "1.985"
-              }
-            ]
+            "text.speaking.color": "#ffd166",
+            "transform.y": 414
           },
-          "properties": {
-            "text.spoken.color": "#ffd166"
-          }
-        },
-        {
-          "id": "cn_19",
-          "start": "1591/30",
-          "duration": "59/30",
-          "source": {
-            "kind": "text",
-            "text": "「嗯」就是好啊，一直都是",
-            "words": [
-              {
-                "text": "「嗯」",
-                "time": "0.197"
-              },
-              {
-                "text": "就是",
-                "time": "0.452"
-              },
-              {
-                "text": "好啊，",
-                "time": "0.708"
-              },
-              {
-                "text": "一直",
-                "time": "1.219"
-              },
-              {
-                "text": "都是",
-                "time": "1.474"
-              }
-            ]
-          },
-          "properties": {
-            "text.spoken.color": "#ffd166"
-          }
-        },
-        {
-          "id": "cn_20",
-          "start": "1652/30",
-          "duration": "58/30",
-          "source": {
-            "kind": "text",
-            "text": "校门口见",
-            "words": [
-              {
-                "text": "校门口",
-                "time": "0.208"
-              },
-              {
-                "text": "见",
-                "time": "1.23"
-              }
-            ]
-          },
-          "properties": {
-            "text.spoken.color": "#ffd166",
-            "transform.y": 169
+          "exit": {
+            "type": "fade",
+            "duration": "5/30"
           }
         }
       ],
@@ -2368,7 +2836,9 @@
         "transform.anchorY": 0,
         "text.weight": 400,
         "text.align": "center",
+        "text.speaking.color": "#ff9ec4",
         "text.spoken.color": "#ffffff",
+        "text.speaking.pop": 0.08,
         "text.stroke.color": "#0e0c12eb",
         "text.stroke.width": 5.5,
         "text.place": "center",
@@ -2376,17 +2846,12 @@
         "text.lineHeight": 1.22
       },
       "enter": {
-        "type": "slide",
-        "duration": "7/30",
-        "curve": [0.215, 0.61, 0.355, 1],
-        "values": {
-          "direction": "up",
-          "distance": 0.0125
-        }
+        "type": "fade",
+        "duration": "14/30"
       },
       "exit": {
         "type": "fade",
-        "duration": "5/30"
+        "duration": "2/30"
       }
     },
     {
@@ -2396,42 +2861,104 @@
       "role": "music",
       "clips": [
         {
-          "id": "music",
-          "name": "配乐：正在输入",
+          "id": "song",
+          "name": "歌：主歌和副歌",
           "start": "0",
-          "duration": "57",
+          "duration": "49.123",
+          "offset": "0.502",
           "source": {
-            "kind": "sound",
-            "sound": "music"
+            "kind": "audio",
+            "media": {
+              "asset": "song"
+            }
           },
           "properties": {
-            "param.duration": 57,
             "effect.blanket.lp.on": true,
-            "effect.blanket.lp.slope": "24",
             "effect.blanket.lp.freq": {
               "keys": [
                 {
-                  "time": "25.279539509",
-                  "value": 18000,
+                  "time": "26.048",
+                  "value": 20000,
                   "interp": "bezier",
-                  "out": [0.16, 1]
+                  "out": [0.408, 1]
                 },
                 {
-                  "time": "25.629539509",
-                  "value": 1100,
-                  "in": [0.3, 1],
+                  "time": "26.132",
+                  "value": 1500,
+                  "in": [0, 0.96],
                   "interp": "hold"
                 },
                 {
-                  "time": "26.396214695",
-                  "value": 1100,
+                  "time": "26.798",
+                  "value": 1500,
                   "interp": "bezier",
-                  "out": [0.7, 0]
+                  "out": [1, 0.04]
                 },
                 {
-                  "time": "26.746214695",
-                  "value": 18000,
-                  "in": [0.84, 0]
+                  "time": "26.87",
+                  "value": 20000,
+                  "in": [0.592, 0]
+                }
+              ]
+            },
+            "effect.blanket.mid1.freq": 1500,
+            "effect.blanket.mid1.q": 0.865,
+            "effect.blanket.mid1.gain": {
+              "keys": [
+                {
+                  "time": "25.9045",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.132",
+                  "value": 3.51,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.798",
+                  "value": 3.51,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.993",
+                  "value": 0,
+                  "interp": "linear"
+                }
+              ]
+            },
+            "effect.blanket.high.freq": 1700,
+            "effect.blanket.high.gain": {
+              "keys": [
+                {
+                  "time": "25.782",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.0725",
+                  "value": -14.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.132",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.798",
+                  "value": 0,
+                  "interp": "linear"
+                },
+                {
+                  "time": "26.849",
+                  "value": -14.6,
+                  "interp": "linear"
+                },
+                {
+                  "time": "27.098",
+                  "value": 0,
+                  "interp": "linear"
                 }
               ]
             }
@@ -2441,7 +2968,32 @@
               "id": "blanket",
               "type": "eq"
             }
-          ]
+          ],
+          "exit": {
+            "type": "fade-linear",
+            "duration": "0.012"
+          }
+        },
+        {
+          "id": "song_outro",
+          "name": "歌：尾奏",
+          "start": "49.123",
+          "duration": "7.877",
+          "offset": "50.834",
+          "source": {
+            "kind": "audio",
+            "media": {
+              "asset": "song"
+            }
+          },
+          "enter": {
+            "type": "fade-linear",
+            "duration": "0.008"
+          },
+          "exit": {
+            "type": "fade-linear",
+            "duration": "0.3"
+          }
         }
       ]
     },

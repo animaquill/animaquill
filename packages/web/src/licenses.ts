@@ -279,7 +279,7 @@ export function licensesText(
   own: readonly { readonly heading: string; readonly text: string }[] = [],
 ): string {
   const head = [
-    "These files hold code of the following projects, under their own licenses.",
+    "These files hold the following works of others, each under its own license.",
     "AnimaQuill itself is under AGPL-3.0-only: https://www.gnu.org/licenses/agpl-3.0.html",
     "",
   ];
@@ -299,6 +299,7 @@ export function licensesText(
 /** What is said over the notices in LICENSES that are not of code. */
 const HEADINGS: Readonly<Record<string, string>> = {
   "example-fonts": "Fonts of the example projects",
+  "example-songs": "Songs of the example projects",
 };
 
 /**

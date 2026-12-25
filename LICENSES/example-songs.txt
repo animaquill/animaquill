@@ -1,0 +1,14 @@
+Songs inside the example projects (packages/web/examples/<example>/project/assets/audio), and their
+words, which the captions of these projects show. They come with every build that has the examples,
+and with every project made from one of them.
+
+They are here by permission. They are not under the AGPL-3.0, and the license of this repository
+gives nobody any right to them. To use one of them anywhere else, such as in a film of your own, ask
+its rights holders.
+
+flawless      mirrors demo (happy version), by SWOX and s0rrow. (P) 2026 SWOX. In 《瑕疵：0》
+unsent        unhappy, by s0rrow. (P) 2026 Sorrow Records. In 《她只回了一个「嗯」》
+no-messages   i have no friends, by s0rrow. (P) 2026 Sorrow Records. In 《0 条新消息》
+no-avatar     stalk ur socials, by s0rrow. (P) 2025 Sorrow Records. In 《那个没头像的号》
+
+Each file has only the parts of the song that its film plays.

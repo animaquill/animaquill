@@ -2,32 +2,38 @@
   "name": "红笔改字",
   "entry": "index.html",
   "runtime": 1,
-  "description": "一句话，一个词一个词变亮；到了开始划的那一秒，红笔把说错的字划掉，在旁边写上真相（中文写在下面，英文写在上面）。英文、中文各用一个片段，按住句子就能拖到画面的任何地方。改了句子，红线自己找到要划的字；句子里没有要划的字，就只写红笔字。",
+  "description": "一句话，一个词一个词变亮；到了开始划的那一秒，红笔把说错的字划掉，在旁边写上真相（中文写在下面，英文写在上面）。英文、中文各用一个片段，按住句子就能拖到画面的任何地方。改了句子，红线自己找到要划的字；句子里没有要划的字，就只写红笔字。每个词什么时候亮，照 word-times.js 里的那一句；“红笔第几句”写 0，词就在片段里平均排开。",
   "params": [
     {
       "id": "line",
       "name": "这句话",
       "type": "text",
-      "default": "手机上的数字，还是零"
+      "default": "这一天什么也没发生"
     },
     {
       "id": "wrong",
       "name": "要划掉的字",
       "type": "text",
-      "default": "还是零"
+      "default": "什么也没发生"
     },
     {
       "id": "note",
       "name": "红笔写的字",
       "type": "text",
-      "default": "99+ 条未读消息"
+      "default": "其实是一个惊喜"
     },
     {
       "id": "at",
       "name": "几秒开始划",
       "type": "number",
-      "default": 2.33,
+      "default": 1.5,
       "min": 0
+    },
+    {
+      "id": "color",
+      "name": "正在唱的词",
+      "type": "color",
+      "default": "#ffd166"
     },
     {
       "id": "language",
@@ -35,6 +41,13 @@
       "type": "choice",
       "options": ["中文", "英文"],
       "default": "中文"
+    },
+    {
+      "id": "number",
+      "name": "红笔第几句",
+      "type": "number",
+      "default": 0,
+      "min": 0
     }
   ]
 }

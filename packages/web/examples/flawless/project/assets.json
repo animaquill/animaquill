@@ -44,6 +44,20 @@
       },
       "license": "OFL-1.1",
       "credit": "龙藏体 Long Cang：Chen Xiaomin 等"
+    },
+    "song": {
+      "name": "mirrors demo (happy version)",
+      "kind": "audio",
+      "path": "assets/audio/mirrors-happy-version.ogg",
+      "hash": "sha256-rdJliDw5SFk7UJ4rLuSqp3leZqukJiuX5tii6oswBDQ=",
+      "size": 759000,
+      "info": {
+        "duration": "57.7",
+        "sampleRate": 48000,
+        "channels": 2
+      },
+      "license": "保留所有权利",
+      "credit": "SWOX、s0rrow《mirrors demo (happy version)》"
     }
   }
 }
