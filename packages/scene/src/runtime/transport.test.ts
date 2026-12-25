@@ -10,6 +10,7 @@ function setup(
     readonly oldest?: number;
     readonly arrived?: () => Promise<void>;
     readonly retake?: () => Promise<void>;
+    readonly turn?: () => Promise<void>;
     readonly fps?: number;
   } = {},
 ) {
@@ -39,6 +40,7 @@ function setup(
   const broken: unknown[] = [];
   const walked: number[] = [];
   const hooks: TransportHooks = {
+    turn: options.turn ?? (() => Promise.resolve()),
     arrived: options.arrived ?? (() => Promise.resolve()),
     retake: options.retake ?? (() => Promise.resolve()),
     seeked: (request, frame, stateful) => log.push(`seeked ${request} ${frame} ${stateful}`),
@@ -432,6 +434,119 @@ describe("Transport", () => {
       await settled();
       expect(drawn).toEqual([1, 2]);
       expect(log).toEqual(["seeked 1 4 false", "position 4"]);
+    });
+  });
+
+  // A frame that takes a second to draw, and a hand that moves on meanwhile.
+  describe("with more to hear than it can draw", () => {
+    /** Messages come one at a time, in the order they were sent, and drawing hears none of them. */
+    function slow() {
+      const waiting: (() => void)[] = [];
+      const drawn: number[] = [];
+      const answered: number[] = [];
+      let value = 0;
+      let turns = 0;
+      const context = setup({
+        turn: () => {
+          turns += 1;
+          return new Promise((resolve) => waiting.push(resolve));
+        },
+        arrived: async () => void drawn.push(value),
+      });
+      const { transport, settled } = context;
+      const heard = async () => {
+        for (let next = waiting.shift(); next; next = waiting.shift()) {
+          next();
+          await settled();
+        }
+      };
+      const change = (to: number) => () => {
+        value = to;
+        transport.refresh();
+      };
+      const ping = () => void answered.push(drawn.length);
+      return { ...context, waiting, heard, drawn, answered, change, ping, turns: () => turns };
+    }
+
+    it("draws one frame for all that changed meanwhile, and answers before it", async () => {
+      const { heard, setPosition, waiting, drawn, answered, change, ping, log } = slow();
+      setPosition(4);
+      waiting.push(change(1), change(2), change(3), ping, change(4));
+      await heard();
+      expect(drawn).toEqual([1, 4]);
+      expect(answered).toEqual([1]);
+      expect(log).toEqual(["position 4", "position 4"]);
+    });
+
+    it("draws right away where nothing waits, so that who asks next hears of it", () => {
+      const { setPosition, drawn, change } = slow();
+      setPosition(4);
+      change(1)();
+      expect(drawn).toEqual([1]);
+    });
+
+    it("goes to where it was asked to be last, forwards or back", async () => {
+      for (const [from, last] of [
+        [9, 3],
+        [0, 7],
+      ] as const) {
+        const { transport, heard, setPosition, waiting, drawn, log } = slow();
+        setPosition(from);
+        waiting.push(
+          () => transport.seek(1, from),
+          () => transport.seek(2, 5),
+          () => transport.seek(3, last),
+        );
+        await heard();
+        expect(drawn).toHaveLength(2);
+        expect(log).toEqual([`seeked 1 ${from} false`, `seeked 3 ${last} false`]);
+      }
+    });
+
+    it("draws a frame it goes to only once, with what changed on the way", async () => {
+      const { transport, heard, setPosition, waiting, drawn, change, log } = slow();
+      setPosition(4);
+      waiting.push(change(1), change(2), () => transport.seek(1, 2), change(5));
+      await heard();
+      expect(drawn).toEqual([1, 5]);
+      expect(log).toEqual(["position 4", "seeked 1 2 false"]);
+    });
+
+    it("takes one picture for all sizes it was told meanwhile", async () => {
+      const waiting: (() => void)[] = [];
+      let taken = 0;
+      const { transport, setPosition, settled } = setup({
+        turn: () => new Promise((resolve) => waiting.push(resolve)),
+        retake: async () => void (taken += 1),
+      });
+      setPosition(4);
+      waiting.push(...Array.from({ length: 5 }, () => () => transport.retake()));
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        next();
+        await settled();
+      }
+      expect(taken).toBe(2);
+    });
+
+    it("draws, however often it is told something else", async () => {
+      const { transport, heard, setPosition, waiting, drawn } = slow();
+      setPosition(9);
+      const further = (request: number) => () => {
+        transport.seek(request, 9 - (request % 9));
+        if (request < 20) waiting.push(further(request + 1));
+      };
+      waiting.push(further(1));
+      await heard();
+      expect(drawn.length).toBeGreaterThan(5);
+    });
+
+    it("does not wait while it plays", async () => {
+      const { transport, screenFrame, setPosition, drawn, turns } = slow();
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      for (const at of [100, 200, 300]) await screenFrame(at);
+      expect(drawn).toHaveLength(3);
+      expect(turns()).toBe(0);
     });
   });
 });

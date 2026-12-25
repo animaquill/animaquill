@@ -87,6 +87,7 @@ const { port1, port2 } = new MessageChannel();
 let turned = () => {};
 port1.addEventListener("message", () => turned());
 port1.start();
+/** For one at a time, which is whoever moves the scene through time. */
 const nextTurn = () =>
   new Promise<void>((resolve) => {
     turned = resolve;
@@ -372,6 +373,7 @@ const fps = scene.fps.num / scene.fps.den;
 let lastProgress = 0;
 
 const transport = new Transport(clock, {
+  turn: nextTurn,
   arrived: async () => {
     runFrameCallbacks();
     animations.sync();

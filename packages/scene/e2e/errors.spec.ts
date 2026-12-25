@@ -497,6 +497,48 @@ test("takes new curves without tripping over them", async ({ page }) => {
   expect(await scene.problems()).toEqual([]);
 });
 
+// One picture for each of these would take far longer than a scene may leave a question open.
+test.describe("a scene that is slow to draw", () => {
+  const SLOW = `<!doctype html><p id="x"></p><script>
+    const box = aq.object("box", { properties: { x: 0 } });
+    window.drawn = 0;
+    aq.frame(() => {
+      let sum = 0;
+      for (let step = 0; step < 3e8; step += 1) sum += Math.sqrt(step);
+      window.drawn += sum > 0 ? 1 : 0;
+      document.getElementById("x").textContent = box.at().x;
+    });
+  </script>`;
+  const drawn = (scene: TestScene) =>
+    scene.read(() => (window as unknown as { drawn: number }).drawn);
+  const times = Array.from({ length: 40 }, (_, index) => index);
+
+  test("keeps up with a value that people drag", async ({ page }) => {
+    test.setTimeout(60000);
+    const scene = await pageScene(page, SLOW);
+    expect(await scene.seek(3)).toBe(true);
+    const before = await drawn(scene);
+    await Promise.all(times.map((x) => scene.call("channels", "clip", { "object.box.x": x })));
+    const shown = () => scene.read(() => document.getElementById("x")?.textContent);
+    await expect.poll(shown, { timeout: 20000 }).toBe("39");
+    expect(await scene.seek(3)).toBe(true);
+    expect((await scene.info()).failures).toEqual([]);
+    expect((await drawn(scene)) - before).toBeLessThan(8);
+  });
+
+  test("keeps up with people who look for a frame, forwards and back", async ({ page }) => {
+    test.setTimeout(60000);
+    const scene = await pageScene(page, SLOW);
+    expect(await scene.seek(3)).toBe(true);
+    const before = await drawn(scene);
+    const there = await Promise.all([...times, ...times.toReversed()].map((at) => scene.seek(at)));
+    expect(there).not.toContain(false);
+    const { failures, frames } = await scene.info();
+    expect({ failures, frames }).toEqual({ failures: [], frames: 1 });
+    expect((await drawn(scene)) - before).toBeLessThan(8);
+  });
+});
+
 test.describe("what a scene claims is not taken at its word", () => {
   const LIMITS = { hello: 2500, loading: 2500, running: 2500 };
 

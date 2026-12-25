@@ -10,6 +10,8 @@ export interface Walkable {
 }
 
 export interface TransportHooks {
+  /** Goes on once everything that was waiting to be heard by now has been. */
+  turn(): Promise<void>;
   /** The first frame of a `seek` got there. Goes on until what is on it is ready to be seen. */
   arrived(): Promise<void>;
   /** Another picture of the frame as it is. No code of the project may run for it. */
@@ -50,8 +52,8 @@ export class Transport {
   #walking = false;
   #ticking = false;
   /**
-   * What a frame shows changed while it was on its way, after it read what it shows: it has to get
-   * there once more when it is there, or it would show what was before.
+   * What a frame shows changed after it read what it shows: it has to get there once more when it is
+   * there, or it would show what was before.
    */
   #again = false;
   /** The frame has to be seen again as it is, see `retake`. */
@@ -136,9 +138,10 @@ export class Transport {
           if (wanted > this.#clock.position) {
             await this.#clock.step(wanted);
             this.#hooks.walked(this.#clock.position);
-          } else if (wanted === this.#clock.position || this.#clock.rewind(wanted))
+          } else if (wanted === this.#clock.position || this.#clock.rewind(wanted)) {
             await this.#arrive(wanted);
-          else this.#cannotGoBack(wanted);
+            await this.#hearOut();
+          } else this.#cannotGoBack(wanted);
         }
         // Playing gets to the next frame anyway, with whatever changed.
         if (this.#again && !this.#base) {
@@ -147,6 +150,7 @@ export class Transport {
         } else if (this.#retake) {
           this.#retake = false;
           await this.#hooks.retake();
+          await this.#hearOut();
         } else break;
       }
     } catch (error) {
@@ -159,7 +163,18 @@ export class Transport {
     }
   }
 
+  /**
+   * A frame can take long to draw, and what was said meanwhile waits: all moves of a drag, and
+   * whether this scene is still there. All of that is heard before the next one, which is drawn once
+   * for the last of it. With a frame for each it would fall further and further behind, and look like
+   * a scene that hangs. Playing only draws what the screen has time for, and does not wait.
+   */
+  async #hearOut(): Promise<void> {
+    if (!this.#base) await this.#hooks.turn();
+  }
+
   async #arrive(frame: number): Promise<void> {
+    this.#again = false;
     this.#retake = false;
     await this.#hooks.arrived();
     // Somebody may have asked for something else in the meantime. A playing scene often gets here
