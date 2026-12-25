@@ -939,7 +939,7 @@ test.describe("menus", () => {
     await expect(clips(page)).toHaveCount(0);
   });
 
-  test("close on Escape, a press elsewhere, another tab and the wheel, wherever the keyboard is", async ({
+  test("close on Escape, a press elsewhere, another tab, the wheel and another window, wherever the keyboard is", async ({
     page,
   }) => {
     await addColor(page);
@@ -953,6 +953,7 @@ test.describe("menus", () => {
         await page.mouse.move(elsewhere.x + 5, elsewhere.y + elsewhere.height - 5);
         await page.mouse.wheel(0, 100);
       },
+      window: () => page.evaluate(() => void window.dispatchEvent(new FocusEvent("blur"))),
     };
     for (const [name, close] of Object.entries(ways)) {
       for (const focused of [true, false]) {
@@ -973,6 +974,19 @@ test.describe("menus", () => {
         await close();
         await expect(menu, `${name}, focused: ${focused}`).toHaveCount(0);
       }
+    }
+  });
+
+  test("close as Tab goes on from them, to something else or past the end of the page", async ({
+    page,
+  }) => {
+    await addColor(page);
+    const menu = page.getByRole("menu");
+    for (const key of ["Tab", "Shift+Tab"]) {
+      await page.mouse.click(...(await middleOf(clips(page).first())), { button: "right" });
+      await expect(menu).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(menu, key).toHaveCount(0);
     }
   });
 

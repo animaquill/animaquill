@@ -15,7 +15,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import styles from "./Menu.module.css";
-import { isOpenTrigger, opensOnFirst, useDismiss } from "./dismiss.ts";
+import { isOpenTrigger, opensOnFirst, useDismiss, wentElsewhere } from "./dismiss.ts";
 
 export interface MenuItem {
   readonly id: string;
@@ -283,8 +283,8 @@ export function Menu({ label, trigger, triggerClassName, align, groups }: MenuPr
   useDismiss(open, root, () => setOpen(false));
 
   // Going on to somewhere else with the keyboard. Presses elsewhere are up to `useDismiss`.
-  const closeOnLeaving = (event: FocusEvent) => {
-    if (!root.current?.contains(event.relatedTarget)) setOpen(false);
+  const closeOnLeaving = ({ currentTarget, relatedTarget }: FocusEvent) => {
+    if (wentElsewhere(currentTarget, relatedTarget)) setOpen(false);
   };
 
   const close = () => {
@@ -536,10 +536,9 @@ function OpenPopup({ label, groups, x, y, onClose }: PopupMenuProps) {
       onPointerDownCapture={(event) => {
         down.current = { x: event.clientX, y: event.clientY };
       }}
-      onBlur={(event) => {
-        const to = event.relatedTarget;
+      onBlur={({ currentTarget, relatedTarget: to }) => {
         // Its own button closes it with the click, which would open it again after this.
-        if (!event.currentTarget.contains(to) && !isOpenTrigger(to)) onClose();
+        if (wentElsewhere(currentTarget, to) && !isOpenTrigger(to)) onClose();
       }}
     >
       <MenuList

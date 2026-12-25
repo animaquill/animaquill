@@ -574,6 +574,49 @@ test.describe("the keyboard", () => {
     problems.splice(0);
   });
 
+  test("a menu that is open stays, and has it again", async ({ page, problems }) => {
+    await openOne(page, THIEF);
+    await ran(page, "steal");
+    const header = page.locator("header");
+    const clip = await content(page, "timeline").getByRole("option").first().boundingBox();
+    if (!clip) throw new Error("no clip");
+    const [x, y] = [clip.x + clip.width / 2, clip.y + clip.height / 2];
+    // One right in the bar, and one of those that open over everything, as on a right click.
+    const menus = [
+      {
+        name: "编辑",
+        open: () => header.getByRole("button", { name: "编辑", exact: true }).click(),
+      },
+      { name: undefined, open: () => page.mouse.click(x, y, { button: "right" }) },
+    ];
+    for (const { name, open } of menus) {
+      await open();
+      const menu = page.getByRole("menu", name === undefined ? {} : { name, exact: true });
+      await expect(menu).toBeFocused();
+      const taken = page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            addEventListener("blur", () => resolve(document.activeElement?.tagName), {
+              once: true,
+            });
+          }),
+      );
+      await steal(sceneFrames(page)[0]);
+      expect(await taken).toBe("IFRAME");
+      // On a busy machine it goes to and fro a few times, and a key in between is lost.
+      const first = menu.locator('[role^="menuitem"]:enabled').first();
+      await expect(async () => {
+        await page.keyboard.press("Home");
+        await expect(first).toBeFocused({ timeout: 300 });
+      }).toPass({ timeout: 15_000 });
+      await expect(async () => {
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 300 });
+      }).toPass({ timeout: 15_000 });
+    }
+    problems.splice(0);
+  });
+
   test("a scene that goes on taking it is taken away", async ({ page, problems }) => {
     await openOne(page, THIEF);
     await ran(page, "steal");
