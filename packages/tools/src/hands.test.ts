@@ -253,9 +253,10 @@ describe("a change of what people hold", () => {
     const edit = { path: "code/a.js", edits: [{ old_text: "a = 1", new_text: "a = 2" }] };
     const change = follow(call("aq_file_edit", edit));
     const other = follow(call("aq_file_write", { path: "code/b.js", text: "let b;\n" }));
+    // Checking the first script loads its parser, which takes real time: the clock of the test alone does not wait for it.
+    await vi.waitFor(() => expect(other.result?.isError, other.result?.text).toBe(false));
     await pass(500);
     expect(change.result).toBeUndefined();
-    expect(other.result?.isError, other.result?.text).toBe(false);
     hold();
     await pass(100);
     expect(change.result?.isError, change.result?.text).toBe(false);
