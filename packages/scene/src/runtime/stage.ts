@@ -132,10 +132,7 @@ export function stageStyle({ width, height, pixelRatio }: SceneView, stage: Scen
     `html{overflow:hidden}` +
     // <html> is not captured, so its background goes down to what is.
     `html>${STAGE_TAG}{background:inherit}` +
-    `body{position:relative;width:100%;height:100%;margin:0;overflow:hidden}` +
-    // These get drawn by themselves, see `startCapture`, and should not show twice. The stage is
-    // out of reach of this.
-    `canvas{visibility:hidden!important}`
+    `body{position:relative;width:100%;height:100%;margin:0;overflow:hidden}`
   );
 }
 
@@ -144,6 +141,86 @@ export function describeDocument({ language, format }: SceneView): void {
   const root = document.documentElement;
   root.lang = language;
   root.dataset.format = format;
+}
+
+/**
+ * What keeps the canvases of a page out of what the browser paints of it. They get drawn by
+ * themselves, see `startCapture`, and should not show twice.
+ */
+export interface Cover {
+  /** Puts it over all of these, until it is lifted. */
+  drop(canvases: readonly Element[]): void;
+  /** Takes it away, so that the page has the `visibility` that the scene gave it. */
+  lift(): void;
+}
+
+/** Code of a scene can have something of its own with these names, and that is no business of this. */
+const { Animation: RealAnimation, KeyframeEffect: RealEffect } = globalThis;
+
+/** Those of `makeCover`. */
+const covers = new WeakSet<Animation>();
+
+/**
+ * Code that runs while a picture is made, for an image that arrived, finds no animation there that is
+ * not its own. It would cancel that with all others, or wait for it to end, and it never does.
+ */
+export function keepCoversUnseen(): void {
+  const withoutCovers = (found: Animation[]) => found.filter((one) => !covers.has(one));
+  for (const { prototype } of [Document, ShadowRoot]) {
+    const { getAnimations } = prototype;
+    prototype.getAnimations = function getOwnAnimations(this: Document & ShadowRoot) {
+      return withoutCovers(getAnimations.call(this));
+    };
+  }
+  const { getAnimations } = Element.prototype;
+  Element.prototype.getAnimations = function getOwnAnimations(options) {
+    return withoutCovers(getAnimations.call(this, options));
+  };
+}
+
+/** Along two edges and back: nothing is in it, and it is still as large as what it is on. */
+const NOTHING = "polygon(0px 0px, 100% 0px, 0px 0px, 0px 100%)";
+
+/**
+ * Nothing costs the browser less than a canvas with `visibility: hidden`: it does not even ask for
+ * its pixels. But that is also what a scene can say itself. So it is only there from when a picture
+ * read what the scene says until the next frame begins, and it is an animation that stands still:
+ * unlike a style that comes and goes, that starts no transition, and changes no style but this one.
+ *
+ * Only `!important` is stronger. Such a canvas gets a `clip-path` with nothing in it. It is as large
+ * as the canvas for an `IntersectionObserver`: some scenes only draw while that says they are seen.
+ */
+export function makeCover(): Cover {
+  const known = new WeakMap<Element, Animation>();
+  const make = (canvas: Element) => {
+    // Without a timeline the clock of the scene has nothing to do with it.
+    const animation = new RealAnimation(null, null);
+    animation.currentTime = 0;
+    covers.add(animation);
+    known.set(canvas, animation);
+    return animation;
+  };
+  const effectOn = (canvas: Element, keyframes: PropertyIndexedKeyframes) =>
+    new RealEffect(canvas, keyframes, { duration: 1, fill: "both" });
+  let covered: readonly Animation[] = [];
+  return {
+    drop: (canvases) => {
+      covered = canvases.map((canvas) => {
+        const animation = known.get(canvas) ?? make(canvas);
+        animation.effect = effectOn(canvas, { visibility: ["hidden", "hidden"] });
+        return animation;
+      });
+      for (const [index, canvas] of canvases.entries()) {
+        if (getComputedStyle(canvas).visibility !== "visible") continue;
+        const clipped = effectOn(canvas, { clipPath: [NOTHING, NOTHING] });
+        (covered[index] as Animation).effect = clipped;
+      }
+    },
+    lift: () => {
+      for (const animation of covered) animation.effect = null;
+      covered = [];
+    },
+  };
 }
 
 /** What a scene gets captured from. */

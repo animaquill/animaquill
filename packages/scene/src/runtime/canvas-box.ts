@@ -1,4 +1,4 @@
-import { hasBackground, isSet, isTurned } from "./layers.ts";
+import { hasBackground, isDrawn, isSet, isTurned } from "./layers.ts";
 
 /**
  * What CSS makes of a canvas besides its pixels: its background, border, padding and corners, how
@@ -51,6 +51,8 @@ export interface CanvasBox {
   readonly around: readonly Clip[];
   /** Where all of its pixels go. */
   readonly pixels: Rect;
+  /** Each of them stays a square with edges, however large it gets. */
+  readonly sharp: boolean;
   /** What shows of the pixels. */
   readonly content: Clip | undefined;
   /** What can be seen of it at all. */
@@ -133,9 +135,14 @@ const bordersOf = (style: CSSStyleDeclaration) =>
   ] as const;
 
 /** The size of a box before any transform. `offsetWidth` has it too, but only in whole pixels. */
-function sizeOf(element: HTMLElement, style: CSSStyleDeclaration) {
+function sizeOf(element: Element, style: CSSStyleDeclaration) {
+  if (element instanceof SVGForeignObjectElement) {
+    const { width, height } = element.getBBox();
+    return { width, height };
+  }
   const [top, right, bottom, left] = bordersOf(style);
-  const { offsetWidth, offsetHeight } = element;
+  // An `<svg>` has neither, nor a scroll bar, and always has a size in its style.
+  const { offsetWidth, offsetHeight } = element as HTMLElement;
   const bars =
     /auto|scroll/.test(style.overflow) &&
     (offsetWidth - element.clientWidth > Math.ceil(left + right) ||
@@ -156,7 +163,11 @@ function sizeOf(element: HTMLElement, style: CSSStyleDeclaration) {
 const isMoved = ({ transform, translate, scale }: CSSStyleDeclaration) =>
   isSet(transform) || isSet(translate) || isSet(scale);
 
-function placeOf(element: HTMLElement, style: CSSStyleDeclaration, moved: boolean): Place {
+/** As above, or drawn as part of an `<svg>`, which has no whole pixels either. */
+const isPlaced = (element: Element, style: CSSStyleDeclaration) =>
+  isMoved(style) || isDrawn(element);
+
+function placeOf(element: Element, style: CSSStyleDeclaration, moved: boolean): Place {
   const { left, top, width, height } = element.getBoundingClientRect();
   const size = sizeOf(element, style);
   const ratio = (shown: number, real: number) =>
@@ -215,17 +226,28 @@ const holdsFixed = (style: CSSStyleDeclaration) =>
       isSet(style.contentVisibility, "visible")));
 
 /** Whether something with this position goes by an element that it is in. */
-const holds = (style: CSSStyleDeclaration, position: string) => {
+const holds = (element: Element, style: CSSStyleDeclaration, position: string) => {
+  if (element.localName === "foreignObject") return true;
   if (style.display === "contents") return false;
   if (position === "fixed") return holdsFixed(style);
   return position !== "absolute" || style.position !== "static" || holdsFixed(style);
 };
 
+/** What `image-rendering` has for pixels with edges. */
+const SHARP = /pixelated|crisp-edges/;
+
 /** `0px`, also more than one of them. */
 const NONE = /^(?:0px ?)*$/;
 
+/** One that is not the outermost: it has no box, only a place in the drawing it is in. */
+const isInnerSvg = (element: Element): element is SVGSVGElement =>
+  element instanceof SVGSVGElement && isDrawn(element);
+
 /** What this one cuts off is not on the page anyway. The body almost always is one. */
 function isAroundPage(element: Element, style: CSSStyleDeclaration): boolean {
+  if (isInnerSvg(element) || (element.localName === "svg" && !NONE.test(style.padding))) {
+    return false;
+  }
   const { left, top, right, bottom } = element.getBoundingClientRect();
   return (
     left <= 0 &&
@@ -239,48 +261,75 @@ function isAroundPage(element: Element, style: CSSStyleDeclaration): boolean {
 }
 
 /** Whether an element cuts off what is in it. */
-const cuts = ({ display, overflow, contain, contentVisibility }: CSSStyleDeclaration) =>
-  (isSet(overflow, "visible") ||
-    (isSet(contain) && /paint|strict|content/.test(contain)) ||
-    isSet(contentVisibility, "visible")) &&
-  !NO_BOX.test(display);
+function cuts(element: Element, style: CSSStyleDeclaration): boolean {
+  const { display, overflow, contain, contentVisibility } = style;
+  // An `<svg>` is like a picture, and does so in a line of text as well. Its parts do not.
+  if (element instanceof SVGElement) {
+    return /^(?:svg|foreignObject)$/.test(element.localName) && isSet(overflow, "visible");
+  }
+  return (
+    (isSet(overflow, "visible") ||
+      (isSet(contain) && /paint|strict|content/.test(contain)) ||
+      isSet(contentVisibility, "visible")) &&
+    !NO_BOX.test(display)
+  );
+}
 
 /**
  * What of the elements around a canvas may cut something off, from the inside out, by the element
  * that the canvas is in. Many canvases of a page are in the same ones, so a picture asks only once.
  */
-export type Cutting = Map<Element, readonly HTMLElement[]>;
+export type Cutting = Map<Element, readonly Element[]>;
 
-function cuttingAround(
-  parent: HTMLElement | null,
-  body: Element,
-  known: Cutting,
-): readonly HTMLElement[] {
+function cuttingAround(parent: Element | null, body: Element, known: Cutting): readonly Element[] {
   if (!parent) return [];
   const before = known.get(parent);
   if (before) return before;
   const further = parent === body ? [] : cuttingAround(parent.parentElement, body, known);
   const style = getComputedStyle(parent);
-  const found = cuts(style) && !isAroundPage(parent, style) ? [parent, ...further] : further;
+  const found =
+    cuts(parent, style) && !isAroundPage(parent, style) ? [parent, ...further] : further;
   known.set(parent, found);
   return found;
 }
 
+/** What an `<svg>` in another one leaves of what is in it. */
+function viewportOf(element: SVGSVGElement): Clip {
+  const { a, d, e, f } =
+    (element.parentElement as Element as SVGGraphicsElement).getScreenCTM() ?? new DOMMatrix();
+  const [x, y, width, height] = [element.x, element.y, element.width, element.height].map(
+    ({ baseVal }) => baseVal.value,
+  ) as [number, number, number, number];
+  return {
+    left: e + x * a,
+    top: f + y * d,
+    right: e + (x + width) * a,
+    bottom: f + (y + height) * d,
+    radii: undefined,
+  };
+}
+
 /** What an element leaves of what is in it. */
-function clipOf(element: HTMLElement, style: CSSStyleDeclaration, moved: boolean): Clip {
+function clipOf(element: Element, style: CSSStyleDeclaration, moved: boolean): Clip {
+  if (isInnerSvg(element)) return viewportOf(element);
   const place = placeOf(element, style, moved);
   const borders = bordersOf(style);
   const [top, right, bottom, left] = borders;
   const [across = "", down = across] = style.overflow.split(" ");
   const edges: [number, number, number, number] = [top, right, bottom, left];
-  if (/auto|scroll/.test(style.overflow)) {
+  if (element.localName === "svg") {
+    edges[0] += px(style.paddingTop);
+    edges[1] += px(style.paddingRight);
+    edges[2] += px(style.paddingBottom);
+    edges[3] += px(style.paddingLeft);
+  } else if (element instanceof HTMLElement && /auto|scroll/.test(style.overflow)) {
     // A scroll bar takes a part of it, on the left side for text that goes from right to left.
     const wide = Math.max(0, element.offsetWidth - element.clientWidth - Math.ceil(left + right));
     const high = Math.max(0, element.offsetHeight - element.clientHeight - Math.ceil(top + bottom));
     edges[style.direction === "rtl" ? 3 : 1] += wide;
     edges[2] += high;
   }
-  const clip = inside(place, edges, radiiOf(style, place, borders));
+  const clip = inside(place, edges, radiiOf(style, place, edges));
   if (across === down || /paint|strict|content/.test(style.contain)) return clip;
   // `clip` for one direction leaves the other one open, and has no corners then.
   const far = 1e5;
@@ -349,7 +398,8 @@ export function boxOf(
   const spills = shadow || isSet(style.outlineStyle);
   const background = hasBackground(style);
   const isFitted = isSet(style.objectFit, "fill");
-  const own = hasEdges || isRound || spills || background || isFitted;
+  const sharp = SHARP.test(style.imageRendering);
+  const own = hasEdges || isRound || spills || background || isFitted || sharp;
   const cutting = cuttingAround(canvas.parentElement, body, known);
   if (!own && cutting.length === 0) return undefined;
 
@@ -358,25 +408,30 @@ export function boxOf(
   let loses = false;
   const rect: Rect = canvas.getBoundingClientRect();
   if (cutting.length > 0) {
-    const chain: HTMLElement[] = [];
-    for (let at = canvas.parentElement; at; at = at === body ? null : at.parentElement) {
+    const chain: Element[] = [];
+    for (
+      let at: Element | null = canvas.parentElement;
+      at;
+      at = at === body ? null : at.parentElement
+    ) {
       chain.push(at);
     }
     // Whether each of them, or anything it is in, has a transform.
-    const moved = chain.map((at) => isMoved(getComputedStyle(at)));
+    const moved = chain.map((at) => isPlaced(at, getComputedStyle(at)));
     for (let at = moved.length - 2; at >= 0; at -= 1) moved[at] ||= moved[at + 1] === true;
     let { position } = style;
     for (const [index, at] of chain.entries()) {
       const its = getComputedStyle(at);
-      if (!holds(its, position)) continue;
-      position = its.position;
+      if (!holds(at, its, position)) continue;
+      // The parts of an `<svg>` have none.
+      position = isDrawn(at) ? "static" : its.position;
       if (!cutting.includes(at)) continue;
       const clip = clipOf(at, its, moved[index] === true);
       // Most are around all of it anyway.
       if (!clip.radii && !spills && contains(clip, rect)) continue;
       clips.push(clip);
       const margin = its.getPropertyValue("overflow-clip-margin");
-      const isWider = /clip/.test(its.overflow) && margin !== "" && margin !== "0px";
+      const isWider = /clip/.test(its.overflow) && /[1-9]/.test(margin);
       loses ||= isWider || hasOtherCorners(its);
     }
   }
@@ -386,8 +441,8 @@ export function boxOf(
   for (let at: Element | null = canvas; at; at = at === body ? null : at.parentElement) {
     const its = getComputedStyle(at);
     // Nothing that is turned has a place that a rectangle could say, see `losesStyle`.
-    if (isTurned(its)) return undefined;
-    moved ||= isMoved(its);
+    if (isTurned(its, at)) return undefined;
+    moved ||= isPlaced(at, its);
   }
   const place = placeOf(canvas, style, moved);
   const borders = bordersOf(style);
@@ -417,6 +472,7 @@ export function boxOf(
     layered: background || shadow,
     around: clips,
     pixels: fits,
+    sharp,
     // A canvas cuts off its pixels by itself, unless its style has something else.
     content:
       style.overflow === "visible" || (!content.radii && contains(content, fits))

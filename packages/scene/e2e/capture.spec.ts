@@ -315,13 +315,13 @@ test.describe("capture", () => {
     page: Page,
     style: string,
     content: string,
-    { near = false, name = style } = {},
+    { near = false, name = style, frames = [1] } = {},
   ) => {
     const html = `<!doctype html><style>${GIVEN}${style}</style>${content}`;
     const view = { width: 320, height: 180 };
     const show = async (stage: "canvas" | "plain") => {
       const scene = await pageScene(page, html, { stage, view });
-      await scene.seek(1);
+      for (const frame of frames) await scene.seek(frame);
       return scene;
     };
     const scene = await show("canvas");
@@ -836,6 +836,19 @@ test.describe("capture", () => {
     const ALL = `box-sizing:border-box;${SIZE};border:6px solid #808;padding:4px 10px 8px 12px;background:#0cc`;
     const PICTURE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath fill='%23f0f' d='M0 0h8v8H0z'/%3E%3C/svg%3E")`;
 
+    /** Whatever shows twice of this is darker. */
+    const SEEN =
+      "opacity:.5;background:#0cc8;box-shadow:6px 8px 0 2px #4088;outline:3px solid #0808";
+    /** One with 8 by 6 pixels, drawn much larger, with something in it as fine as that. */
+    const tiny = (style: string, around = "") =>
+      `<div style="${around}"><canvas width="8" height="6" style="${AT};${SIZE};${style}"></canvas></div>${PAINT}
+      <script>for (let at = 0; at < 6; at += 1)
+        document.querySelector("canvas").getContext("2d").fillRect(at, at, 1, 1);</script>`;
+    const inDrawing = (style = "", size = 'width="140" height="100"') =>
+      `<foreignObject x="10" y="6" ${size}><canvas width="120" height="80" style="display:block;${style}"></canvas></foreignObject>`;
+    const drawing = (attributes: string, content: string, style = "") =>
+      `<svg width="280" height="160" ${attributes} style="${style}">${content}</svg>${PAINT}`;
+
     /** What it is, the content, and whether it has edges that are not on whole pixels. */
     const looks: Readonly<Record<string, readonly (readonly [string, boolean?])[]>> = {
       "is cut off by what it is in": [
@@ -965,6 +978,110 @@ test.describe("capture", () => {
         // One without a box in between changes nothing about that.
         [framed("overflow:hidden", "", "", "span", "position:relative")],
       ],
+      "shows once, whatever the scene says about it": [
+        [alone(`${ALL};opacity:.5;clip-path:none`)],
+        [alone(`${ALL};opacity:.5;clip-path:inset(-20px)`)],
+        [alone("background:#0cc8;box-shadow:6px 8px 0 2px #4088;outline:3px solid #0808")],
+        [alone(`${SEEN};transition:all 1s`)],
+        [alone(`${SEEN};visibility:visible!important`)],
+        [alone(`${SEEN};visibility:visible!important;clip-path:inset(-20px);transition:all 1s`)],
+        [`<style>#a#a canvas{visibility:visible!important}</style><p id="a">${alone(SEEN)}</p>`],
+        [`${alone(SEEN)}<script>aq?.frame(() => (document.adoptedStyleSheets = []))</script>`],
+      ],
+      "is not there while it is hidden": [
+        [alone("visibility:hidden")],
+        [alone("visibility:collapse")],
+        [alone("visibility:hidden!important")],
+        [alone(`${ALL};visibility:hidden;border-radius:20px;box-shadow:0 0 9px #000`)],
+        [alone("", "visibility:hidden")],
+        [`<style>.off{visibility:hidden}</style><div class="off">${CANVAS}</div>${CANVAS}${PAINT}`],
+        [`<style>canvas{visibility:hidden}</style>${CANVAS}<b>${CANVAS}</b>${PAINT}`],
+        [
+          `${CANVAS}${PAINT}<script>document.querySelector("canvas").style.visibility="hidden"</script>`,
+        ],
+        // One of its own goes before that of what it is in.
+        [alone("visibility:visible", "visibility:hidden")],
+        [alone(`${ALL};visibility:visible!important`, "visibility:hidden")],
+      ],
+      "keeps its pixels sharp when it is told to": [
+        [tiny("image-rendering:pixelated")],
+        [tiny("image-rendering:crisp-edges")],
+        [tiny("image-rendering:-webkit-optimize-contrast")],
+        [tiny("", "image-rendering:pixelated")],
+        [tiny("image-rendering:auto", "image-rendering:pixelated")],
+        [tiny("image-rendering:pixelated;width:203px;height:111px")],
+        [tiny("image-rendering:pixelated;left:60.4px;top:30.6px;width:180.3px")],
+        [tiny("image-rendering:pixelated;width:5px;height:3px")],
+        [tiny(`image-rendering:pixelated;${ALL};opacity:.5`)],
+        [tiny("image-rendering:pixelated;object-fit:contain;background:#0cc"), true],
+        [tiny("image-rendering:pixelated;border-radius:30px"), true],
+        [tiny("image-rendering:pixelated;scale:.7;translate:3.5px 2px"), true],
+        [
+          tiny(
+            "image-rendering:pixelated",
+            "overflow:hidden;position:absolute;inset:0 150px 60px 0",
+          ),
+        ],
+      ],
+      "is in a drawing": [
+        [drawing("", inDrawing())],
+        [drawing("", inDrawing(), "background:#fc0;border:6px solid #408;padding:5px")],
+        [drawing("", inDrawing(), "display:block;margin:20px")],
+        [drawing("", inDrawing(), "position:absolute;left:30px;top:20px")],
+        [drawing("", inDrawing(ALL))],
+        [drawing("", inDrawing("opacity:.5"), "opacity:.6")],
+        [drawing("", `<g opacity=".5">${inDrawing()}</g>`)],
+        [drawing("", inDrawing("visibility:hidden"))],
+        [drawing("", `<g visibility="hidden">${inDrawing()}</g>`)],
+        [drawing("", `<g display="none">${inDrawing()}</g>`)],
+        // As large as the drawing makes it.
+        [drawing('viewBox="0 0 140 80"', inDrawing()), true],
+        [drawing('viewBox="0 0 560 80" preserveAspectRatio="none"', inDrawing()), true],
+        [drawing("", `<g transform="translate(20 10) scale(.8)">${inDrawing()}</g>`), true],
+        [drawing('viewBox="0 0 140 80"', inDrawing(ALL)), true],
+        [drawing('viewBox="0 0 140 80"', inDrawing("image-rendering:pixelated")), true],
+        // Cut off by what it is in there.
+        [drawing("", inDrawing("", 'width="70" height="50"'))],
+        [drawing('viewBox="0 0 140 80"', inDrawing("", 'width="70" height="50"')), true],
+        [drawing("", inDrawing("", 'width="70" height="50" style="overflow:visible"'))],
+        [drawing("", inDrawing("position:absolute;left:30px;top:9px", 'width="70" height="50"'))],
+        [drawing("", inDrawing("position:fixed;left:30px;top:9px", 'width="70" height="50"'))],
+        [drawing("", inDrawing("width:400px;height:300px", 'width="400" height="300"'))],
+        [
+          drawing(
+            "",
+            inDrawing("width:400px;height:300px", 'width="400" height="300"'),
+            "border:6px solid #408;padding:5px;border-radius:30px",
+          ),
+          true,
+        ],
+        [
+          drawing(
+            "",
+            inDrawing("width:400px;height:300px", 'width="400" height="300"'),
+            "overflow:visible",
+          ),
+        ],
+        [drawing("", `<svg x="20" y="10" width="60" height="40">${inDrawing()}</svg>`)],
+        // Below or over what is in the drawing with it, and what is around that.
+        [drawing("", `<path d="M0 0h90v60h-90z"/>${inDrawing()}`)],
+        [drawing("", `${inDrawing()}<path d="M0 0h90v60h-90z"/>`)],
+        [
+          drawing(
+            "",
+            `<defs><path d="M0 0h9v9z"/></defs>${inDrawing()}<path d="M0 0h90v60h-90z"/>`,
+          ),
+        ],
+        [
+          `<p style="margin:0;height:60px;background:#fc0"></p>${drawing("", inDrawing(), "margin-top:-30px")}`,
+        ],
+        [
+          `${drawing("", inDrawing())}<b style="position:absolute;left:0;top:0;width:60px;height:60px;background:#fc0"></b>`,
+        ],
+        [
+          `<b style="position:absolute;left:0;top:0;width:60px;height:60px;background:#fc0"></b>${drawing("", inDrawing(), "position:absolute;left:9px")}`,
+        ],
+      ],
       "is below the page with all of that": [
         [
           alone(`${ALL};border-radius:20px`) +
@@ -1017,6 +1134,193 @@ test.describe("capture", () => {
       expect(pictures[0]).toBe(await still.call<string>("picture"));
       await plain.seek(30);
       expect(pictures[1]).toBe(await plain.call<string>("picture"));
+    });
+
+    test("comes and goes with the frames", async ({ page }) => {
+      test.slow();
+      const pages = {
+        "keyframes of its own": alone("animation:come 1s linear both"),
+        "keyframes around it": alone("", "animation:come 1s linear both"),
+        code: `${alone(ALL)}<script>aq.frame((seconds) => {
+          document.querySelector("canvas").style.visibility = seconds < 0.5 ? "hidden" : "";
+        })</script>`,
+        "a class": `${alone("")}<style>.off canvas{visibility:hidden}</style><script>
+          aq.frame((seconds) => document.body.classList.toggle("off", seconds < 0.5))</script>`,
+        // The time one takes is in it before it changes, or comes along with the change.
+        "a transition": `<style>canvas{transition:all .1s}.off{visibility:hidden}</style>${alone(SEEN)}<script>
+          aq.frame((seconds) => document.querySelector("canvas").classList.toggle("off", seconds >= 0.45))</script>`,
+        "a transition that comes with it": `<style>.off{visibility:hidden;transition:visibility 0s .1s}</style>${alone(SEEN)}<script>
+          aq.frame((seconds) => document.querySelector("canvas").classList.toggle("off", seconds >= 0.45))</script>`,
+      };
+      const keyframes = `@keyframes come{0%,49%{visibility:hidden}50%,100%{visibility:visible}}`;
+      for (const [name, content] of Object.entries(pages)) {
+        for (const frames of [[28], [20, 28, 35]]) {
+          const style = `body{background:#eee}${keyframes}`;
+          await expectAsInBrowser(page, style, content, { name: `${name}, ${frames}`, frames });
+        }
+        // A transition goes by what was there before, and on a way back that is something else.
+        if (name.startsWith("a transition")) continue;
+        // Also back and forth in one scene.
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>body{background:#eee}${keyframes}</style>${content}`,
+        );
+        const pictures: string[] = [];
+        for (const frame of [10, 50, 10, 50]) {
+          await scene.seek(frame);
+          pictures.push(await scene.call<string>("picture"));
+        }
+        expect(pictures[0], name).toBe(pictures[2]);
+        expect(pictures[1], name).toBe(pictures[3]);
+        expect(pictures[0], name).not.toBe(pictures[1]);
+        await scene.call("close");
+      }
+    });
+
+    test("has the `visibility` that the scene gave it for its code", async ({ page }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><canvas></canvas><canvas style="visibility:hidden"></canvas><script>
+          window.read = [];
+          aq.frame(() => window.read.push([...document.querySelectorAll("canvas")]
+            .map((one) => getComputedStyle(one).visibility).join()));</script>`,
+      );
+      for (const frame of [1, 2, 3]) await scene.seek(frame);
+      const read = await scene.read(() => (window as unknown as { read: string[] }).read);
+      expect(read.length).toBeGreaterThan(2);
+      expect(new Set(read)).toEqual(new Set(["visible,hidden"]));
+    });
+
+    test.describe("goes by nothing that code of the scene can name or reach", () => {
+      const DRAW = `const painter = document.querySelector("canvas").getContext("2d");
+        aq.frame((seconds) => {
+          painter.fillStyle = "#e22";
+          painter.fillRect(0, 0, 120, 80);
+          painter.clearRect(seconds * 60, 10, 20, 20);
+        });`;
+      const pictures = async (page: Page, code: string, head = "") => {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><head><script>${head}</script></head><body style="background:#eee">
+          <canvas width="120" height="80" style="${AT};${SEEN}"></canvas>
+          <script>${code}</script><script>${DRAW}</script>`,
+        );
+        const found: string[] = [];
+        for (const frame of [1, 2, 3, 4, 5, 30]) {
+          await scene.seek(frame);
+          // What an image starts may take until after the picture.
+          await page.waitForTimeout(50);
+          found.push(await scene.call<string>("picture"));
+        }
+        const ran = await scene.read(() => (window as unknown as { ran?: number }).ran ?? 0);
+        await scene.call("close");
+        return { found, ran };
+      };
+      const names = {
+        "a class": `class Animation { constructor(canvas) { this.context = canvas.getContext("2d"); } }`,
+        "a constant": `const Animation = { speed: 1 };`,
+        "a function": `function Animation(options) { this.speed = options.speed; }`,
+        "another class": `class KeyframeEffect { constructor(from) { this.from = from.x; } }`,
+      };
+      for (const [name, code] of Object.entries(names)) {
+        test(`has ${name} with that name`, async ({ page }) => {
+          const { found: wanted } = await pictures(page, "");
+          expect((await pictures(page, code)).found).toEqual(wanted);
+          expect((await pictures(page, "", code)).found, "in the head").toEqual(wanted);
+        });
+      }
+      // This runs whenever the image is there, also between reading the page and drawing it.
+      const onload = (what: string) => `window.ran = 0;
+        aq.frame(() => {
+          for (let at = 0; at < 5; at += 1) {
+            const image = new Image();
+            image.onload = async () => { ${what}; window.ran += 1; };
+            image.src = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='" + (at + 1) + "' height='1'/>";
+          }
+        });`;
+      const all = "for (const one of document.getAnimations())";
+      const reaches = {
+        cancel: onload(`${all} one.cancel()`),
+        commitStyles: onload(`${all} one.commitStyles()`),
+        "its own": onload(
+          `for (const one of document.querySelector("canvas").getAnimations()) one.cancel()`,
+        ),
+        finished: onload(
+          `await Promise.all(document.body.getAnimations({ subtree: true }).map((one) => one.finished))`,
+        ),
+      };
+      for (const [name, code] of Object.entries(reaches)) {
+        test(`calls for ${name} while a picture is made`, async ({ page }) => {
+          const { found: wanted } = await pictures(page, "");
+          const { found, ran } = await pictures(page, code);
+          expect(ran).toBe(30);
+          expect(found).toEqual(wanted);
+        });
+      }
+    });
+
+    test("still tells code of the scene about its own animations", async ({ page }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html><canvas></canvas><script>
+          const canvas = document.querySelector("canvas");
+          const own = canvas.animate({ opacity: [0, 1] }, 9000);
+          window.finds = () => [document, document.body, canvas].map((one) => {
+            const found = one.getAnimations({ subtree: true });
+            return found.length === 1 && found[0] === own;
+          });</script>`,
+      );
+      await scene.seek(3);
+      const finds = () => (window as unknown as { finds: () => boolean[] }).finds();
+      expect(await scene.read(finds)).toEqual([true, true, true]);
+    });
+
+    test("is all there for code that waits until it is on the screen", async ({ page }) => {
+      const scene = await pageScene(
+        page,
+        `<!doctype html>${alone(ALL)}<script>
+          window.seen = [];
+          new IntersectionObserver((all) => window.seen.push(all[0].intersectionRatio))
+            .observe(document.querySelector("canvas"));</script>`,
+      );
+      await scene.seek(1);
+      const seen = () => (window as unknown as { seen: number[] }).seen;
+      await expect.poll(() => scene.read(seen)).toEqual([1]);
+    });
+
+    test("says nothing about one that is hidden", async ({ page }) => {
+      const said = async (style: string) => {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><div style="position:absolute;inset:0;background:#0f0"></div>
+          <canvas width="300" height="200" style="${AT};filter:blur(2px);${style}"></canvas>
+          <canvas data-aq-layer="back" width="300" height="200" style="${AT};${style}"></canvas>
+          <div style="${AT};width:9px;height:9px;background:#00f"></div>${PAINT}`,
+        );
+        await scene.seek(1);
+        return (await scene.problems()).map(({ code }) => code).toSorted();
+      };
+      expect(await said("")).toEqual(["canvas-hidden", "canvas-layer", "canvas-style"]);
+      expect(await said("visibility:hidden")).toEqual([]);
+    });
+
+    test("says when something of its drawing belongs over it", async ({ page }) => {
+      const said = async (content: string) => {
+        const scene = await pageScene(page, `<!doctype html>${drawing("", content)}`);
+        await scene.seek(1);
+        return (await scene.problems()).map(({ code }) => code);
+      };
+      const PATH = `<path d="M0 0h90v60h-90z"/>`;
+      expect(await said(`${PATH}${inDrawing()}${PATH}`)).toEqual(["canvas-layer"]);
+      expect(await said(`${PATH}${inDrawing()}<path d="M200 0h9v9h-9z"/>`)).toEqual([]);
+      const all = (what: string) => `<rect width="100%" height="100%" ${what}/>`;
+      const marked = inDrawing().replace("<canvas", '<canvas data-aq-layer="back"');
+      expect(await said(all("") + marked)).toEqual(["canvas-hidden"]);
+      expect(await said(all('fill-opacity=".5"') + marked)).toEqual([]);
+      const turned = 'width="140" height="100" transform="rotate(9)"';
+      expect(await said(inDrawing("", turned))).toEqual(["canvas-style"]);
+      const turning = `<animateTransform attributeName="transform" type="rotate" from="0" to="90" dur="1s"/>`;
+      expect(await said(`<g>${turning}${inDrawing()}</g>`)).toEqual(["canvas-style"]);
     });
 
     test("is not said to cover what is only over a part that is cut off", async ({ page }) => {

@@ -89,8 +89,9 @@ three 的附加模块，路径都以 `three/addons/` 开头：
 - 一个 `<canvas>` 之前没有画别的东西，也就是文字、图片和有背景的元素都在它上面，它就放在后面。粒子背景加标题的页面，把 canvas 写在前面，标题写 `position: relative` 或 `z-index`，不用做别的。前后按 CSS 的规则算，和浏览器里看到的一样：`position: absolute` 的 canvas 会盖住没有定位的文字。
 - 在 `<canvas>` 上写 `data-aq-layer="back"`，就总是放在后面，不管页面怎么写。放在后面的 canvas 在 `body` 的背景上面，`z-index` 为负的内容又在它上面；它在其他元素的背景下面，所以全屏的背景要写在 `body` 上；被别的元素的背景整个盖住时，问题选项卡里有提示 `canvas-hidden`。
 - 其他情况放在前面。这时它盖住了本来在它上面的 HTML，问题选项卡里有提示 `canvas-layer`。canvas 下面垫了一块全屏的背景元素时最容易这样，把背景写到 `body` 上就好。真的要夹在中间的，用 SVG 画，或者把下面那一层也画进 canvas。
+- SVG 的 `foreignObject` 里的 canvas 也照这些规则分前后：SVG 里写在它前面的图形在它下面，写在后面的在它上面。
 - 看的是页面的结构，不看这一帧显示了什么，所以元素淡入淡出时 canvas 的前后不会变。页面超过 2000 个元素时不再判断，没有写 `data-aq-layer` 的都放在前面。
-- 位置、大小、平移、缩放和不透明度（包括外层元素的）照样生效。canvas 自己的边框、内边距、背景、圆角、阴影、轮廓、`object-fit` 和 `object-position`，外层元素的 `overflow` 和圆角，也都和浏览器里一样。
+- 位置、大小、平移、缩放和不透明度（包括外层元素的）照样生效。canvas 自己的边框、内边距、背景、圆角、阴影、轮廓、`object-fit` 和 `object-position`，外层元素的 `overflow` 和圆角，也都和浏览器里一样。`visibility`（写在它自己或外层元素上）和 `image-rendering` 的 `pixelated`、`crisp-edges` 也是。
 - 滤镜、混合模式、`clip-path`、遮罩、旋转、翻转和 3D 变换对它不起作用，圆角以外的 `corner-shape`、`overflow-clip-margin` 和用 `min()`、`max()` 写的 `object-position` 也是。用了时有提示 `canvas-style`，在 canvas 里面画出来就可以。旋转、翻转或者有 3D 变换时，上一条里的边框、圆角和裁剪也不画。
 - 带背景的外层元素和里面的 canvas 一起淡时，淡到一半，背景会从 canvas 后面透出来。把背景写在 canvas 上就不会。
 

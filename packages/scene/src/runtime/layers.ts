@@ -21,6 +21,8 @@ export interface Painted {
   readonly shows: boolean;
   /** Text and pictures get painted over all backgrounds that are in the flow with them. */
   readonly inline: boolean;
+  /** It keeps its place in the flow, and all that is in it gets painted right there: an `<svg>`. */
+  readonly whole?: boolean;
 }
 
 /** Below what is in the flow, in the flow, and over it: `z-index` of 0 is over it already. */
@@ -31,15 +33,19 @@ type Place = readonly number[];
 
 /** The order of painting of CSS 2.1, appendix E, without floats. `order` is that of the page. */
 function placeOf(element: Painted, order: ReadonlyMap<Painted, number>): Place {
-  const raised: Painted[] = [];
+  const around: Painted[] = [];
   for (let at: Painted | undefined = element; at; at = at.parent) {
     // One that is raised has its place in the nearest stacking context, and passes by all that is
     // raised without being one.
-    if (at.raised && (raised.length === 0 || at.closed)) raised.unshift(at);
+    const passes = around[0]?.raised === true && !at.closed;
+    if (at.raised ? !passes : at.whole) around.unshift(at);
   }
-  const place = raised.flatMap((at) => [at.z ?? 0, order.get(at) as number]);
+  const place = around.flatMap((at) => {
+    const its = order.get(at) as number;
+    return at.raised ? [at.z ?? 0, its] : [IN_FLOW, 1, its];
+  });
   // Its own background comes before all that is in it, also before what is below the flow there.
-  if (raised.at(-1) === element) return [...place, Number.NEGATIVE_INFINITY];
+  if (around.at(-1) === element) return [...place, Number.NEGATIVE_INFINITY];
   return [...place, IN_FLOW, element.inline ? 1 : 0, order.get(element) as number];
 }
 
@@ -101,6 +107,19 @@ interface PaintedElement extends Painted {
   readonly element: Element;
 }
 
+/** Things of an `<svg>` to see, each as a whole. */
+const SHAPES = "path,rect,circle,ellipse,line,polyline,polygon,text,image,use";
+
+/** What of an `<svg>` is only there for other things in it. */
+const UNDRAWN =
+  "defs,symbol,clipPath,mask,marker,pattern,linearGradient,radialGradient,filter,desc,metadata";
+
+/** Whether something is a part of an `<svg>`, and not one itself or HTML that is in one. */
+export const isDrawn = (element: Element) =>
+  element instanceof SVGElement &&
+  element.parentElement instanceof SVGElement &&
+  element.parentElement.localName !== "foreignObject";
+
 const CLEAR = /^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/;
 
 export const isSet = (value: string, unset = "none") => value !== "" && value !== unset;
@@ -150,14 +169,51 @@ const isContext = (style: CSSStyleDeclaration) =>
   isSet(style.mixBlendMode, "normal") ||
   style.isolation === "isolate";
 
+/** Each `<svg>` that has one of these canvases in it. */
+function drawingsAround(canvases: readonly Element[]): ReadonlySet<Element> {
+  const drawings = new Set<Element>();
+  for (const canvas of canvases) {
+    let at = canvas.closest("svg");
+    while (at && !drawings.has(at)) {
+      drawings.add(at);
+      at = at.parentElement?.closest("svg") ?? null;
+    }
+  }
+  return drawings;
+}
+
+/** A part of an `<svg>`: they get painted one after the other, whatever their style says. */
+function drawnPart(element: Element, style: CSSStyleDeclaration, isOpen: boolean) {
+  const holds = element.localName === "foreignObject";
+  const hasPaint = element.matches("image,use") || isSet(style.fill) || isSet(style.stroke);
+  return {
+    z: undefined,
+    raised: false,
+    closed: false,
+    whole: holds,
+    shows: holds
+      ? hasText(element) || hasBox(style)
+      : (element.localName === "svg" && !isOpen) || (element.matches(SHAPES) && hasPaint),
+    inline: true,
+  };
+}
+
 /** All of the page, or undefined when that is too much to look at. */
-function paintedIn(body: HTMLElement): readonly PaintedElement[] | undefined {
+function paintedIn(
+  body: HTMLElement,
+  canvases: readonly Element[],
+): readonly PaintedElement[] | undefined {
+  /** Those to look into. Any other is a picture, and nothing goes between its parts. */
+  const open = drawingsAround(canvases);
   const known = new Map<Element, PaintedElement>();
   const all: PaintedElement[] = [];
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, (node) => {
     const element = node as Element;
     const inside = element.parentElement?.closest("svg,canvas,picture,math,object") ?? null;
-    if (inside && body.contains(inside)) return NodeFilter.FILTER_REJECT;
+    if (inside && !open.has(inside) && body.contains(inside)) return NodeFilter.FILTER_REJECT;
+    if (inside && isDrawn(element) && element.closest(`text,${UNDRAWN}`) !== null) {
+      return element.localName === "text" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
     return element.matches(UNPAINTED) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
   });
   while (walker.nextNode()) {
@@ -166,21 +222,33 @@ function paintedIn(body: HTMLElement): readonly PaintedElement[] | undefined {
     const container = element.parentElement as Element;
     const parent = known.get(container);
     const style = getComputedStyle(element);
+    const isOpen = open.has(element);
+    if (isDrawn(element)) {
+      const part: PaintedElement = { element, parent, ...drawnPart(element, style, isOpen) };
+      known.set(element, part);
+      all.push(part);
+      continue;
+    }
     const positioned = style.position !== "static";
     const z = style.zIndex === "auto" ? undefined : Number(style.zIndex);
     const ordered =
       z !== undefined && (positioned || /flex|grid/.test(getComputedStyle(container).display));
     const context = isContext(style);
-    const content = element.matches(PICTURES) || hasText(element) || element.shadowRoot !== null;
-    const inline = content || element.localName === "canvas";
+    const isCanvas = element.localName === "canvas";
+    const content =
+      !isOpen && (element.matches(PICTURES) || hasText(element) || element.shadowRoot !== null);
+    const inline = content || isCanvas;
+    const raised = positioned || ordered || context;
     const painted: PaintedElement = {
       element,
       parent,
       z: ordered ? z : undefined,
-      raised: positioned || ordered || context,
-      closed: ordered || context || /fixed|sticky/.test(style.position),
-      shows: content || hasBox(style) || hasPseudo(element),
+      raised,
+      closed: ordered || context || (isOpen && raised) || /fixed|sticky/.test(style.position),
+      // The page never has any of a canvas to see, also of one that is hidden and not drawn at all.
+      shows: !isCanvas && (content || hasBox(style) || hasPseudo(element)),
       inline,
+      whole: isOpen,
     };
     known.set(element, painted);
     all.push(painted);
@@ -194,7 +262,15 @@ function paintedIn(body: HTMLElement): readonly PaintedElement[] | undefined {
 export const nameOf = (canvas: Element) => (canvas.id === "" ? "" : `#${canvas.id}`);
 
 /** Whether something is turned, or the other way around: more than put elsewhere and made larger. */
-export function isTurned({ transform, rotate, scale }: CSSStyleDeclaration): boolean {
+export function isTurned(
+  { transform, rotate, scale }: CSSStyleDeclaration,
+  element?: Element,
+): boolean {
+  // Animations in an `<svg>` turn something without a word of that in its style.
+  if (element instanceof SVGForeignObjectElement) {
+    const { b = 0, c = 0, a = 1, d = 1 } = element.getScreenCTM() ?? {};
+    if (Math.abs(b) > 1e-6 || Math.abs(c) > 1e-6 || a < 0 || d < 0) return true;
+  }
   if (isSet(rotate) && Number.parseFloat(rotate) !== 0) return true;
   if (isSet(scale) && scale.includes("-")) return true;
   if (!isSet(transform)) return false;
@@ -210,7 +286,7 @@ function losesStyle(canvas: Element, body: Element): boolean {
     // How the body is blended goes for its canvases as well, see `startCapture`.
     const blended = at !== body && isSet(mixBlendMode, "normal");
     if (isFiltered(style) || isClipped(style) || blended || isSet(maskImage)) return true;
-    if (isTurned(style)) return true;
+    if (isTurned(style, at)) return true;
   }
   return false;
 }
@@ -244,9 +320,17 @@ function isSolid(style: CSSStyleDeclaration): boolean {
   );
 }
 
+/** The same for a `<rect>` in an `<svg>`: that has a fill for it. */
+const isFilled = (element: Element, { fill, fillOpacity, rx, ry }: CSSStyleDeclaration) =>
+  element.localName === "rect" &&
+  fill.startsWith("rgb(") &&
+  Number(fillOpacity) === 1 &&
+  !/[1-9]/.test(`${rx} ${ry}`);
+
 /** Whether an element leaves nothing to see of a canvas below it. */
 function hides(element: Element, area: ReturnType<AreaOf>, body: Element): boolean {
-  if (!isSolid(getComputedStyle(element))) return false;
+  const style = getComputedStyle(element);
+  if (!isSolid(style) && !isFilled(element, style)) return false;
   if (!element.checkVisibility({ visibilityProperty: true })) return false;
   for (let at: Element | null = element; at && at !== body; at = at.parentElement) {
     if (Number(getComputedStyle(at).opacity) < 0.99) return false;
@@ -281,7 +365,7 @@ export function canvasesInFront(
   canvases: readonly HTMLCanvasElement[],
 ): readonly HTMLCanvasElement[] {
   const others = canvases.filter((canvas) => !saysBack(canvas));
-  const elements = others.length > 0 ? paintedIn(body) : undefined;
+  const elements = others.length > 0 ? paintedIn(body, others) : undefined;
   if (!elements) return others;
   const wanted = new Set<Element>(others);
   const found = elements.filter(({ element }) => wanted.has(element));
@@ -303,7 +387,7 @@ export function layersIn(
   const own = canvases.filter(saysBack);
   const others = canvases.filter((canvas) => !saysBack(canvas));
   const matters = others.length > 0 || own.length > 1;
-  const elements = matters || pictures % LOOK_EVERY === 0 ? paintedIn(body) : undefined;
+  const elements = matters || pictures % LOOK_EVERY === 0 ? paintedIn(body, canvases) : undefined;
   pictures += 1;
   if (!elements) return { back: own, front: others };
   const wanted = new Set<Element>(canvases);

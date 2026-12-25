@@ -374,7 +374,11 @@ const rectOf = ({ x, y, width, height }: DOMRect): SceneRect => ({
   height: round(height),
 });
 
-export function measureTexts(root: Element | null = document.body): {
+/** With canvases of the page, which ones the scene hid is something that their style may not say. */
+export function measureTexts(
+  isHiddenCanvas: (canvas: Element) => boolean = () => false,
+  root: Element | null = document.body,
+): {
   readonly texts: SceneText[];
   readonly more: boolean;
 } {
@@ -435,7 +439,11 @@ export function measureTexts(root: Element | null = document.body): {
     block.boxes.push(...boxes);
   }
   const visible = [...root.querySelectorAll("canvas")].filter(
-    (canvas) => canvas.width > 0 && canvas.height > 0 && around.of(canvas).opacity > 0.5,
+    (canvas) =>
+      canvas.width > 0 &&
+      canvas.height > 0 &&
+      around.of(canvas).opacity > 0.5 &&
+      !isHiddenCanvas(canvas),
   );
   const canvases = canvasesInFront(document.body, visible).map((one) =>
     one.getBoundingClientRect(),

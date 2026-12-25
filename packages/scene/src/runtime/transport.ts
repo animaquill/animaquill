@@ -10,6 +10,8 @@ export interface Walkable {
 }
 
 export interface TransportHooks {
+  /** Time is about to move, and code of the project runs for that. */
+  leaves(): void;
   /** Goes on once everything that was waiting to be heard by now has been. */
   turn(): Promise<void>;
   /** The first frame of a `seek` got there. Goes on until what is on it is ready to be seen. */
@@ -166,6 +168,7 @@ export class Transport {
           }
           const wanted = this.#wanted;
           if (wanted > this.#clock.position) {
+            this.#hooks.leaves();
             await this.#clock.step(wanted);
             this.#hooks.walked(this.#clock.position);
           } else if (wanted === this.#clock.position || this.#clock.rewind(wanted)) {

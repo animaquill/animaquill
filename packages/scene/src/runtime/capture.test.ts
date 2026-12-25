@@ -3,7 +3,7 @@ import type { ScenePicture } from "../protocol.ts";
 import { startCapture } from "./capture.ts";
 import type { layersIn } from "./layers.ts";
 import type { BodyEffects, RootEffects } from "./page-effects.ts";
-import type { partBackground, partGround, Stage } from "./stage.ts";
+import type { Cover, partBackground, partGround, Stage } from "./stage.ts";
 
 function setup({
   canCapture = true,
@@ -31,8 +31,9 @@ function setup({
   const nested: unknown[] = [canvas];
   vi.stubGlobal("document", { getElementsByTagName: () => nested });
   vi.stubGlobal("innerWidth", 1920);
-  vi.stubGlobal("getComputedStyle", (element: { opacity?: string }) => ({
-    opacity: element.opacity ?? "1",
+  vi.stubGlobal("getComputedStyle", (element: Record<string, string | undefined>) => ({
+    opacity: element["opacity"] ?? "1",
+    visibility: element["visibility"] ?? "visible",
   }));
   const sent: ScenePicture[] = [];
   const reported: string[] = [];
@@ -56,6 +57,7 @@ function setup({
   }));
   const lay = vi.fn<typeof partGround>();
   const part = vi.fn<typeof partBackground>((_, how) => how !== undefined);
+  const cover = { lift: vi.fn<Cover["lift"]>(), drop: vi.fn<Cover["drop"]>() };
   const capture = startCapture(
     { canvas, body, ground, behind, page, resize, boxes: [] } as unknown as Stage,
     {
@@ -69,6 +71,7 @@ function setup({
       lay,
       part,
       boxed: () => undefined,
+      coverOf: () => cover,
       bodyOf: () => ({
         opacity: 1,
         blend: "source-over",
@@ -106,6 +109,7 @@ function setup({
     ground,
     behind,
     page,
+    cover,
     drawn,
     below,
     layers,
@@ -300,6 +304,41 @@ describe("taking a picture", () => {
       expect(order(context.drawElementImage as never)).toBeLessThan(order(context.drawImage));
       // There is nothing wrong with a canvas by itself, only with what it covers, see `layersIn`.
       expect(reported).toEqual([]);
+    });
+
+    it("draws none that is hidden, and says nothing about it", async () => {
+      const { capture, context, nested, paint, layers } = setup();
+      const shown = inner({});
+      nested.push(
+        inner({}, { visibility: "hidden" }),
+        shown,
+        inner({}, { visibility: "collapse" }),
+      );
+      const taking = capture?.take(7);
+      paint();
+      await taking;
+      expect(context.drawImage.mock.calls.map(([what]) => what)).toEqual([shown]);
+      expect(layers.mock.calls[0]?.[1]).toEqual([shown]);
+    });
+
+    it("covers all of them from when it read them until code runs again", async () => {
+      const { capture, nested, canvas, paint, cover } = setup();
+      const [shown, gone] = [inner({}), inner({}, { visibility: "hidden" })];
+      nested.push(shown, gone);
+      const taking = capture?.take(7);
+      expect(cover.lift).toHaveBeenCalledTimes(1);
+      expect(cover.drop).toHaveBeenCalledWith([shown]);
+      expect(nested).toContain(canvas);
+      expect(capture?.hides(gone as never)).toBe(true);
+      expect(capture?.hides(shown as never)).toBe(false);
+      // Not while the browser has yet to paint: they would be in the picture twice.
+      capture?.release();
+      expect(cover.lift).toHaveBeenCalledTimes(1);
+      paint();
+      await taking;
+      capture?.release();
+      expect(cover.lift).toHaveBeenCalledTimes(2);
+      expect(cover.drop).toHaveBeenCalledTimes(1);
     });
 
     it("draws one that belongs below the page between that and its background", async () => {

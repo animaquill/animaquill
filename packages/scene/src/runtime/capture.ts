@@ -2,7 +2,14 @@ import type { ScenePicture } from "../protocol.ts";
 import { boxOf, type CanvasBox, type Clip, type Cutting } from "./canvas-box.ts";
 import { layersIn, nameOf, type CanvasLayers } from "./layers.ts";
 import { bodyEffects, rootEffects, type BodyEffects, type RootEffects } from "./page-effects.ts";
-import { makeBoxes, partBackground, partGround, type PixelSize, type Stage } from "./stage.ts";
+import {
+  makeBoxes,
+  makeCover,
+  partBackground,
+  partGround,
+  type PixelSize,
+  type Stage,
+} from "./stage.ts";
 
 /**
  * How long a picture waits for the browser to paint. A frame that is hidden gets no paint at all,
@@ -63,6 +70,10 @@ export interface Capture {
   take(frame: number): Promise<void>;
   /** From the next paint on, pictures have this size. Takes none by itself. */
   resize(size: PixelSize): void;
+  /** Code of the scene is about to run: it finds its canvases as it left them. */
+  release(): void;
+  /** Whether the scene had this canvas hidden in the last picture. Its style does not say so. */
+  hides(canvas: Element): boolean;
 }
 
 /**
@@ -89,6 +100,7 @@ export function startCapture(
     bodyOf = bodyEffects,
     rootOf = rootEffects,
     boxed = boxOf,
+    coverOf = makeCover,
   } = {},
 ): Capture | undefined {
   const { canvas, body, page, ground, behind, resize } = stage;
@@ -111,12 +123,19 @@ export function startCapture(
     run?.();
   });
 
+  const cover = coverOf();
+  /** The canvases that the scene hid from the last picture, and all others. */
+  let hidden: ReadonlySet<Element> = new Set();
+  let seen: readonly HTMLCanvasElement[] = [];
+
   /** The canvases of the page that have something to draw. */
   const canvasesNow = () => {
     // This list is kept up to date by the browser, so a frame only pays for the canvases there are.
-    const all = [...document.getElementsByTagName("canvas")];
-    return all.filter((nested) => {
-      if (nested === canvas || nested.width === 0 || nested.height === 0) return false;
+    const all = [...document.getElementsByTagName("canvas")].filter((nested) => nested !== canvas);
+    hidden = new Set(all.filter((nested) => getComputedStyle(nested).visibility !== "visible"));
+    seen = all.filter((nested) => !hidden.has(nested));
+    return seen.filter((nested) => {
+      if (nested.width === 0 || nested.height === 0) return false;
       const { width, height } = nested.getBoundingClientRect();
       return width > 0 && height > 0;
     });
@@ -164,7 +183,7 @@ export function startCapture(
   const drawBoxed = (nested: HTMLCanvasElement, box: Boxed, scale: number, under: boolean) => {
     const opacity = opacityOf(nested);
     if (opacity === 0) return;
-    const { element, layered, around, content, pixels } = box;
+    const { element, layered, around, content, pixels, sharp } = box;
     // What is see-through as one cannot be drawn part by part on what is there.
     const apart = layered && opacity < 1 ? putAside() : undefined;
     const drawPixels = () => {
@@ -173,6 +192,7 @@ export function startCapture(
       if (content) cut(content, scale);
       const [width, height] = [pixels.right - pixels.left, pixels.bottom - pixels.top];
       const [x, y] = [pixels.left * scale, pixels.top * scale];
+      if (sharp) context.imageSmoothingEnabled = false;
       context.drawImage(nested, x, y, width * scale, height * scale);
       context.restore();
     };
@@ -347,7 +367,10 @@ export function startCapture(
   /** Whether the canvas holds what the document shows now. */
   const drawn = () =>
     new Promise<boolean>((resolve) => {
+      // The browser paints none of the canvases, and they still say what the scene has for them.
+      cover.lift();
       const arranged = arrange();
+      cover.drop(seen);
       onPaint = () => {
         try {
           draw(arranged);
@@ -384,5 +407,10 @@ export function startCapture(
     resize: (wanted) => {
       size = wanted;
     },
+    release: () => {
+      // One that is still waiting for the browser would have the canvases twice.
+      if (!onPaint) cover.lift();
+    },
+    hides: (nested) => hidden.has(nested),
   };
 }

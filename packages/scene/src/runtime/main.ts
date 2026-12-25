@@ -28,6 +28,7 @@ import { sealRealm } from "./seal.ts";
 import {
   describeDocument,
   enterStage,
+  keepCoversUnseen,
   keepDrawings,
   keepFocusAway,
   keepHistory,
@@ -373,8 +374,10 @@ const fps = scene.fps.num / scene.fps.den;
 let lastProgress = 0;
 
 const transport = new Transport(clock, {
+  leaves: () => capture?.release(),
   turn: nextTurn,
   arrived: async () => {
+    capture?.release();
     runFrameCallbacks();
     animations.sync();
     // What the clip says about elements comes last, so that it wins over code and animations.
@@ -461,7 +464,7 @@ function onMessage(event: MessageEvent<ToScene>): void {
       // What the page laid out for the frame it is on: nothing of it runs for this.
       let measured: SceneLook = { texts: [], more: false };
       try {
-        measured = measureTexts();
+        measured = measureTexts((canvas) => capture?.hides(canvas) === true);
         if (data.boxes) measured = { ...measured, boxes: measureBoxes() };
       } catch (error) {
         reportError(error);
@@ -613,6 +616,7 @@ async function main(): Promise<void> {
   installTime(clock);
   keepHistory();
   keepDrawings();
+  keepCoversUnseen();
   keepFocusAway(() => problems.report({ kind: "api", code: "focus" }));
   warnAboutTopLayer((api) => problems.report({ kind: "api", code: "top-layer", target: api }));
 

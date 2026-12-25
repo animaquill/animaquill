@@ -40,6 +40,7 @@ function setup(
   const broken: unknown[] = [];
   const walked: number[] = [];
   const hooks: TransportHooks = {
+    leaves: () => {},
     turn: options.turn ?? (() => Promise.resolve()),
     arrived: options.arrived ?? (() => Promise.resolve()),
     retake: options.retake ?? (() => Promise.resolve()),

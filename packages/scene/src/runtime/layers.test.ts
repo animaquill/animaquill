@@ -54,6 +54,23 @@ describe("where a canvas goes", () => {
     ]);
   });
 
+  it("stays in its place in the flow with an `<svg>` that it is in", () => {
+    const svg = part("svg", { whole: true, shows: false });
+    const holder = part("holder", { parent: svg, whole: true, shows: false });
+    const canvas = part("canvas", { parent: holder, ...positioned });
+    const [before, after] = [part("before", { parent: svg }), part("after", { parent: svg })];
+    expect(isBack([svg, holder, canvas, after])).toBe(true);
+    expect(placed([svg, before, holder, canvas])).toEqual([
+      { canvas: "canvas", back: false, covers: [] },
+    ]);
+    expect(placed([svg, before, holder, canvas, after])).toEqual([
+      { canvas: "canvas", back: false, covers: ["after"] },
+    ]);
+    // What is positioned goes over all of it, whatever has a place of its own in there.
+    expect(isBack([part("title", positioned), svg, holder, canvas])).toBe(true);
+    expect(isBack([part("text"), svg, holder, canvas])).toBe(false);
+  });
+
   it("names what it covers when it belongs in between", () => {
     const page = [part("card"), part("canvas", positioned), part("title", positioned)];
     expect(placed(page)).toEqual([{ canvas: "canvas", back: false, covers: ["title"] }]);
