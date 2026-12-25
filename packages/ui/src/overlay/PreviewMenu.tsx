@@ -8,7 +8,7 @@ import { clipLabelOf } from "../chat/find.ts";
 import type { ChatRef } from "../chat/refs.ts";
 import type { Anchor } from "../chat/inline/place.ts";
 import type { OverlayPointer } from "./gestures.ts";
-import { boundsOf, clickedClip, elementAt } from "./pick.ts";
+import { boundsOf, clickedClip, elementAt, isOnGroup } from "./pick.ts";
 import type { SceneElement } from "./scene-of.ts";
 
 /**
@@ -46,7 +46,7 @@ export function usePreviewMenu(stage: RefObject<HTMLElement | null>) {
     const element = elementAt(scene, pointer, hovered, overlay.isTouch);
     // Nothing can be pointed at while it plays, so that is no way to select nothing either.
     const { playing, selection } = timeline.getSnapshot();
-    if (!playing) {
+    if (!playing && !isOnGroup(scene, hovered)) {
       if (clip === undefined) timeline.clearSelection();
       else if (!selection.has(clip)) timeline.selectOnly(clip);
       overlay.focusOn(element);

@@ -12,7 +12,7 @@ import { useWorkbench } from "../app/context.ts";
 import { aiMarkOf, aiText } from "../workbench/ai-words.ts";
 import type { Grip, Side } from "./editor.ts";
 import type { BoxSide, OverlayPointer } from "./gestures.ts";
-import { paintOverlay, readOverlayTheme, type OverlayTheme } from "./paint.ts";
+import { outlinedIn, paintOverlay, readOverlayTheme, type OverlayTheme } from "./paint.ts";
 import { boundsOf, elementOf, framedBy } from "./pick.ts";
 import { usePreviewMenu } from "./PreviewMenu.tsx";
 import { TextTypingLayer } from "./TextTypingLayer.tsx";
@@ -32,11 +32,17 @@ function pointerOf(event: MouseEvent, element: HTMLElement): OverlayPointer {
   };
 }
 
+type Corner = Extract<Side, "nw" | "ne" | "se" | "sw">;
+
 /** What a handle is called, for people who cannot see it, and for tests. */
 function nameOf(t: TFunction, grip: Grip): string {
   switch (grip.role) {
     case "scale":
       return t(`overlay.grip.scale.${grip.detail as Side}`);
+    case "scaleAll":
+      return t(`overlay.grip.scaleAll.${grip.detail as Corner}`);
+    case "rotateAll":
+      return t("overlay.grip.rotateAll");
     case "stretch":
       return t(`overlay.grip.stretch.${grip.detail as BoxSide}`);
     case "width":
@@ -138,7 +144,9 @@ export function PreviewOverlay() {
   });
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (event.button !== 0) return;
+    // Another finger is not there to drag: what the first one holds goes back.
+    if (!event.isPrimary) overlay.cancel();
+    if (event.button !== 0 || !event.isPrimary) return;
     const { currentTarget } = event;
     if (typing.getSnapshot()) {
       // A press beside the text ends typing, and the text stays selected with its handles.
@@ -154,6 +162,7 @@ export function PreviewOverlay() {
   };
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!event.isPrimary) return;
     const { currentTarget } = event;
     const pointer = pointerOf(event, currentTarget);
     if (overlay.isDragging) {
@@ -174,9 +183,7 @@ export function PreviewOverlay() {
       return;
     }
     if (event.key !== "Escape") return;
-    // One thing at a time: what is in people's hands first, then what is selected in a scene.
-    if (overlay.isDragging) overlay.cancel();
-    else if (!overlay.undo() && !overlay.focus.leave()) return;
+    if (!overlay.escape()) return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -184,6 +191,8 @@ export function PreviewOverlay() {
   const { scene } = snapshot;
   const target = scene.target;
   const targetBox = target && boundsOf(target.corners);
+  const group = scene.marks.find((mark) => mark.kind === "group");
+  const groupBox = group && boundsOf(group.corners);
   // What the pointer is on, unless it is in the list below anyway.
   const hovered = snapshot.dragging ?? snapshot.hovered;
   const element = elementOf(scene, hovered);
@@ -194,9 +203,7 @@ export function PreviewOverlay() {
       ref={area}
       className={styles.overlay}
       // Which clips have an outline now, for the browser tests.
-      data-outlined={scene.marks
-        .flatMap((mark) => (mark.kind === "outline" ? [mark.clip] : []))
-        .join(" ")}
+      data-outlined={outlinedIn(snapshot).join(" ")}
     >
       <canvas
         ref={canvas}
@@ -206,7 +213,8 @@ export function PreviewOverlay() {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => {
-          if (event.button === 0) overlay.release(pointerOf(event, event.currentTarget));
+          if (event.button === 0 && event.isPrimary)
+            overlay.release(pointerOf(event, event.currentTarget));
         }}
         onPointerCancel={() => overlay.cancel()}
         onLostPointerCapture={() => overlay.cancel()}
@@ -230,6 +238,17 @@ export function PreviewOverlay() {
               top: targetBox.y,
               width: targetBox.width,
               height: targetBox.height,
+            }}
+          />
+        )}
+        {groupBox && (
+          <li
+            aria-label={t("overlay.group")}
+            style={{
+              left: groupBox.x,
+              top: groupBox.y,
+              width: groupBox.width,
+              height: groupBox.height,
             }}
           />
         )}

@@ -6,6 +6,7 @@ import {
   type ClipPropertyEdit,
   type Point,
   type ProjectStore,
+  type Rect,
 } from "@animaquill/core";
 import { WATCHDOG_RULES } from "@animaquill/scene";
 import { trackClipId } from "../mixer/track-clip.ts";
@@ -16,6 +17,7 @@ import type { GripRole } from "./extension.ts";
 import type { Gesture, OverlayPointer } from "./gestures.ts";
 import { trackBehind } from "./binds.ts";
 import { ObjectFocus, type FocusedObject } from "./focus.ts";
+import { caughtIn, frameBetween, touches, type Caught } from "./marquee.ts";
 import {
   clipsToAsk,
   elementOf,
@@ -23,6 +25,7 @@ import {
   isUnsure,
   pickAt,
   pickInside,
+  startsMarquee,
   wholeHit,
   type Hit,
 } from "./pick.ts";
@@ -47,6 +50,15 @@ export type {
   TextOnPicture,
 } from "./scene-of.ts";
 
+/** A frame that people drag over the picture, to select what it touches. */
+export interface Marquee {
+  readonly frame: Rect;
+  /** Whether what is selected stays so. */
+  readonly adds: boolean;
+  /** What it touches, with what to draw around that. Nothing is selected before they let go. */
+  readonly caught: readonly { readonly clip: string; readonly corners: readonly Point[] }[];
+}
+
 export interface OverlaySnapshot {
   readonly scene: OverlayScene;
   /**
@@ -56,6 +68,7 @@ export interface OverlaySnapshot {
   readonly hovered: string | undefined;
   /** What is being dragged, in the same terms. */
   readonly dragging: string | undefined;
+  readonly marquee?: Marquee | undefined;
 }
 
 /** Moving less than this is a click, as on the timeline. */
@@ -81,6 +94,11 @@ interface Drag {
    * it, as with a finger, that is over nothing before it comes down: it counts once the drag begins.
    */
   readonly inside: string | undefined;
+  /**
+   * It draws a frame to select with, see `startsMarquee`: from `start` to here once it has moved.
+   * Whether it adds to what is selected is up to how it began.
+   */
+  readonly area?: { readonly adds: boolean; to?: OverlayPointer };
   /** What letting go without moving does. */
   readonly click: (() => void) | undefined;
   /**
@@ -346,14 +364,19 @@ export class OverlayEditor {
     const frame = timeline.shownFrame;
     const { selection, playing } = timeline.getSnapshot();
     const adds = this.#adds(pointer);
-    if (!hit) {
-      // There is nothing to press while it plays, and what is selected stays for when it stops.
-      if (playing) return;
-      const click = () => this.#clickBeside(adds);
-      this.#drag = this.#newDrag(pointer, frame, undefined, undefined, click);
+    // There is nothing to press while it plays, and what is selected stays for when it stops.
+    if (!hit && playing) return;
+    const { body } = hit ?? {};
+    if (!hit || startsMarquee(this.getSnapshot().scene, hit)) {
+      // It is selected once people let go: until then this may be a frame around other things.
+      const click = () => {
+        if (body) this.#clickOn(body, pointer, { adds, before: selection, element: undefined });
+        else this.#clickBeside(adds);
+      };
+      const drag = this.#newDrag(pointer, frame, undefined, undefined, click, body?.clip);
+      this.#drag = { ...drag, area: { adds } };
       return;
     }
-    const { body } = hit;
     const pressed = elementOf(this.getSnapshot().scene, hit.what);
     if (body && !body.isReady) {
       if (!adds) timeline.selectOnly(body.clip);
@@ -367,7 +390,7 @@ export class OverlayEditor {
     const click = () => {
       if (body) this.#clickOn(body, pointer, { adds, before: selection, element });
       // A handle is part of the clip that has it, which is selected.
-      else if (adds && hit.grip) timeline.removeFromSelection(hit.grip.clip);
+      else if (adds && hit.grip?.clip !== undefined) timeline.removeFromSelection(hit.grip.clip);
       else if (element) this.#show(element);
     };
     const gesture = this.#beginOf(held, pointer);
@@ -502,6 +525,21 @@ export class OverlayEditor {
     return this.#drag;
   }
 
+  /**
+   * What a drag that begins now holds. Where it was to draw a frame, the scene there can have said
+   * since that there is something of it to take hold of.
+   */
+  #begun(): Drag | undefined {
+    const drag = this.#decided();
+    if (!drag?.area || drag.moved || drag.inside === undefined) return drag;
+    const hit = this.#hitSince(drag.start);
+    if (hit && !startsMarquee(this.getSnapshot().scene, hit)) {
+      this.#drag = undefined;
+      this.#take(drag.start, hit);
+    }
+    return this.#drag;
+  }
+
   drag(pointer: OverlayPointer): void {
     const drag = this.#drag;
     if (!drag || drag.stopped) return;
@@ -553,9 +591,11 @@ export class OverlayEditor {
 
   /**
    * Whether nobody knows yet what a press took hold of, as a scene there still has to say whether it
-   * is clear, or what is in it.
+   * is clear, or what is in it. The same of what a frame touches.
    */
-  #isUnknown({ start, waits, inside }: Drag): boolean {
+  #isUnknown(drag: Drag): boolean {
+    const { start, waits, inside } = drag;
+    if (drag.moved) return this.#caughtBy(drag)?.isUnsure === true;
     if (!waits) return this.#isSilent(inside);
     const { scene } = this.getSnapshot();
     const hit = this.#hitSince(start);
@@ -583,11 +623,17 @@ export class OverlayEditor {
   /** Takes what is held to where the pointer is, by what is known now. */
   #moveTo(pointer: OverlayPointer): void {
     clearTimeout(this.#timer);
-    const drag = this.#decided();
+    const drag = this.#begun();
     if (!drag) return;
     if (!drag.moved) {
       drag.moved = true;
-      this.#takeInside(drag);
+      if (!drag.area) this.#takeInside(drag);
+    }
+    if (drag.area) {
+      drag.area.to = pointer;
+      this.#asks(this.#scenesIn(frameBetween(drag.start, pointer)));
+      this.#changed();
+      return;
     }
     if (!drag.gesture) return;
     const edits = drag.gesture.edits(pointer);
@@ -597,6 +643,36 @@ export class OverlayEditor {
     }
     drag.edits = edits;
     this.#sources.properties.preview(edits, "picture");
+  }
+
+  /**
+   * The scenes that a frame may touch, which have to say what they have there. All of them stay asked
+   * that it came by, as people go back and forth with it.
+   */
+  #scenesIn(frame: Rect): readonly string[] {
+    const { bodies } = this.getSnapshot().scene;
+    const asked = bodies.filter(
+      ({ clip, corners, isScene, isUnseen }) =>
+        this.#over.includes(clip) || (isScene && !isUnseen && touches(corners, frame)),
+    );
+    return asked.map(({ clip }) => clip);
+  }
+
+  /** What the frame that people drag touches, by what is known now. */
+  #caughtBy({ start, area }: Drag, anyway = false): Caught | undefined {
+    if (!area?.to) return undefined;
+    return caughtIn(this.getSnapshot().scene, frameBetween(start, area.to), anyway);
+  }
+
+  /** Selects what a frame touched. One that touched nothing selects nothing, as a click there does. */
+  #selectCaught(clips: readonly string[], adds: boolean): void {
+    const { timeline } = this.#sources;
+    const { selection } = timeline.getSnapshot();
+    if (!adds && clips.length === 0) timeline.clearSelection();
+    // One that has nothing to add leaves everything as it is, also who is selected in a scene.
+    else if (!adds || clips.some((clip) => !selection.has(clip))) {
+      timeline.selectClips(adds ? [...selection, ...clips] : clips);
+    }
   }
 
   /** What a drag changes went away: what it showed goes, and people hear why nothing happened. */
@@ -619,9 +695,19 @@ export class OverlayEditor {
   /** What is held stays where it is now, or it was a click. */
   #letGo(): void {
     const drag = this.#decided();
+    // By what is asked now, which it no longer is once nothing is held.
+    const caught = drag && this.#caughtBy(drag, true);
     this.#drag = undefined;
     this.#set({ dragging: undefined });
     if (!drag || drag.stopped) return;
+    if (drag.area && caught) {
+      this.#selectCaught(
+        caught.bodies.map(({ clip }) => clip),
+        drag.area.adds,
+      );
+      this.#rest();
+      return;
+    }
     const { properties } = this.#sources;
     if (!drag.moved) {
       this.#click(drag);
@@ -642,14 +728,27 @@ export class OverlayEditor {
   /** Whether what is let go waits for an answer, as nobody knows yet what it was on. */
   #postpone(): boolean {
     const drag = this.#drag;
-    if (!drag || drag.moved || !this.#isUnknown(drag)) return false;
+    if (!drag || !this.#isUnknown(drag)) return false;
+    const clips = this.#over;
     this.#drag = undefined;
     this.#set({ dragging: undefined });
-    // A click where nothing shows takes the selection away at once, whatever they say of it later.
-    if (!drag.held && !this.#hitSince(drag.start)) this.#clickBeside(this.#adds(drag.start));
-    this.#late = { drag, doing: this.#doing(), clips: this.#over };
+    if (!drag.held && !drag.moved) {
+      // A click where nothing shows takes the selection away at once, whatever they say of it later,
+      // and one on a background selects that. What of it was clicked can come after.
+      if (drag.area) drag.click?.();
+      else if (!this.#hitSince(drag.start)) this.#clickBeside(this.#adds(drag.start));
+    }
+    this.#late = { drag, doing: this.#doing(), clips };
     this.#wait(drag, () => this.#settle(true));
+    // A frame goes as people let go of it.
+    if (drag.moved) this.#changed();
     return true;
+  }
+
+  /** Nothing is held any more: a finger is over nothing then, and no scene has to say anything. */
+  #rest(): void {
+    if (!this.#pointer) this.#asks([]);
+    this.#changed();
   }
 
   /** The click or the drag that waited counts, if it is known by now what it was on, or `anyway`. */
@@ -658,7 +757,11 @@ export class OverlayEditor {
     if (drag) {
       if (!anyway && this.#isUnknown(drag)) return;
       this.#drag = drag;
-      if (drag.held) this.#moveTo(drag.held);
+      if (drag.held && !drag.moved) {
+        this.#moveTo(drag.held);
+        // A frame only touches things from here on, and their scenes get to say what they have there.
+        if (this.#drag?.area && this.#postpone()) return;
+      }
       this.#letGo();
     }
     // Only now: the scenes there are asked until then, and a click goes by what they said.
@@ -673,11 +776,12 @@ export class OverlayEditor {
 
   /**
    * Whether a drag that was let go still waits, which is then the last thing people did. One that
-   * began where nothing shows is nothing to them.
+   * began where nothing shows is nothing to them, nor is a frame to select with.
    */
   get undoesFirst(): boolean {
     const { drag } = this.#waiting ?? {};
-    return drag?.held !== undefined && this.#hitSince(drag.start) !== undefined;
+    if (drag?.held === undefined || drag.moved) return false;
+    return this.#hitSince(drag.start) !== undefined;
   }
 
   /** Takes that drag back. Gives whether there was one. */
@@ -687,13 +791,39 @@ export class OverlayEditor {
     return undoesFirst;
   }
 
+  /**
+   * Esc, one thing at a time: what is in people's hands or was let go and still waits, then what is
+   * selected in a scene, then the clips. That is the only way to let go of a background, which has no
+   * place beside it to click. Gives whether there was anything.
+   */
+  escape(): boolean {
+    if (this.#drag) {
+      this.cancel();
+      return true;
+    }
+    const { held, moved } = this.#waiting?.drag ?? {};
+    if (held || moved) {
+      this.#dropLate();
+      return true;
+    }
+    if (this.focus.leave()) return true;
+    const { timeline } = this.#sources;
+    const { selection, playing } = timeline.getSnapshot();
+    // As with a click on nothing: what is selected stays for when it stops.
+    if (playing || selection.size === 0) return false;
+    timeline.clearSelection();
+    return true;
+  }
+
   /** Esc, the pointer going somewhere nobody can see, or the playhead moving away from it. */
   cancel(): void {
     if (!this.#drag) return;
     clearTimeout(this.#timer);
+    const { area } = this.#drag;
     this.#drag = undefined;
     this.#sources.properties.cancel();
     this.#set({ dragging: undefined });
+    if (area) this.#rest();
   }
 
   /** Whether people are in the row of the anchor right now, in the properties or the keyframes. */
@@ -790,6 +920,7 @@ export class OverlayEditor {
       focused: picked,
       wasFocusAway: picked !== undefined && picked === this.#away,
       over: this.#late ? [...this.#over, ...this.#late.clips] : this.#over,
+      held: this.#drag?.gesture?.frame,
     };
   }
 
@@ -826,6 +957,8 @@ export class OverlayEditor {
       typing?.getTyped(),
       typing?.getSnapshot()?.clip,
       this.focus.picked,
+      this.#drag?.gesture?.frame,
+      this.#drag?.area?.to,
     ];
     if (
       inputs.length === this.#inputs.length &&
@@ -845,6 +978,18 @@ export class OverlayEditor {
       ? this.#hit(rests, this.inAnchorRow, scene)?.what
       : this.#snapshot.hovered;
     this.#away = scene.isFocusAway ? this.focus.picked : undefined;
-    this.#snapshot = { ...this.#snapshot, scene, hovered };
+    this.#snapshot = { ...this.#snapshot, scene, hovered, marquee: this.#marqueeOn(scene) };
+  }
+
+  /** The frame that people drag over the picture right now, with what it touches there. */
+  #marqueeOn(scene: OverlayScene): Marquee | undefined {
+    const { start, area } = this.#drag ?? {};
+    if (!start || !area?.to) return undefined;
+    const frame = frameBetween(start, area.to);
+    const caught = caughtIn(scene, frame).bodies.map((body) => ({
+      clip: body.clip,
+      corners: body.frame ?? body.corners,
+    }));
+    return { frame, adds: area.adds, caught };
   }
 }

@@ -792,6 +792,120 @@ test.describe("code objects", () => {
     await expectSelected();
   });
 
+  test("a frame dragged over a background takes the small things on it, which move, scale and turn as one", async ({
+    page,
+  }) => {
+    const colored = (color: string) => ({
+      "index.html": `<!doctype html><style>body { margin: 0; background: ${color} }</style>`,
+    });
+    const small = (x: number) => ({ "transform.scale": 0.15, "transform.x": x });
+    await openForScenes(page);
+    const scenes = {
+      back: colored("#234"),
+      a: colored("#e33"),
+      b: colored("#39f"),
+      c: colored("#3b6"),
+    };
+    await importFolder(
+      page,
+      projectFolder(scenes, [
+        { id: "back", scene: "back" },
+        { id: "a", scene: "a", above: 1, properties: small(-500) },
+        { id: "b", scene: "b", above: 2, properties: small(0) },
+        { id: "c", scene: "c", above: 3, properties: small(500) },
+      ]),
+    );
+    await showTab(page, "properties");
+    const { at, per } = await onPicture(page);
+    const expectSelected = (...ids: string[]) =>
+      expect(outlined(page)).toHaveAttribute("data-outlined", ids.join(" "));
+    const shot = (name: string) =>
+      content(page, "preview").screenshot({ path: test.info().outputPath(`${name}.png`) });
+    // The pointer finds them once their scenes have drawn something.
+    for (const [x, name] of [
+      [-500, "场景 a 的框"],
+      [0, "场景 b 的框"],
+      [500, "场景 c 的框"],
+    ] as const) {
+      const place = at(x, 0);
+      await expect(async () => {
+        await page.mouse.move(place.x + 2, place.y);
+        await page.mouse.move(place.x, place.y);
+        await expect(handle(page, name)).toBeAttached({ timeout: 1000 });
+      }).toPass();
+    }
+
+    // From the background, which stays where it is and is not selected.
+    await dragAlong(page, at(-800, -300), at(700, 200));
+    await expect
+      .poll(async () => (await outlined(page).getAttribute("data-outlined"))?.split(" ").toSorted())
+      .toEqual(["a", "b", "c"]);
+    await expect(handle(page, "总框")).toHaveCount(0);
+    await shot("marquee");
+    await page.mouse.up();
+    await expectSelected("a", "b", "c");
+
+    const frame = async () => {
+      const box = await handle(page, "总框").boundingBox();
+      if (!box) throw new Error("no frame");
+      return [box.x + box.width / 2, box.y + box.height / 2, box.width, box.height] as const;
+    };
+    const expectFrame = async (wanted: readonly number[]) => {
+      await expect
+        .poll(async () => {
+          const now = await frame();
+          return Math.max(...now.map((value, index) => Math.abs(value - (wanted[index] ?? 0))));
+        })
+        .toBeLessThan(1.5);
+    };
+    const [x, y, width, height] = await frame();
+    expect(Math.abs(width - (1000 + 288) / per)).toBeLessThan(1.5);
+    const undo = async () => {
+      await page.keyboard.press("Control+z");
+      await expectFrame([x, y, width, height]);
+    };
+
+    // By one of them, off its middle: each of these is one step.
+    const on = at(40, 20);
+    await drag(page, on, { x: on.x + 40, y: on.y + 24 });
+    await expectFrame([x + 40, y + 24, width, height]);
+    await undo();
+    const corner = await middleOf(handle(page, "一起缩放（右下）"));
+    await dragAlong(page, corner, { x: (corner.x + x) / 2, y: (corner.y + y) / 2 });
+    await shot("scaling");
+    await page.mouse.up();
+    await expectFrame([x, y, width / 2, height / 2]);
+    await undo();
+    const knob = await middleOf(handle(page, "一起旋转"));
+    await dragAlong(page, knob, { x: x + 60, y: y - 60 });
+    await shot("turning");
+    await page.mouse.move(x + 80, y, { steps: 4 });
+    await page.mouse.up();
+    await expectFrame([x, y, height, width]);
+    await expectSelected("a", "b", "c");
+    await undo();
+
+    // A click on the background selects it, and Escape is how to let go of that.
+    const beside = at(-250, 300);
+    await page.mouse.click(beside.x, beside.y);
+    await expectSelected("back");
+    await expect(field(page, "位置 X")).toHaveValue("0");
+    // Now it moves.
+    await drag(page, beside, { x: beside.x + 30, y: beside.y });
+    await expectNear(page, "位置 X", 30 * per);
+    // Back to where it fills the picture, without which it would light up, and move.
+    await page.keyboard.press("Control+z");
+    await expect(field(page, "位置 X")).toHaveValue("0");
+    await page.keyboard.press("Escape");
+    await expectSelected();
+    // A frame that Escape takes back selects nothing.
+    await dragAlong(page, at(-800, -300), at(700, 200));
+    await page.keyboard.press("Escape");
+    await expectSelected();
+    await page.mouse.up();
+    await expectSelected();
+  });
+
   /** Somebody behind a phone, with a cake that it hides, and a balloon in front of a box. */
   const party = `<!doctype html>
 <style>body { margin: 0; background: #000 }</style>

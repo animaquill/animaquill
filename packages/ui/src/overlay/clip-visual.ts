@@ -51,6 +51,21 @@ export const ROTATE_REACH = 24;
 
 const pointOf = ({ x, y }: Point): HandlePoint => [x, y];
 
+/**
+ * Where the rotate handle of a box goes, by the middle of its top and the way down from there. What
+ * fills the preview has no room above it, and there it goes inside, where people can get to it.
+ */
+export function knobAbove(top: Point, down: Point, fits: ExtensionTarget["fits"]): Point {
+  const length = Math.hypot(down.x, down.y) || 1;
+  const away = (by: number) => ({
+    x: top.x - (down.x / length) * by,
+    y: top.y - (down.y / length) * by,
+  });
+  const outside = away(ROTATE_REACH);
+  const inside = away(-ROTATE_REACH);
+  return fits(outside) || !fits(inside) ? outside : inside;
+}
+
 /** The handles that change the transform, which only work on the picture as it is. */
 function transformHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHandle[] {
   const { placement, toScreen, fits, layer } = target;
@@ -90,15 +105,10 @@ function transformHandles(target: ExtensionTarget, marks: Mark[]): ExtensionHand
       },
     };
   });
-  // Above the top of the picture, whichever way the box is turned on the screen. A picture that
-  // fills the preview has no room above it, and there it goes inside, where people can get to it.
-  const length = Math.hypot(c, d);
-  if (length > 0) {
+  // Above the top of the picture, whichever way the box is turned on the screen.
+  if (Math.hypot(c, d) > 0) {
     const top = transformPoint(boxToScreen, { x: picture.x + picture.width / 2, y: picture.y });
-    const away = (by: number) => ({ x: top.x - (c / length) * by, y: top.y - (d / length) * by });
-    const outside = away(ROTATE_REACH);
-    const inside = away(-ROTATE_REACH);
-    const knob = fits(outside) || !fits(inside) ? outside : inside;
+    const knob = knobAbove(top, { x: c, y: d }, fits);
     marks.push({ kind: "stem", from: top, to: knob });
     handles.push({
       id: "rotate",

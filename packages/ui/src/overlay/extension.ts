@@ -29,6 +29,9 @@ export type GripRole =
   | "anchor"
   /** A key on the path of a clip. `detail` is its time on the clock of the clip. */
   | "key"
+  /** Scales or turns several clips together. `detail` is the corner of the frame around them. */
+  | "scaleAll"
+  | "rotateAll"
   /** A handle of a code object. `detail` is its id. */
   | "object";
 
@@ -44,6 +47,8 @@ export type Mark =
       readonly corners: readonly Point[];
       readonly style: "target" | "selected" | "stays";
     }
+  /** Around several clips that go together, with handles for all of them at once. */
+  | { readonly kind: "group"; readonly corners: readonly Point[] }
   /** What holds the rotate handle above its box. */
   | { readonly kind: "stem"; readonly from: Point; readonly to: Point }
   | {

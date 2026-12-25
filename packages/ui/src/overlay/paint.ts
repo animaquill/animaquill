@@ -1,5 +1,5 @@
 import type { Point, Rect, Size } from "@animaquill/core";
-import type { Grip, Mark, OverlaySnapshot } from "./editor.ts";
+import type { Grip, Mark, Marquee, OverlaySnapshot } from "./editor.ts";
 import { paintAiMarks } from "./ai-marks.ts";
 import { paintTag, setTagFont, tagOf } from "./name-tag.ts";
 import { elementOf, framedBy } from "./pick.ts";
@@ -120,6 +120,9 @@ function paintMark(context: Context, theme: OverlayTheme, area: Rect, mark: Mark
       if (mark.style === "target") stroke(context, theme, theme.line);
       else stroke(context, theme, mark.style === "stays" ? theme.muted : theme.line, true);
       return;
+    case "group":
+      if (trace(context, area, mark.corners, true)) stroke(context, theme, theme.line);
+      return;
     case "stem":
       if (trace(context, area, [mark.from, mark.to], false)) stroke(context, theme, theme.line);
       return;
@@ -235,11 +238,52 @@ function paintFramed(
   context.restore();
 }
 
+/** What shows of what is selected, and goes where something else is selected instead. */
+const OF_THE_SELECTION: ReadonlySet<Mark["kind"]> = new Set([
+  "outline",
+  "group",
+  "stem",
+  "path",
+  "bounds",
+  "line",
+  "ring",
+]);
+
+/** How much of the picture shows through the frame that people drag to select with. */
+const MARQUEE_FILL = 0.14;
+
+/** The frame that people drag over the picture, and an outline around what it takes. */
+function paintMarquee(
+  context: Context,
+  theme: OverlayTheme,
+  area: Rect,
+  { frame, caught }: Marquee,
+): void {
+  for (const { corners } of caught) {
+    if (trace(context, area, corners, true)) stroke(context, theme, theme.line, true);
+  }
+  context.save();
+  context.globalAlpha = MARQUEE_FILL;
+  context.fillStyle = theme.line;
+  context.fillRect(frame.x, frame.y, frame.width, frame.height);
+  context.restore();
+  context.beginPath();
+  context.rect(frame.x, frame.y, frame.width, frame.height);
+  stroke(context, theme, theme.line);
+}
+
+/** The clips that have an outline now: selected, pointed at, or about to be selected by a frame. */
+export function outlinedIn({ scene, marquee }: OverlaySnapshot): readonly string[] {
+  const own = scene.marks.flatMap((mark) => (mark.kind === "outline" ? [mark.clip] : []));
+  const caught = marquee?.caught.map(({ clip }) => clip) ?? [];
+  return [...new Set(marquee && !marquee.adds ? caught : [...own, ...caught])];
+}
+
 /** Draws the overlay. The canvas has as many pixels as the screen shows, and sizes are in pixels of the page. */
 export function paintOverlay(
   context: Context,
   theme: OverlayTheme,
-  { scene, hovered, dragging }: OverlaySnapshot,
+  { scene, hovered, dragging, marquee }: OverlaySnapshot,
   ratio: number,
 ): void {
   const { canvas } = context;
@@ -256,6 +300,8 @@ export function paintOverlay(
   const view = { width: canvas.width / ratio, height: canvas.height / ratio };
   paintAiMarks(context, theme, view, scene.marks);
   const active = dragging ?? hovered;
+  // While people drag a frame to select with, only what it is going to select shows as selected.
+  const isLeaving = marquee !== undefined && !marquee.adds;
   const element = elementOf(scene, active);
   const { focused } = scene;
   // Those two have a frame of their own.
@@ -263,8 +309,11 @@ export function paintOverlay(
     mark.kind === "bounds" &&
     [element, focused].some((one) => one?.id === mark.element && one.clip === mark.clip);
   for (const mark of scene.marks) {
+    if (isLeaving && OF_THE_SELECTION.has(mark.kind)) continue;
     if (!isDrawnLater(mark)) paintMark(context, theme, area, mark);
   }
+  if (marquee) paintMarquee(context, theme, area, marquee);
+  if (isLeaving) return;
   if (focused && trace(context, area, focused.corners, true)) stroke(context, theme, theme.line);
   const framed = framedBy(scene, active);
   if (framed) paintFramed(context, theme, area, view, framed);

@@ -49,6 +49,11 @@ export interface Gesture {
    * changes went away, for an undo or in another window.
    */
   edits(pointer: OverlayPointer): readonly ClipPropertyEdit[] | undefined;
+  /**
+   * The corners of the frame around several clips that turn or scale together, on the overlay, as the
+   * last `edits` left it. It turns with them: worked out from where they are, it would be upright.
+   */
+  readonly frame?: readonly Point[];
 }
 
 /** A property as it is right now. */

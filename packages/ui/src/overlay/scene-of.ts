@@ -1,4 +1,5 @@
 import {
+  baseOf,
   buildRenderPlan,
   clipEnd,
   clipOffset,
@@ -63,7 +64,7 @@ import type { TextTyping } from "../text/typing.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { frameTime, type FrameRate } from "../timeline/frames.ts";
 import type { ClipBox, TimelineModel } from "../timeline/model.ts";
-import { clipVisual } from "./clip-visual.ts";
+import { clipVisual, knobAbove } from "./clip-visual.ts";
 import type { FrameMoment } from "./compensate.ts";
 import {
   resizeCursor,
@@ -76,7 +77,17 @@ import {
 } from "./extension.ts";
 import type { FocusedObject } from "./focus.ts";
 import { declarativeGesture, type Gesture, type OverlayPointer } from "./gestures.ts";
-import { isCarried, together } from "./group.ts";
+import {
+  groupGesture,
+  handlesInSight,
+  inSight,
+  isCarried,
+  middleOfFrame,
+  together,
+  uprightAround,
+  type GroupHandle,
+  type Member,
+} from "./group.ts";
 import type { AiPresenceSnapshot } from "../workbench/ai-presence.ts";
 import type { ElementBoxes } from "./element-boxes.ts";
 import type { SceneHandles } from "./scene-handles.ts";
@@ -97,7 +108,8 @@ export interface Grip {
   readonly id: string;
   readonly role: GripRole;
   readonly detail: string;
-  readonly clip: string;
+  /** None where it is of the frame around several clips. */
+  readonly clip?: string;
   /** The name of the object a handle of code is of. */
   readonly object?: string;
   /** What a handle of code does to its object. `detail` is empty where no other one does the same. */
@@ -123,6 +135,11 @@ export interface Body {
   readonly isLarge: boolean;
   /** One of several selected ones that go together: a drag of any of them moves them all. */
   readonly isGrouped?: true;
+  /**
+   * Nobody sees it where its frame is now: it is clear all over, or a transition carries it. A frame
+   * that people drag over the picture leaves it out.
+   */
+  readonly isUnseen?: true;
   /**
    * What it is called on the timeline, where it gets a frame with that on it under the pointer, as a
    * press selects and moves it. What is selected shows already, and the frame of one that covers the
@@ -273,8 +290,11 @@ export interface OverlayView {
    * The clips with scenes under the pointer, as far as a press can go to them, front first. What is
    * in them and where their pictures have something is known before that, also while another scene
    * has the handles, so that the same press can take hold of it, or go past one that is clear there.
+   * While people drag a frame over the picture, these are all that it can touch.
    */
   readonly over: readonly string[];
+  /** The frame around several clips while a handle of it is held, see `Gesture.frame`. */
+  readonly held?: readonly Point[] | undefined;
 }
 
 /** What is the same about every clip while one picture is worked out. */
@@ -392,8 +412,8 @@ export class OverlaySceneMaker {
     const [only] = selected;
     const target = pictures === 1 && only && this.#isChangeable(only) ? only : undefined;
     // Several go together. One that a transition carries around stays, as nobody sees where it is.
-    const stays = (one: Placed) =>
-      isLocked(one) || (pictures > 1 && isCarried(one.layer, frame.plan.joins, frame.seconds));
+    const isAway = ({ layer }: Placed) => isCarried(layer, frame.plan.joins, frame.seconds);
+    const stays = (one: Placed) => isLocked(one) || (pictures > 1 && isAway(one));
     const isGrouped = (one: Placed) =>
       pictures > 1 && selection.has(one.layer.id) && this.#isChangeable(one) && !stays(one);
     const bodies = placed
@@ -404,10 +424,12 @@ export class OverlaySceneMaker {
         const isAsked = one === target || view.over.includes(one.layer.id);
         const cover = isAsked ? this.#coverOf(frame, one) : undefined;
         const runs = isScene(one) && this.#isRunning(one);
+        const isUnseen = shownAt(one.layer, frame.seconds) <= 0 || isAway(one);
         const body: Body = {
           ...bodyOf(one, frame),
           ...(lines && { lines }),
           ...(isGrouped(one) && { isGrouped: true }),
+          ...(isUnseen && { isUnseen: true }),
           ...(runs && { isScene: true }),
           ...(isAsked && this.#isOpening(one) && { isOpening: true }),
           ...(runs && this.#isSilent(one) && { isSilent: true }),
@@ -440,6 +462,9 @@ export class OverlaySceneMaker {
     }
     const typed = this.#sources.typing?.getSnapshot()?.clip;
     const typing = typed === undefined ? undefined : placed.find(({ layer }) => layer.id === typed);
+    const group = placed.filter(isGrouped);
+    // One that is left goes by itself, as before there were others: it is only dragged.
+    if (!typing && (group.length > 1 || view.held)) this.#groupFrame(frame, group, marks, grips);
     const inTarget: Mark[] = [];
     if (target && !typing) this.#targetScene(frame, target, inTarget, grips, elements);
     const focused = shownIn(elements, view.focused);
@@ -559,6 +584,85 @@ export class OverlaySceneMaker {
       held,
       along.flatMap((other) => this.#moveOf(frame, other, pointer) ?? []),
     );
+  }
+
+  /** The frame around several clips that go together, with a handle at each corner and one above it. */
+  #groupFrame(frame: Frame, group: readonly Placed[], marks: Mark[], grips: Grip[]): void {
+    const { view } = frame;
+    const fits = (point: Point) => this.#fits(view, point);
+    const corners = view.held ?? uprightAround(group.flatMap((one) => one.corners));
+    const [nw, ne] = corners;
+    if (!nw || !ne) return;
+    const middle = middleOfFrame(corners);
+    const angle = Math.atan2(ne.y - nw.y, ne.x - nw.x);
+    // Its way down is a quarter of a turn on, also where it has no height.
+    const down = { x: -Math.sin(angle), y: Math.cos(angle) };
+    let top = { x: (nw.x + ne.x) / 2, y: (nw.y + ne.y) / 2 };
+    let knob = knobAbove(top, down, fits);
+    if (!fits(knob)) {
+      top = inSight(top, view, REACH);
+      knob = knobAbove(top, down, fits);
+    }
+    const handles = handlesInSight(corners, view, REACH);
+    marks.push({ kind: "group", corners }, { kind: "stem", from: top, to: knob });
+    const ids = group.map(({ layer }) => layer.id);
+    const begin = (handle: GroupHandle) => (pointer: OverlayPointer) =>
+      this.#groupGesture(view, ids, handle, corners, pointer);
+    for (const [index, side] of (["nw", "ne", "se", "sw"] as const).entries()) {
+      const at = handles[index];
+      if (!at) continue;
+      grips.push({
+        id: `group scale ${side}`,
+        role: "scaleAll",
+        detail: side,
+        look: "corner",
+        at,
+        angle,
+        cursor: resizeCursor(at.x - middle.x, at.y - middle.y),
+        begin: begin({ kind: "scale", at }),
+      });
+    }
+    grips.push({
+      id: "group rotate",
+      role: "rotateAll",
+      detail: "rotate",
+      look: "rotate",
+      at: knob,
+      angle,
+      cursor: "grab",
+      begin: begin({ kind: "rotate" }),
+    });
+  }
+
+  /** What a handle of the frame around several clips does with all of them. */
+  #groupGesture(
+    view: OverlayView,
+    clips: readonly string[],
+    handle: GroupHandle,
+    corners: readonly Point[],
+    pointer: OverlayPointer,
+  ): Gesture | undefined {
+    const frame = this.#frame(view);
+    if (!frame) return undefined;
+    const own = handle.kind === "scale" ? "scale" : "rotation";
+    const members = clips.flatMap((clip): Member[] => {
+      const layer = frame.plan.layers.find(({ id }) => id === clip);
+      const placed = layer && this.#placed(frame, layer);
+      if (!placed || !this.#isChangeable(placed)) return [];
+      const { transform } = placed.placement;
+      // What the position goes from, which is not the middle of the picture for a text.
+      const base = baseOf(layer);
+      return this.#extensionsOf(placed).flatMap(({ object }): Member[] => {
+        const bind = this.#binds.binder(placeOf(frame, placed), object);
+        const x = bind("transform.x", transform.x - base.x);
+        const y = bind("transform.y", transform.y - base.y);
+        const bound = bind(`transform.${own}`, transform[own]);
+        if (!x || !y || !bound) return [];
+        return [{ at: { x: transform.x, y: transform.y }, x, y, own: bound }];
+      });
+    });
+    if (members.length === 0) return undefined;
+    return groupGesture(handle, corners, frame.toWorld, members, pointer);
   }
 
   #moveOf(frame: Frame, clip: string, pointer: OverlayPointer): Gesture | undefined {

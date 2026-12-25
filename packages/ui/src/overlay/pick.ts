@@ -66,7 +66,7 @@ const middleOf = (corners: readonly Point[]): Point => ({
 });
 
 /** Whether a frame goes around all of another one, as that of a background does, up to a pixel. */
-function goesAround(frame: readonly Point[], inner: readonly Point[]): boolean {
+export function goesAround(frame: readonly Point[], inner: readonly Point[]): boolean {
   const middle = middleOf(inner);
   return inner.every(({ x, y }) => {
     const [dx, dy] = [middle.x - x, middle.y - y];
@@ -175,8 +175,20 @@ function hasSomethingAt(
  * Whether a clip has something over most of the picture, as a background, a grain or a vignette does.
  * A scene that fills the picture with a few words on it does not: it does as far as nobody knows yet.
  */
-const isAllOver = ({ fills, lines, cover }: Body): boolean =>
+export const isAllOver = ({ fills, lines, cover }: Body): boolean =>
   fills && !lines && (cover?.isMost ?? true);
+
+/**
+ * Whether a drag from here draws a frame to select with, rather than moving something: where there is
+ * nothing, and on a clip that does not light up under the pointer, as a background that nobody
+ * selected. What a press takes hold of has a frame that people see before they press.
+ */
+export function startsMarquee({ bodies }: OverlayScene, hit: Hit | undefined): boolean {
+  if (!hit) return true;
+  const { grip, body } = hit;
+  if (grip || !body || body.isReady) return false;
+  return bodies.find(({ clip }) => clip === body.clip)?.name === undefined;
+}
 
 /** Whether it is what other things are in front of, rather than one of them. */
 const isBackground = (body: Body): boolean => isAllOver({ ...body, fills: body.isLarge });
@@ -355,7 +367,10 @@ export function clipsToAsk(scene: OverlayScene, pointer: Point): readonly string
   return clips;
 }
 
-/** The clip a click selects where the pointer is on `what`, see `Hit`. A handle is of the clip it is on. */
+/**
+ * The clip a click selects where the pointer is on `what`, see `Hit`. A handle is of the clip it is
+ * on, and one of the frame around several clips of none of them: `isOnGroup`.
+ */
 export function clickedClip(
   scene: OverlayScene,
   pointer: Point,
@@ -367,6 +382,10 @@ export function clickedClip(
   const clip = elementOf(scene, what)?.clip ?? what.slice("body ".length);
   return insteadOf(scene, clip, pointer, touch) ?? clip;
 }
+
+/** Whether `what` is a handle of the frame around several clips, which is about all of them. */
+export const isOnGroup = ({ grips }: OverlayScene, what: string | undefined): boolean =>
+  grips.some(({ id, clip }) => id === what && clip === undefined);
 
 /**
  * The element of a scene that is under the pointer, whose hit is `what`: the one its handle is of,
