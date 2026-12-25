@@ -1,9 +1,10 @@
 import type { RenderLayer, RenderPlan, SceneSource } from "@animaquill/core";
-import type {
-  SceneFailure,
-  SceneHostOptions,
-  SceneHostState,
-  SceneProblem,
+import {
+  WATCHDOG_RULES,
+  type SceneFailure,
+  type SceneHostOptions,
+  type SceneHostState,
+  type SceneProblem,
 } from "@animaquill/scene";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hungKey, type FromCompositor, type SceneStatus, type ToCompositor } from "./index.ts";
@@ -266,6 +267,24 @@ describe("a scene that hung", () => {
   it("starts over by itself where people wait for all of it, as in an export", () => {
     const { hosts } = showing({ startsOver: true });
     expect(hosts[0]?.options.onlyOnce).toBe(false);
+  });
+
+  it("is called so later where scenes are slow, which each of them shows for all others", () => {
+    const { scenes, hosts } = setup();
+    const params = [{ id: "n", type: "number", value: 2 }] as unknown as SceneSource["params"];
+    scenes.follow(planOf(layer("a"), layer("b", { source: source({ params }) })), 12);
+    scenes.handle(CONTENT);
+    const [a, b] = hosts.map(({ options }) => options);
+    expect(a?.pace).toBeDefined();
+    expect(b?.pace).toBe(a?.pace);
+    expect((a?.rules ?? WATCHDOG_RULES).slowLimitMs).toBeGreaterThan(
+      WATCHDOG_RULES.limitMs.running,
+    );
+  });
+
+  it("is called so no later than elsewhere where somebody waits for it only so long", () => {
+    const { hosts } = showing({ hasDeadline: true });
+    expect(hosts[0]?.options.rules).toEqual({ ...WATCHDOG_RULES, slowLimitMs: 0 });
   });
 
   it("does not start for another clip of it, until somebody retries", () => {

@@ -406,6 +406,17 @@ test.describe("an origin where something hung", () => {
     return origins;
   }
 
+  /** As many scenes as there are origins, all there at once: each gets one of its own. */
+  async function originsAtOnce(page: Page): Promise<readonly (string | undefined)[]> {
+    const origins: (string | undefined)[] = [];
+    for (let round = 0; round < SCENES.length; round += 1) {
+      const info = await (await pageScene(page, FINE)).info();
+      expect(info).toMatchObject({ state: "ready", failures: [] });
+      origins.push(info.origin);
+    }
+    return origins;
+  }
+
   test("stays out of use, also for what opens later", async ({ page }) => {
     const scene = await pageScene(page, HANGS, { watchdog: { running: 2500 } });
     const { origin } = await scene.info();
@@ -419,7 +430,9 @@ test.describe("an origin where something hung", () => {
     expect(origins.size).toBe(SCENES.length - 1);
   });
 
-  test("stays out of use when the scene goes before anybody called it hung", async ({ page }) => {
+  test("is left out while there are others, when a scene goes before anybody called it hung", async ({
+    page,
+  }) => {
     const scene = await pageScene(page, HANGS, { watchdog: { running: 40000 } });
     const { origin } = await scene.info();
     await hang(scene);
@@ -427,6 +440,67 @@ test.describe("an origin where something hung", () => {
     expect((await scene.info()).failures).toEqual([]);
     await scene.call("close");
     expect(await originsAfterThat(page)).not.toContain(origin);
+  });
+
+  test("comes last where a scene went without a word, and works again", async ({ page }) => {
+    const silent = await pageScene(page, HANGS, { watchdog: { running: 40000 } });
+    const { origin } = await silent.info();
+    await hang(silent);
+    await page.waitForTimeout(3000);
+    expect((await silent.info()).failures).toEqual([]);
+    await silent.call("close");
+    const origins = await originsAtOnce(page);
+    expect(new Set(origins).size).toBe(SCENES.length);
+    expect(origins.at(-1)).toBe(origin);
+  });
+
+  test("lets go of a scene that waits to start there, as soon as it is out", async ({ page }) => {
+    const hung = await pageScene(page, HANGS, { watchdog: { running: 2500 }, onlyOnce: true });
+    const { origin } = await hung.info();
+    // One on each of the others, so that the next one has to share.
+    for (let round = 1; round < SCENES.length; round += 1) await pageScene(page, FINE);
+    await hang(hung);
+    const started = Date.now();
+    const waiting = await pageScene(page, FINE);
+    expect(Date.now() - started).toBeLessThan(12000);
+    const { failures, state, origin: now } = await waiting.info();
+    expect(failures).toEqual([{ reason: "silent", phase: "hello", frame: 0, retrying: true }]);
+    expect(state).toBe("ready");
+    expect(now).not.toBe(origin);
+    expect((await hung.info()).failures).toMatchObject([{ reason: "silent", phase: "running" }]);
+  });
+
+  test("still starts what waits there for its page, where another only talked too much", async ({
+    page,
+  }) => {
+    const talker = await pageScene(
+      page,
+      `<!doctype html><script>
+        window.talk = () => {
+          for (let i = 0; i < 10000; i += 1) parent.postMessage({ type: "progress", frame: i }, "*");
+        };
+      </script>`,
+    );
+    const { origin } = await talker.info();
+    for (let round = 1; round < SCENES.length; round += 1) await pageScene(page, FINE);
+    let send = () => {};
+    const isAsked = new Promise<void>((resolve) => {
+      void page.route(`${origin}/**`, async (route) => {
+        resolve();
+        await new Promise<void>((done) => (send = done));
+        await route.continue();
+      });
+    });
+    const opening = pageScene(page, FINE);
+    await isAsked;
+    const frame = await talker.frame();
+    void frame.evaluate(() => (window as unknown as { talk: () => void }).talk()).catch(() => {});
+    await expectGone(talker, "flood");
+    // Time enough for a few checks.
+    await page.waitForTimeout(500);
+    send();
+    const info = await (await opening).info();
+    expect(info).toMatchObject({ state: "ready", failures: [], origin });
   });
 
   test("is not given up on for a scene that works and goes", async ({ page }) => {
@@ -447,7 +521,17 @@ test.describe("an origin where something hung", () => {
     expect((await scene.info()).origin).not.toBe(first);
     await scene.call("close");
     await page.unroute(`${first}/**`);
-    expect(await originsAfterThat(page)).toContain(first);
+    // Others go first from now on, and where there are no more, it is as good as ever.
+    expect((await originsAtOnce(page)).at(-1)).toBe(first);
+  });
+
+  test("is left soon when the browser shows a page of its own there instead", async ({ page }) => {
+    await page.route(`${SCENES[0]}/**`, (route) => route.abort());
+    const started = Date.now();
+    const scene = await pageScene(page, FINE);
+    expect(Date.now() - started).toBeLessThan(12000);
+    expect((await scene.info()).failures).toMatchObject([{ reason: "silent", phase: "hello" }]);
+    expect((await scene.info()).state).toBe("ready");
   });
 
   test("is not given up on for a scene that could say what is wrong", async ({ page }) => {
@@ -536,6 +620,20 @@ test.describe("a scene that is slow to draw", () => {
     const { failures, frames } = await scene.info();
     expect({ failures, frames }).toEqual({ failures: [], frames: 1 });
     expect((await drawn(scene)) - before).toBeLessThan(8);
+  });
+
+  test("plays with the few frames it gets to, and stops when it is told", async ({ page }) => {
+    test.setTimeout(90000);
+    const scene = await pageScene(page, SLOW);
+    expect(await scene.seek(3)).toBe(true);
+    await scene.call("play", 3);
+    const positions = async () => (await scene.info()).positions.length;
+    await expect.poll(positions, { timeout: 40000 }).toBeGreaterThan(2);
+    await scene.call("pause");
+    expect(await scene.seek(1000)).toBe(true);
+    const { failures, frames } = await scene.info();
+    expect({ failures, frames }).toEqual({ failures: [], frames: 1 });
+    expect((await drawn(scene)) - (await positions())).toBeLessThan(5);
   });
 });
 

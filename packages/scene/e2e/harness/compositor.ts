@@ -167,6 +167,8 @@ function open(scene: OpenScene) {
         running: running ?? WATCHDOG_RULES.limitMs.running,
       },
       seekStallMs: seekStallMs ?? WATCHDOG_RULES.seekStallMs,
+      // What a test asks for is meant as it says, however slow the computer is.
+      ...(watchdog && { slowLimitMs: 0 }),
       replayBurst: replayBurst ?? WATCHDOG_RULES.replayBurst,
       replaysPerSecond: replaysPerSecond ?? WATCHDOG_RULES.replaysPerSecond,
     },

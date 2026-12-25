@@ -14,8 +14,10 @@ import {
 } from "@animaquill/core/view";
 import {
   OriginPool,
+  Pace,
   RUNTIME_VERSION,
   SceneHost,
+  WATCHDOG_RULES,
   pixelSizeOf,
   type SceneFailure,
   type SceneHostOptions,
@@ -47,6 +49,9 @@ import { SceneReel } from "./scene-reel.ts";
 import { isTurned } from "./turned-reader.ts";
 
 export { MAX_SCENE_FRAME, frameOf };
+
+/** For `SceneSetup.hasDeadline`. */
+const DEADLINE_RULES = { ...WATCHDOG_RULES, slowLimitMs: 0 };
 
 /** Going over a clip and back again should not cost a new process each way. */
 const LINGER_MS = 3000;
@@ -415,6 +420,8 @@ export class SceneLayers {
   readonly #hung = new Map<string, SceneStatus>();
   #setup: SceneSetup | undefined;
   #origins: OriginPool | undefined;
+  /** How long scenes take on this computer, which each of them shows for the others. */
+  readonly #pace = new Pace();
   #plan: RenderPlan | undefined;
   /** What shows, with what is being tried and dragged, which is what scenes work out values of. */
   #shown: RenderPlan | undefined;
@@ -1067,6 +1074,8 @@ export class SceneLayers {
       ...(stage && { stage }),
       ...(avoid !== undefined && { avoid }),
       onlyOnce: this.#setup?.startsOver !== true,
+      pace: this.#pace,
+      ...(this.#setup?.hasDeadline && { rules: DEADLINE_RULES }),
       place: (frame) => this.#place(frame, view),
       onState: (state) => run && this.#onState(entry, run, state),
       onProblem: (problem) => run && this.#onProblem(entry, run, source.revision, problem),

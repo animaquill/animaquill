@@ -34,6 +34,9 @@ export interface TransportHooks {
   readonly rate?: FrameRate;
 }
 
+/** Next to a frame that takes longer than this, listening in between costs a playing scene nothing. */
+const SLOW_FRAME_MS = 100;
+
 /** The frame a base says it is at a moment. */
 export const frameAt = ({ frame, at, rate }: TimeBase, wall: number, fps: number) =>
   frame + Math.floor((((wall - at) * rate) / 1000) * fps);
@@ -139,8 +142,9 @@ export class Transport {
             await this.#clock.step(wanted);
             this.#hooks.walked(this.#clock.position);
           } else if (wanted === this.#clock.position || this.#clock.rewind(wanted)) {
+            const began = this.#hooks.wall();
             await this.#arrive(wanted);
-            await this.#hearOut();
+            await this.#hearOut(this.#hooks.wall() - began);
           } else this.#cannotGoBack(wanted);
         }
         // Playing gets to the next frame anyway, with whatever changed.
@@ -149,8 +153,9 @@ export class Transport {
           this.#wanted = this.#clock.position;
         } else if (this.#retake) {
           this.#retake = false;
+          const began = this.#hooks.wall();
           await this.#hooks.retake();
-          await this.#hearOut();
+          await this.#hearOut(this.#hooks.wall() - began);
         } else break;
       }
     } catch (error) {
@@ -167,10 +172,11 @@ export class Transport {
    * A frame can take long to draw, and what was said meanwhile waits: all moves of a drag, and
    * whether this scene is still there. All of that is heard before the next one, which is drawn once
    * for the last of it. With a frame for each it would fall further and further behind, and look like
-   * a scene that hangs. Playing only draws what the screen has time for, and does not wait.
+   * a scene that hangs. While it plays, a frame that was quick to draw goes without: the wait would
+   * cost the next one its place on the screen.
    */
-  async #hearOut(): Promise<void> {
-    if (!this.#base) await this.#hooks.turn();
+  async #hearOut(took: number): Promise<void> {
+    if (!this.#base || took > SLOW_FRAME_MS) await this.#hooks.turn();
   }
 
   async #arrive(frame: number): Promise<void> {

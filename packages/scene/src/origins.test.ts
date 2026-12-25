@@ -103,6 +103,52 @@ describe("OriginPool", () => {
     expect(pool.wasCrowded(second as string)).toBe(false);
   });
 
+  it("puts a new scene somewhere else than where one went without a word", () => {
+    const pool = new OriginPool([a, b, c], box);
+    const doubted = pool.take() as string;
+    pool.doubt(doubted);
+    pool.give(doubted);
+    for (let round = 0; round < 10; round += 1) {
+      const next = pool.take() as string;
+      expect(next).not.toBe(doubted);
+      pool.give(next);
+    }
+  });
+
+  it("goes back there before two scenes have to share", () => {
+    const pool = new OriginPool([a, b, c], box);
+    pool.doubt(b);
+    expect([pool.take(), pool.take()]).toEqual([a, c]);
+    expect(pool.take()).toBe(b);
+    expect(pool.take()).not.toBe(b);
+  });
+
+  it("has all of them to hand out when every one is in doubt", () => {
+    const pool = new OriginPool([a, b, c], box);
+    for (const origin of [a, b, c]) pool.doubt(origin);
+    expect([pool.take(), pool.take(), pool.take()].toSorted()).toEqual([a, b, c]);
+  });
+
+  it("does not go around an origin any more where something ran since", () => {
+    const pool = new OriginPool([a, b, c], box);
+    pool.doubt(a);
+    pool.trust(a);
+    expect(pool.take()).toBe(a);
+  });
+
+  it("says where something hangs, which a doubt is not, and not all that retire do", () => {
+    const pool = new OriginPool([a, b, c], box);
+    pool.doubt(a);
+    pool.retire(b);
+    pool.retire(c, true);
+    const hung = () => [a, b, c].filter((origin) => pool.isHung(origin));
+    expect(hung()).toEqual([c]);
+    pool.trust(c);
+    pool.retire(b, true);
+    expect(hung()).toEqual([b, c]);
+    expect([pool.take(), pool.take()]).toEqual([a, a]);
+  });
+
   it("says so once, for whoever makes the next pool", () => {
     const retired: string[] = [];
     const pool = new OriginPool([a, b], box, { onRetire: (origin) => retired.push(origin) });

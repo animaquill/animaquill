@@ -116,6 +116,12 @@ export interface SceneSetup {
    * Elsewhere a scene that hung is left alone, or it would take one origin after the other with it.
    */
   readonly startsOver?: boolean;
+  /**
+   * Whoever wants to know has only so much time, such as a check of AI. A scene that hangs is called
+   * so no later than elsewhere then, also where scenes are slow, see `Pace`: with more patience the
+   * time would be up first, and nobody would hear of it.
+   */
+  readonly hasDeadline?: boolean;
 }
 
 /** A scene as far as its code can tell, which hangs again if it did: with other code or parameters it may not. */

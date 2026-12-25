@@ -3345,8 +3345,10 @@ export class Workbench {
           sceneOrigins: this.sceneOrigins,
           sceneStage: this.sceneStage,
         };
+        const options = withoutHung(this.preview, exportCompositorOptions(site, state, key, plan));
         return new ExportCompositor({
-          ...withoutHung(this.preview, exportCompositorOptions(site, state, key, plan)),
+          ...options,
+          setup: { ...options.setup, hasDeadline: true },
           full,
           unseen: "look",
           ...(heard && { heard }),

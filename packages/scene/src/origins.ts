@@ -12,12 +12,20 @@ export interface OriginPoolOptions {
  * origins.
  *
  * A process that hangs can outlive its frame, in Edge by minutes at least, and everything that starts
- * on its origin then waits for it. So an origin where that may have happened stays out for as long
- * as the page lives. When none are left, only a new page helps.
+ * on its origin then waits for it. So an origin where a scene hung stays out for as long as the page
+ * lives. When none are left, only a new page helps.
+ *
+ * A scene that goes while it says nothing may have hung as well, but most of those are just slow:
+ * without a graphics card every scene that goes is in the middle of a frame. Its origin is in doubt,
+ * which only means that another one goes first, until something runs there again.
  */
 export class OriginPool {
   readonly #uses: Map<string, number>;
   readonly #retired: Set<string>;
+  /** Where a scene said nothing any more as it went, and nothing has run since. */
+  readonly #doubted = new Set<string>();
+  /** Those of the retired ones where nothing that waits to start is going to. */
+  readonly #hung = new Set<string>();
   /** Where several ran as it retired. */
   readonly #crowded = new Set<string>();
   readonly #onRetire: ((origin: string) => void) | undefined;
@@ -40,7 +48,8 @@ export class OriginPool {
 
   /**
    * The least used origin, going round, or nothing when none are left. `except` is one that a new
-   * scene must not share, as long as there is another one.
+   * scene must not share, as long as there is another one. Of those that are used as little, the
+   * ones in doubt come last.
    */
   take(except?: string): string | undefined {
     const origins = [...this.#uses.keys()];
@@ -49,9 +58,12 @@ export class OriginPool {
     const candidates = usable.filter((origin) => origin !== except);
     const from = candidates.length > 0 ? candidates : usable;
     const fewest = Math.min(...from.map((origin) => this.#uses.get(origin) ?? 0));
+    const free = from.filter((origin) => this.#uses.get(origin) === fewest);
+    const sure = free.filter((origin) => !this.#doubted.has(origin));
+    const best = sure.length > 0 ? sure : free;
     for (let step = 0; step < origins.length; step += 1) {
       const origin = origins[(this.#next + step) % origins.length] as string;
-      if (from.includes(origin) && this.#uses.get(origin) === fewest) {
+      if (best.includes(origin)) {
         this.#next = (this.#next + step + 1) % origins.length;
         this.#uses.set(origin, fewest + 1);
         return origin;
@@ -65,8 +77,27 @@ export class OriginPool {
     if (uses) this.#uses.set(origin, uses - 1);
   }
 
-  /** Nothing starts here again. Giving it back later changes nothing about that. */
-  retire(origin: string): void {
+  /** A scene went from here without a word, so what comes next goes somewhere else if it can. */
+  doubt(origin: string): void {
+    this.#doubted.add(origin);
+  }
+
+  /** Something runs here and says so. */
+  trust(origin: string): void {
+    this.#doubted.delete(origin);
+  }
+
+  /** Whether something hangs here, which whatever is about to start here would wait for. */
+  isHung(origin: string): boolean {
+    return this.#hung.has(origin);
+  }
+
+  /**
+   * Nothing starts here again. Giving it back later changes nothing about that. What is here already
+   * may go on, unless it is one that hangs.
+   */
+  retire(origin: string, isHung = false): void {
+    if (isHung) this.#hung.add(origin);
     if (this.#retired.has(origin)) return;
     this.#retired.add(origin);
     if ((this.#uses.get(origin) ?? 0) > 1) this.#crowded.add(origin);

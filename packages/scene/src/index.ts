@@ -50,5 +50,5 @@ export type {
 } from "./protocol.ts";
 export { SoundHost, SOUND_START_LIMIT_MS } from "./sound-host.ts";
 export type { SoundHostOptions, SoundOutcome } from "./sound-host.ts";
-export { Strikes, THROTTLED_ANSWER_MS, Watchdog, WATCHDOG_RULES } from "./watchdog.ts";
+export { Pace, Strikes, THROTTLED_ANSWER_MS, Watchdog, WATCHDOG_RULES } from "./watchdog.ts";
 export type { ScenePhase, WatchdogRules, WatchdogVerdict } from "./watchdog.ts";

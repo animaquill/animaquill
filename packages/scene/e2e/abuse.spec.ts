@@ -123,6 +123,7 @@ test.describe("a scene that talks too much to the compositor", () => {
       `<!doctype html><script>
         window.attack = () => { for (;;) parent.postMessage({ type: "pong", nonce: 1 }, "*"); };
       </script>`,
+      { watchdog: { running: 5000 } },
     );
     await scene.seek(5);
     await attack(scene);

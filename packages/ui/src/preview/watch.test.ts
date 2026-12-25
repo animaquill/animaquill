@@ -50,6 +50,17 @@ describe("watching the compositor", () => {
     watch.dispose();
   });
 
+  it("takes a late answer for one, and has no more patience for the next", () => {
+    const { watch, pings, silent } = setup();
+    watch.ready();
+    vi.advanceTimersByTime(COMPOSITOR_RULES.limitMs.running - 1000);
+    watch.pong(pings[0] as number);
+    vi.advanceTimersByTime(COMPOSITOR_RULES.limitMs.running - 1000);
+    expect(silent).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
+    expect(silent).toHaveBeenCalledTimes(1);
+  });
+
   it("notices one that stopped answering, once", () => {
     const { watch, silent } = setup();
     watch.ready();

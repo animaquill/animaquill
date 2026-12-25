@@ -535,3 +535,19 @@ test("a scene that hangs is told by name, and those next to it are not blamed", 
   expect(last).not.toContain("not run:");
   problems.splice(0);
 });
+
+test("a scene that hangs is told in the time of a check, also where scenes take seconds to load", async ({
+  page,
+  problems,
+}) => {
+  test.setTimeout(180_000);
+  // On a slow computer long enough that five times as long would be more than a check has left.
+  const load = "let sum=0; for(let i=0;i<1e9;i+=1) sum+=Math.sqrt(i); window.sum=sum;";
+  const hangs = doc(
+    `${T("死循环")}<script>(()=>{${load}})(); aq.frame((t)=>{ if(t>1) while(true){} });</script>`,
+  );
+  await open(page, { scenes: { hangs } });
+  const [said = ""] = await talk(page, [{ name: "aq_check_run", input: { run: "all" } }], 120_000);
+  expect(said).toMatch(/not run: scene hangs: it stopped: .*a loop that never ends/);
+  problems.splice(0);
+});

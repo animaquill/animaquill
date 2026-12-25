@@ -25,6 +25,7 @@ import {
   positionAt,
 } from "./protocol.ts";
 import {
+  Pace,
   Strikes,
   Watchdog,
   WATCHDOG_RULES,
@@ -136,6 +137,8 @@ export interface SceneHostOptions {
    */
   readonly onlyOnce?: boolean;
   readonly rules?: WatchdogRules;
+  /** How long scenes take here, which all that run on one page have to share, see `Pace`. */
+  readonly pace?: Pace;
   readonly messageRules?: MessageRules;
 }
 
@@ -185,6 +188,7 @@ function randomNonce(): number {
 export class SceneHost {
   readonly #options: SceneHostOptions;
   readonly #rules: WatchdogRules;
+  readonly #pace: Pace;
   #strikes: Strikes;
   /** At most two: the one in use, and the one that takes over from it. */
   #current: Frame | undefined;
@@ -221,6 +225,7 @@ export class SceneHost {
     this.#resolution = options.load.capture;
     this.#duration = options.load.duration;
     this.#rules = options.rules ?? WATCHDOG_RULES;
+    this.#pace = options.pace ?? new Pace();
     this.#strikes = new Strikes(this.#rules.strikes, this.#rules.forgiveAfterMs);
     this.#replays = this.#replayBucket();
   }
@@ -472,7 +477,7 @@ export class SceneHost {
     const frame: Frame = {
       element,
       origin,
-      dog: new Watchdog(now, this.#rules),
+      dog: new Watchdog(now, this.#rules, this.#pace),
       budget: new MessageBudget(now, messageRules),
       focus: new TokenBucket(FOCUS_BURST, FOCUS_PER_SECOND, now),
       pictures: new TokenBucket(messageRules.burstPictures, messageRules.picturesPerSecond, now),
@@ -485,14 +490,19 @@ export class SceneHost {
       loaded: false,
     };
     // Also an error page loads: that is the network, or a site that is not there right now.
-    element.addEventListener("load", () => (frame.loaded = true), { once: true });
+    const loaded = () => {
+      frame.loaded = true;
+      frame.dog.loaded();
+    };
+    element.addEventListener("load", loaded, { once: true });
     return frame;
   }
 
   #remove(frame: Frame | undefined): void {
     if (!frame) return;
-    // Nobody may have noticed yet, but a frame going away does not end what it left behind.
-    if (frame.dog.isQuiet) this.#options.origins.retire(frame.origin);
+    // It may have hung, and a frame going away does not end what it left behind. More often it was
+    // in the middle of a frame that takes long to draw.
+    if (frame.dog.isQuiet) this.#options.origins.doubt(frame.origin);
     frame.element.remove();
     frame.held?.image.close();
     frame.held = undefined;
@@ -599,7 +609,7 @@ export class SceneHost {
         }
         break;
       case "pong":
-        frame.dog.answered(message.nonce);
+        if (frame.dog.answered(message.nonce)) this.#options.origins.trust(frame.origin);
         break;
       default:
     }
@@ -647,6 +657,7 @@ export class SceneHost {
 
   #hello(frame: Frame, capture: boolean): void {
     if (frame.dog.phase !== "hello") return;
+    this.#options.origins.trust(frame.origin);
     this.#capture = capture;
     const stage = this.#options.stage ?? (capture ? "canvas" : undefined);
     if (!stage) {
@@ -785,7 +796,9 @@ export class SceneHost {
     // Only a scene that says it cannot run has shown that it can still say something, and a page
     // that loaded without saying hello did not get as far as running anything.
     const ranNothing = reason === "silent" && frame.dog.phase === "hello" && frame.loaded;
-    if (reason !== "failed" && !ranNothing) this.#options.origins.retire(frame.origin);
+    if (reason !== "failed" && !ranNothing) {
+      this.#options.origins.retire(frame.origin, reason === "silent");
+    }
     const { onlyOnce, origins } = this.#options;
     const itself = frame.dog.phase !== "hello" && !origins.wasCrowded(frame.origin);
     const canRetry = (reason === "silent" || reason === "stuck") && !(onlyOnce && itself);
@@ -836,7 +849,9 @@ export class SceneHost {
       // What happened to one frame just now can have taken the other along.
       if (!frame || (frame !== this.#current && frame !== this.#next)) continue;
       if (frame.ready) this.#askForSize(frame, frame.sizes.giveUp(now));
-      const verdict = frame.dog.check(now, visible);
+      // Another scene hung where this one waits to start, and by now it is known that nothing will.
+      const isInVain = frame.dog.phase === "hello" && this.#options.origins.isHung(frame.origin);
+      const verdict = isInVain ? "silent" : frame.dog.check(now, visible);
       if (verdict === "ping") {
         const nonce = randomNonce();
         frame.dog.pinged(nonce);

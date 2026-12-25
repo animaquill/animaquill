@@ -146,7 +146,7 @@ test("scenes open one by one: the one that hangs stops with a word, and the othe
   await button(second, "逐个打开").click();
   await expect(preview(second).getByText(/正在打开“场景 \w+”（1\/2）/)).toBeVisible();
   await expect(preview(second).getByText("“场景 bad”卡死了，已经停止运行。")).toBeVisible({
-    // It gets three tries, and up to 20 seconds to load in each.
+    // It gets three tries, and up to 30 seconds to load in each.
     timeout: 120_000,
   });
   await isFine(second);

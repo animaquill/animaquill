@@ -368,7 +368,7 @@ test.describe("a scene that hangs", () => {
     await rememberNotices(page);
     hang(bad());
     await expectEditorWorks(page);
-    await expect(notice(page, "卡死了")).toBeVisible({ timeout: 30000 });
+    await expect(notice(page, "卡死了")).toBeVisible({ timeout: 45000 });
     // The frame is gone before people hear of it, but its page hangs, and it takes a moment until
     // the browser says so.
     await expect.poll(() => sceneFrames(page)).toEqual([victim]);
@@ -389,6 +389,7 @@ test.describe("a scene that hangs", () => {
     page,
     problems,
   }) => {
+    test.setTimeout(150000);
     // One more than there are origins, so that two of them share one, and hang together. Which of
     // the two it was nobody can tell.
     const count = 9;
@@ -411,7 +412,7 @@ test.describe("a scene that hangs", () => {
     hang(together[0]);
     const theRest = before.filter((frame) => !together.includes(frame));
     await expect
-      .poll(() => together.some((frame) => sceneFrames(page).includes(frame)), { timeout: 30000 })
+      .poll(() => together.some((frame) => sceneFrames(page).includes(frame)), { timeout: 45000 })
       .toBe(false);
     await expect.poll(() => sceneFrames(page).length, { timeout: 30000 }).toBe(count);
     await expect.poll(allRun, { timeout: 30000 }).toBe(true);

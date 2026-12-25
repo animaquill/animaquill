@@ -4,12 +4,14 @@ import { Watchdog, WATCHDOG_RULES, type ScenePhase, type WatchdogRules } from "@
 const WATCH_EVERY_MS = 200;
 
 /**
- * Longer than for a scene: when the compositor really hangs nothing is lost by waiting, and starting
- * it again for no reason costs the picture. Loading depends on the network.
+ * No code of a project runs in there. Even with one old processor for all of the editor it answers
+ * within three seconds, so there is no reason to look at a picture that stands still for longer
+ * where scenes are slow, see `Pace`. Loading depends on the network.
  */
 export const COMPOSITOR_RULES: WatchdogRules = {
   ...WATCHDOG_RULES,
   limitMs: { hello: 30000, loading: 30000, running: 8000 },
+  slowLimitMs: 0,
 };
 
 /** A number that only something that read the message can know. */

@@ -63,6 +63,8 @@ function setup(
     steps,
     settled,
     setPosition: (frame: number) => (position = frame),
+    /** Time goes on by itself, as while a frame is drawn. */
+    timePasses: (ms: number) => (wall += ms),
     screenFrame: async (at: number) => {
       wall = at;
       const next = screen.splice(0);
@@ -288,6 +290,54 @@ describe("Transport", () => {
       done();
       await settled();
       expect(log).toEqual(["position 1"]);
+    });
+
+    it("hears what was said during a frame that took long, and does not wait after others", async () => {
+      const seen: string[] = [];
+      let took = 0;
+      const context = setup({
+        arrived: () => {
+          seen.push("drawn");
+          context.timePasses(took);
+          return Promise.resolve();
+        },
+        turn: () => {
+          seen.push("heard");
+          return Promise.resolve();
+        },
+      });
+      const { transport, screenFrame, setPosition } = context;
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      await screenFrame(100);
+      took = 1000;
+      await screenFrame(200);
+      expect(seen).toEqual(["drawn", "drawn", "heard"]);
+    });
+
+    it("goes where it hears after a long frame that it is to go, and not to what was next", async () => {
+      const said = [() => context.transport.pause(), () => context.transport.seek(1, 2)];
+      let isFirst = true;
+      const context = setup({
+        arrived: () => {
+          // The screen went on during the first one, so that there is a next frame to go to.
+          if (isFirst) {
+            context.timePasses(1000);
+            for (const run of context.screen.splice(0)) run();
+          }
+          isFirst = false;
+          return Promise.resolve();
+        },
+        turn: () => {
+          for (const hear of said.splice(0)) hear();
+          return Promise.resolve();
+        },
+      });
+      const { transport, log, screenFrame, setPosition } = context;
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      await screenFrame(100);
+      expect(log).toEqual(["position 1", "seeked 1 2 false"]);
     });
 
     it("stops playing for a seek", async () => {
