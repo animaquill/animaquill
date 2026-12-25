@@ -125,6 +125,7 @@ import {
 import { BridgeExecutor } from "../local-ai/bridge/executor.ts";
 import { SoundListens } from "../look/listens.ts";
 import { FrameLooks } from "../look/looks.ts";
+import { DecodeWorker } from "../media/decoder.ts";
 import { chooseFiles } from "../media/choose-files.ts";
 import type { Hasher } from "../media/hasher.ts";
 import {
@@ -350,6 +351,8 @@ export class Workbench {
   readonly sourceMarks = new SourceMarksState();
   /** Playing something of the project on its own, off the timeline. */
   readonly audition: Audition;
+  /** Decodes what plays, on the timeline and on its own. */
+  readonly decoder = new DecodeWorker();
   /** The files of the fonts that come with the editor. */
   readonly fonts: FontShelf = editorFonts;
   /** How large the boxes of texts are, for handles, the properties tab and AI. */
@@ -839,6 +842,7 @@ export class Workbench {
           return store && this.projects.media(projectKeyOf(store)).get(hash);
         },
         sounds: this.sounds,
+        decoder: this.decoder,
         onProblem: () => this.diagnostics.mark("audition.sound"),
       }),
       quiet: () => this.timeline.pause(),

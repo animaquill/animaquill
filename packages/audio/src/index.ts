@@ -11,6 +11,7 @@ import type { MixerNode } from "./mixer.ts";
 import { semitonesFor, type PitchKeeper } from "./pitch.ts";
 import { PreviewStretches } from "./time/preview.ts";
 import type { SoundReader } from "./time/reader.ts";
+import type { Decoder } from "./time/reader-port.ts";
 import type { Stretcher } from "./time/stretch-port.ts";
 
 export {
@@ -40,6 +41,7 @@ export {
 export { createPitchKeeper, semitonesFor, type PitchKeeper } from "./pitch.ts";
 export { SEAM_SECONDS, looped } from "./time/loop.ts";
 export { fileReader, type SoundReader } from "./time/reader.ts";
+export { Decoder } from "./time/reader-port.ts";
 export { FASTEST_HEARD, readerOf, retimed } from "./time/resample.ts";
 export { computePeaks, PEAKS_PER_SECOND } from "./peaks.ts";
 export { wavOf } from "./wav.ts";
@@ -134,7 +136,13 @@ export interface PlaybackAudioOptions {
    * time it plays there is a new one.
    */
   readonly onNoMixer?: (reason: "start" | "stopped") => void;
+  /** Reads files where `decoder` does not. */
   readonly read?: SampleReader;
+  /**
+   * The worker that reads files: a page that is busy drawing gets to too little of it for the sound to
+   * go on. Without it, and where it breaks down, that happens on the page.
+   */
+  readonly decoder?: () => Decoder | undefined;
   readonly createContext?: () => AudioContext;
   readonly wallClock?: () => number;
   /** For people looking into a problem. */
@@ -179,6 +187,8 @@ interface Run {
   readonly started: Set<string>;
   /** When to look again for what was not there yet, by sound. */
   readonly waiting: Map<string, number>;
+  /** How to let go of the sounds that are being read. */
+  readonly open: Set<() => void>;
   timer: ReturnType<typeof setInterval> | undefined;
   stopped: boolean;
 }
@@ -237,6 +247,7 @@ export class PlaybackAudio {
     this.#stretches = new PreviewStretches({
       fileOf: options.fileOf,
       read: options.read ?? readSamples,
+      decoder: options.decoder,
       stretcher: options.stretcher,
     });
     this.#createContext = options.createContext ?? mixContext;
@@ -294,6 +305,7 @@ export class PlaybackAudio {
       ready: Promise.resolve(undefined),
       started: new Set(),
       waiting: new Map(),
+      open: new Set(),
       timer: undefined,
       stopped: false,
     };
@@ -330,6 +342,7 @@ export class PlaybackAudio {
     this.#tellLevels(undefined);
     run.stopped = true;
     clearInterval(run.timer);
+    for (const close of run.open) close();
     this.#mixerNow?.send({ kind: "stop" });
     if (Math.abs(run.rate) !== 1) void this.#keeper?.then((keeper) => keeper?.shift(undefined));
   }
@@ -488,8 +501,9 @@ export class PlaybackAudio {
       run.started.add(sound.id);
       this.#feed(run, context, sound, waiting === undefined ? since : position).catch(
         (error: unknown) => {
+          if (run.stopped) return;
           console.warn("A sound could not be played", error);
-          if (!run.stopped) this.#problem(run, sound);
+          this.#problem(run, sound);
         },
       );
     }
@@ -524,10 +538,19 @@ export class PlaybackAudio {
     mixer.send({ kind: "open", run: run.id, id: sound.id });
     // Backwards it gets read in pieces, which have to fit together: they wait for their places.
     const { reader, close } = this.#stretches.open(sound, file, run.rate < 0 ? "wait" : "start");
+    run.open.add(close);
+    // A page that draws slowly takes a while to get here. What has gone by until now nobody hears,
+    // and only effects need to have had it.
+    const now = this.#position(run);
     try {
-      if (run.rate < 0) await this.#feedBackwards(run, context, mixer, sound, reader, since);
-      else await this.#feedForwards(run, context, mixer, sound, reader, since);
+      if (run.rate < 0) {
+        await this.#feedBackwards(run, context, mixer, sound, reader, Math.min(since, now));
+      } else {
+        const from = run.preroll > 0 ? since : Math.max(since, now);
+        await this.#feedForwards(run, context, mixer, sound, reader, from);
+      }
     } finally {
+      run.open.delete(close);
       close();
     }
   }
@@ -546,9 +569,12 @@ export class PlaybackAudio {
       toClock(Math.max(sound.start, since)) - MARGIN_SECONDS,
       firstFrameOf(sound),
     );
+    const to = toClock(sound.end) + MARGIN_SECONDS;
+    // Nothing is left of a short sound that has gone by.
+    const chunks = from < to ? reader.read(from, to) : [];
     let read: number | undefined;
     try {
-      for await (const chunk of reader.read(from, toClock(sound.end) + MARGIN_SECONDS)) {
+      for await (const chunk of chunks) {
         if (!(await this.#whileRunning(run, context))) return;
         const end = chunk.start + (chunk.channels[0]?.length ?? 0);
         this.#send(mixer, run, sound, chunk, read ?? Math.round(from * chunk.rate));

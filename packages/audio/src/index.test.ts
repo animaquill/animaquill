@@ -6,6 +6,9 @@ import type { DecodedChunk } from "./engine/samples.ts";
 import { chunksOf, inFile, planOf, sound, track } from "./engine/test-support.ts";
 import { PlaybackAudio, type PitchKeeper, type PlaybackAudioOptions } from "./index.ts";
 import type { MixerNode } from "./mixer.ts";
+import { serveDecoder } from "./engine/decode-port.ts";
+import type { MixPort } from "./mix-port.ts";
+import { Decoder } from "./time/reader-port.ts";
 
 const QUANTUM = 128;
 const sampleOf = (seconds: number) => Math.round(seconds * MIX_RATE);
@@ -56,9 +59,11 @@ function fakeMixer(context: ReturnType<typeof fakeContext>) {
   };
   const node: MixerNode = {
     output: output as unknown as AudioNode,
-    send(message) {
-      sent.push(message);
-      core.receive(message);
+    send(message, transfer = []) {
+      // As through a port: samples that are handed over are gone from where they were.
+      const there = structuredClone(message, { transfer });
+      sent.push(there);
+      core.receive(there);
     },
     listen: (handler) => handlers.push(handler),
     onFailure: (handler) => broken.push(handler),
@@ -90,10 +95,13 @@ function setup(
     file?: boolean;
     /** Says whether the file is here by now. */
     arrived?: () => boolean;
+    /** Holds the file back until it resolves. */
+    found?: Promise<void>;
     /** Holds reading back until it resolves. */
     gate?: Promise<void>;
     keepPitch?: PlaybackAudioOptions["keepPitch"];
     mixer?: "fails";
+    decoder?: PlaybackAudioOptions["decoder"];
   } = {},
 ) {
   const context = fakeContext(options.latency);
@@ -118,6 +126,7 @@ function setup(
   const notes: [string, Readonly<Record<string, string | number>>][] = [];
   const audio = new PlaybackAudio({
     fileOf: async () => {
+      await options.found;
       if (options.arrived) return options.arrived() ? new Blob() : undefined;
       return options.file === false ? undefined : new Blob();
     },
@@ -136,6 +145,7 @@ function setup(
       return next.node;
     },
     ...(options.keepPitch && { keepPitch: options.keepPitch }),
+    ...(options.decoder && { decoder: options.decoder }),
   });
   /** A while of playing: the timers go off, and the mixer plays. */
   const pass = async (ms: number) => {
@@ -564,6 +574,49 @@ describe("playing faster and slower", () => {
     audio.stop();
   });
 
+  describe("on a page that takes half a second to find the file", () => {
+    const begin = async (rate: number, end: number) => {
+      let find = () => {};
+      const page = setup({
+        found: new Promise((resolve) => (find = resolve)),
+        chunks: chunksOf({ frames: 10 * MIX_RATE, size: MIX_RATE / 10 }),
+      });
+      page.audio.play(planOf([sound({ end })]), 5, page.audio.now(), rate);
+      await page.pass(500);
+      find();
+      await page.pass(300);
+      return page;
+    };
+
+    it.each([
+      { rate: 4, from: 7, to: 10 },
+      { rate: -4, from: 0, to: 3 },
+    ])("reads from where it is by then at $rate times the speed", async ({ rate, from, to }) => {
+      const { audio, read, heard } = await begin(rate, 10);
+      expect(read.mock.calls[0]?.slice(1)).toEqual([
+        expect.closeTo(from, 1),
+        expect.closeTo(to, 1),
+      ]);
+      const sample = sampleOf(5 + 0.7 * rate);
+      expect(heard.get(sample)?.[0]).toBe(want(sound({ end: 10 }), sample));
+      audio.stop();
+    });
+
+    it("reads all of it where effects may have to remember it", async () => {
+      const { audio, read, heard } = await begin(1, 10);
+      expect(read.mock.calls[0]?.[1]).toBeLessThan(5);
+      expect(heard.get(sampleOf(5.7))?.[0]).toBe(want(sound({ end: 10 }), sampleOf(5.7)));
+      audio.stop();
+    });
+
+    it("does not read a short sound that has gone by", async () => {
+      const { audio, read, sent } = await begin(4, 6);
+      expect(read).not.toHaveBeenCalled();
+      expect(sent.at(-1)).toMatchObject({ kind: "end", frame: 0 });
+      audio.stop();
+    });
+  });
+
   it("plays at one speed straight to the speakers", async () => {
     const pitch = keeper();
     const { audio, pass, output, context } = setup({ keepPitch: pitch.keepPitch });
@@ -596,5 +649,94 @@ describe("playing backwards", () => {
     // Nothing after where it started.
     expect(heard.get(sampleOf(2.6))).toBeUndefined();
     audio.stop();
+  });
+});
+
+describe("decoding in a worker", () => {
+  /** Two ports that need no timers, which stand still in here. */
+  function portPair(): [MixPort, MixPort] {
+    const listeners: ((event: MessageEvent) => void)[][] = [[], []];
+    const port = (own: number): MixPort => ({
+      postMessage: (data) =>
+        queueMicrotask(() => {
+          for (const listener of listeners[1 - own] ?? []) listener({ data } as MessageEvent);
+        }),
+      addEventListener: (_type, listener) => listeners[own]?.push(listener),
+    });
+    return [port(0), port(1)];
+  }
+
+  /** Longer than what comes in one go. */
+  const chunks = chunksOf({ frames: 14 * MIX_RATE, size: MIX_RATE / 10 });
+  function worker() {
+    const [page, there] = portPair();
+    const reads = { opened: 0, open: 0, seconds: 0 };
+    serveDecoder(there, async function* (_file, from, to) {
+      reads.opened += 1;
+      reads.open += 1;
+      try {
+        for (const chunk of chunks) {
+          const start = chunk.start / MIX_RATE;
+          if (start + 0.1 <= from || start >= to) continue;
+          reads.seconds += 0.1;
+          yield chunk;
+        }
+      } finally {
+        reads.open -= 1;
+      }
+    });
+    const decoder = new Decoder(page);
+    return { decoder, reads };
+  }
+
+  it("plays the same samples, read only a little ahead", async () => {
+    const { decoder, reads } = worker();
+    const { audio, heard, pass, read, notes } = setup({ decoder: () => decoder });
+    const played = sound({ end: 14 });
+    audio.play(planOf([played]), 0, audio.now());
+    await pass(1000);
+    expect(reads.seconds).toBeLessThan(4.5);
+    await pass(2500);
+    for (let at = 0; at < 3 * MIX_RATE; at += 101) {
+      expect(heard.get(at)?.[0]).toBe(want(played, at));
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(notes.filter(([kind]) => kind === "audio.late")).toEqual([]);
+    audio.stop();
+  });
+
+  it("plays on without a gap when the worker breaks down", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { decoder } = worker();
+    const { audio, heard, pass, read, onProblem } = setup({ decoder: () => decoder, chunks });
+    const played = sound({ end: 14 });
+    audio.play(planOf([played]), 0, audio.now());
+    await pass(1000);
+    decoder.fail(new Error("the worker stopped"));
+    await pass(4500);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0]?.[1]).toBeGreaterThan(2);
+    for (let at = 0; at < 5 * MIX_RATE; at += 101) {
+      expect(heard.get(at)?.[0]).toBe(want(played, at));
+    }
+    expect(onProblem).not.toHaveBeenCalled();
+    audio.stop();
+    warn.mockRestore();
+  });
+
+  it("leaves nothing open, however often it starts and stops", async () => {
+    const { decoder, reads } = worker();
+    const { audio, pass, read } = setup({ decoder: () => decoder });
+    const plan = planOf([sound({ end: 4 }), sound({ id: "b", end: 4, offset: 0.5 })]);
+    for (let time = 0; time < 120; time += 1) {
+      audio.play(plan, (time % 7) / 4, audio.now(), time % 5 === 4 ? -1 : 1);
+      await pass(10 * (time % 4));
+      if (time % 3 > 0) audio.stop();
+    }
+    audio.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads.opened).toBeGreaterThan(100);
+    expect(reads.open).toBe(0);
+    expect(read).not.toHaveBeenCalled();
   });
 });

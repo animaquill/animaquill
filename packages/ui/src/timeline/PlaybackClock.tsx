@@ -12,15 +12,16 @@ import { StretchWorker } from "./stretcher.ts";
 // The mix runs in the audio thread, from the editor's own address as what keeps the pitch does.
 const mixerFile = () => import("@animaquill/audio/mixer-worklet?worker&url");
 const pitchFile = () => import("@animaquill/audio/stretch-worklet?worker&url");
-// Without the first there is no sound at all, so both are in the cache of the browser early on.
+const decoderFile = () => import("../media/decode-worker.ts?worker&url");
+// Without the first there is no sound at all, so all are in the cache of the browser early on.
 loadLater(async () => {
-  for (const file of [mixerFile, pitchFile]) await fetch((await file()).default);
+  for (const file of [mixerFile, pitchFile, decoderFile]) await fetch((await file()).default);
 });
 
 /** Plays the sound and keeps time by it, whichever panels are open. */
 export function PlaybackClock() {
   const workbench = useWorkbench();
-  const { timeline, projects, notifications, diagnostics, properties, voice } = workbench;
+  const { timeline, projects, notifications, decoder, diagnostics, properties, voice } = workbench;
   const { t } = useTranslation();
   const { store } = useSession();
   const { playing } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
@@ -47,10 +48,16 @@ export function PlaybackClock() {
       keepPitch: async (context) => {
         return createPitchKeeper(context, (await pitchFile()).default);
       },
+      decoder: () => decoder.get(),
       ...(typeof Worker !== "undefined" && { stretcher: () => worker.get() }),
     });
     return { audio: playback, stretching: worker };
-  }, [diagnostics, notifications, projects, store, t]);
+  }, [decoder, diagnostics, notifications, projects, store, t]);
+
+  // Sound begins as soon as people play it: what decodes it has started by then.
+  useEffect(() => {
+    if (store) decoder.start();
+  }, [decoder, store]);
 
   useEffect(
     () => () => {

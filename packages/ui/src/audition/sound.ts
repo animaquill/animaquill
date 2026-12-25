@@ -1,5 +1,6 @@
 import type { PlaybackAudio } from "@animaquill/audio";
 import { buildMixPlan, madeSoundsOf } from "@animaquill/core";
+import type { DecodeWorker } from "../media/decoder.ts";
 import type { MadeSounds } from "../media/sounds.ts";
 import type { AuditionPlan } from "./plan.ts";
 import type { AuditionSound } from "./player.ts";
@@ -9,6 +10,7 @@ interface AuditionAudioOptions {
   readonly project: () => string | undefined;
   readonly media: (hash: string) => Promise<Blob | undefined>;
   readonly sounds: Pick<MadeSounds, "whenMade">;
+  readonly decoder: Pick<DecodeWorker, "get">;
   readonly onProblem: () => void;
 }
 
@@ -30,6 +32,7 @@ export class AuditionAudio implements AuditionSound {
     return new PlaybackAudio({
       fileOf: this.#options.media,
       onProblem: () => this.#options.onProblem(),
+      decoder: () => this.#options.decoder.get(),
       mixer: async (context) => {
         const { default: url } = await import("@animaquill/audio/mixer-worklet?worker&url");
         return createMixer(context, url);

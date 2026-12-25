@@ -1,6 +1,7 @@
 import type { MixPlan, MixSound } from "@animaquill/core";
 import { readSamples, type SampleReader } from "../engine/decode.ts";
-import { fileReader, type SoundReader } from "./reader.ts";
+import { fileReader, readOn, type SoundReader } from "./reader.ts";
+import type { Decoder } from "./reader-port.ts";
 import { readerOf, stretchOf, type StretchWanted } from "./resample.ts";
 import { stretchHere, stretchKey } from "./stretch-reader.ts";
 import type { OpenStretch, Stretcher } from "./stretch-port.ts";
@@ -12,7 +13,13 @@ const SETTLED_MS = 600;
 
 export interface PreviewStretchesOptions {
   readonly fileOf: (file: string) => Promise<Blob | undefined>;
+  /** Reads files on the page, `readSamples` unless a test has another. */
   readonly read?: SampleReader;
+  /**
+   * The worker that decodes files, or nothing where there is none: then that happens on the page, and
+   * so does the rest of a read that the worker does not get to the end of.
+   */
+  readonly decoder?: (() => Decoder | undefined) | undefined;
   /**
    * Starts a worker that changes speeds, or gives the one that runs. Without it, or where it cannot
    * start, that happens on the page.
@@ -37,23 +44,53 @@ export class PreviewStretches {
   }
 
   /**
-   * A sound of a plan on the clock of its clip, and how to let go of it. `missing` as in
-   * `StretchOptions`.
+   * A sound of a plan on the clock of its clip, and how to let go of it: reads that go on then end.
+   * `missing` as in `StretchOptions`.
    */
   open(
     sound: MixSound,
     file: Blob,
     missing: "wait" | "start",
   ): { readonly reader: SoundReader; readonly close: () => void } {
-    const source = fileReader(sound.file, file, this.#options.read ?? readSamples);
+    const over = new AbortController();
+    const { signal } = over;
+    const source = fileReader(sound.file, file, this.#reading(signal));
+    // Tables outlive the clip they were made for, and go on reading: nothing ends that.
+    const here = stretchHere(fileReader(sound.file, file, this.#reading()), missing, this.#tables);
     const open: OpenStretch[] = [];
     const reader = readerOf(sound, source, (wanted) => {
       const there = this.#inWorker(sound.file, file, wanted, missing);
-      if (!there) return stretchHere(source, missing, this.#tables)(wanted);
+      if (!there) return here(wanted);
       open.push(there);
-      return there;
+      const read = (from: number, to: number) =>
+        readOn(
+          (at) => there.read(at, to),
+          (at) => here(wanted).read(at, to),
+          from,
+          signal,
+        );
+      return { key: there.key, endless: there.endless === true, read };
     });
-    return { reader, close: () => open.forEach((stretch) => stretch.close()) };
+    const close = () => {
+      over.abort();
+      for (const stretch of open) stretch.close();
+    };
+    return { reader, close };
+  }
+
+  /** Reads files in the worker while there is one, else on the page. */
+  #reading(signal?: AbortSignal): SampleReader {
+    const { decoder, read = readSamples } = this.#options;
+    return (file, from, to) => {
+      const there = decoder?.();
+      if (!there) return read(file, from, to);
+      return readOn(
+        (at) => there.read(file, at, to, signal),
+        (at) => read(file, at, to),
+        from,
+        signal,
+      );
+    };
   }
 
   #inWorker(

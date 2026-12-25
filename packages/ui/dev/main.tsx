@@ -152,6 +152,8 @@ if (root)
           (await import("@animaquill/audio/mixer-worklet?worker&url")).default,
         aqOldMixer: () => import("./old-mixer.ts"),
         aqMixLab: () => import("../../audio/src/engine/test-support.ts"),
+        // What decodes the sound of the preview, for `e2e/busy-sound.spec.ts`.
+        aqDecoder: () => workbench.decoder.get(),
         // Reads videos and sounds backwards with the decoders of the browser (`e2e/reverse.spec.ts`).
         aqReverseLab: () => import("./reverse-lab.ts"),
         // Sound at other speeds in a worker, for `e2e/stretch.spec.ts`.

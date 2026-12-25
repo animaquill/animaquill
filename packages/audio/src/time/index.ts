@@ -1,6 +1,6 @@
 /** Sound at another speed or in another pitch, see `StretchReader` and `Stretcher`. */
 export { fileReader, type SoundReader } from "./reader.ts";
-export { offerReader, RemoteReader } from "./reader-port.ts";
+export { Decoder, offerReader, RemoteReader } from "./reader-port.ts";
 export { StretchReader, stretchHere, stretchKey, type StretchOptions } from "./stretch-reader.ts";
 export {
   memoryCache,
