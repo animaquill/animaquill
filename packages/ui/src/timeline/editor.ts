@@ -835,6 +835,7 @@ export class TimelineEditor implements TouchTarget {
   readonly #lightEmitter = new Emitter();
   readonly #copied = new Emitter();
   readonly #chosen = new Emitter();
+  readonly #pressed = new Emitter();
   readonly #addedEmitter = new Emitter();
   #added: AddedEffects | undefined;
   #flash: { readonly targets: FlashTargets; readonly share: number } | undefined;
@@ -1038,6 +1039,11 @@ export class TimelineEditor implements TouchTarget {
    * is about that then. Keys selecting their clips is not that.
    */
   subscribeChoices = this.#chosen.subscribe;
+  /**
+   * Hears when people press a clip on the timeline or ask for its menu, also one that is selected
+   * already, which chooses nothing anew: what they do next is about all of that clip.
+   */
+  subscribePresses = this.#pressed.subscribe;
 
   get model(): TimelineModel | undefined {
     return this.#snapshot.model;
@@ -2006,8 +2012,23 @@ export class TimelineEditor implements TouchTarget {
     this.#select(new Set([...this.#snapshot.selection, ...this.#withLinked(new Set([clip]))]));
   }
 
+  /** Takes a clip out of what is selected, and what is linked to it, which came with it. */
+  removeFromSelection(clip: string): void {
+    this.#unselect(this.#withLinked(new Set([clip])));
+  }
+
+  #unselect(clips: ReadonlySet<string>): void {
+    this.#select(new Set([...this.#snapshot.selection].filter((id) => !clips.has(id))));
+  }
+
   selectOnly(clip: string): void {
     this.#select(this.#withLinked(new Set([clip])));
+  }
+
+  /** For the menu of a clip, which is about all that is selected where that is part of it. */
+  selectForMenu(clip: string): void {
+    this.#pressed.emit();
+    if (!this.#snapshot.selection.has(clip)) this.selectOnly(clip);
   }
 
   /** Selects these, as a list of them does beside the timeline. */
@@ -5282,6 +5303,7 @@ export class TimelineEditor implements TouchTarget {
   }
 
   #pressClip(hit: Extract<Hit, { kind: "clip" }>, pointer: Pointer): void {
+    this.#pressed.emit();
     const { box, row, edge, handle, transition } = hit;
     const { tool } = this.#snapshot;
     if (tool === "razor") {
@@ -5330,9 +5352,8 @@ export class TimelineEditor implements TouchTarget {
     // What a press on a selected clip means shows when it ends: it may be the start of a drag.
     const onClick = () => {
       if (hit.expander) this.#extras?.toggle(box);
-      else if (adding && wasSelected) {
-        this.#select(new Set([...selection].filter((id) => !own.has(id))));
-      } else this.#select(selected);
+      else if (adding && wasSelected) this.#unselect(own);
+      else this.#select(selected);
     };
     // A locked clip can be looked at, but nothing moves it: a drag from there is a drag from nowhere.
     if (row.track.locked) {

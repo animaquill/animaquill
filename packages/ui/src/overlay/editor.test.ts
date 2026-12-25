@@ -372,7 +372,7 @@ describe("where the handles are", () => {
     run("track.update", { timeline: "main", track: video, changes: { locked: true } });
     expect(grips()).toEqual([]);
     expect(overlay.getSnapshot().scene.marks).toContainEqual(
-      expect.objectContaining({ kind: "outline", style: "locked" }),
+      expect.objectContaining({ kind: "outline", style: "stays" }),
     );
     drag(pointer(700, 400), pointer(800, 450));
     expect(property("c", "transform.x")).toBeUndefined();
@@ -1072,8 +1072,10 @@ describe("selecting on the picture", () => {
     // What is selected shows already.
     timeline.selectOnly("front");
     expect(over(450, 260)).toEqual(["move", undefined]);
+    // And a drag takes all of it along, also from where only what covers the picture is.
     timeline.selectAll();
-    expect(over(480, 270)).toEqual(["default", undefined]);
+    expect(over(480, 270)).toEqual(["move", undefined]);
+    expect(over(200, 400)).toEqual(["move", undefined]);
     timeline.clearSelection();
     timeline.togglePlayback();
     expect(over(480, 270)).toEqual(["default", undefined]);
@@ -1179,6 +1181,249 @@ describe("selecting on the picture", () => {
     expect([...timeline.getSnapshot().selection]).toEqual(["back"]);
     expect(property("back", "transform.x")).toBe(100);
     expect(property("front", "transform.x")).toBeUndefined();
+  });
+});
+
+describe("several selected on the picture", () => {
+  /**
+   * Two small clips on tracks of their own, both selected: "a" with its middle at 180, 270 on the
+   * overlay, "b" at 780, 270. Each is 240 × 135 there, and a pixel there is two of the project.
+   */
+  async function withTwo(extra: { readonly a?: object; readonly b?: object } = {}) {
+    const context = await setup();
+    const { run, addClip, set, timeline, store, main, overlay } = context;
+    addClip("a", extra.a);
+    run("track.add", { timeline: "main", kind: "video", id: "upper" });
+    addClip("b", { track: "upper", ...extra.b });
+    set("a", { "transform.scale": 0.25, "transform.x": -600 });
+    set("b", { "transform.scale": 0.25, "transform.x": 600 });
+    timeline.selectAll();
+    const selected = () => [...timeline.getSnapshot().selection].toSorted();
+    const places = (...clips: string[]) =>
+      clips.map((id) => {
+        const { "transform.x": x, "transform.y": y } = main().clips[id]?.properties ?? {};
+        return [x, y];
+      });
+    const outlines = () =>
+      Object.fromEntries(
+        overlay
+          .getSnapshot()
+          .scene.marks.flatMap((mark) =>
+            mark.kind === "outline" ? [[mark.clip, mark.style]] : [],
+          ),
+      );
+    /** How many steps people can take back until "a" and "b" are where they were at first. */
+    const stepsBack = () => {
+      let steps = 0;
+      while (steps < 9 && (places("a")[0]?.[0] !== -600 || places("b")[0]?.[0] !== 600)) {
+        store.undo();
+        steps += 1;
+      }
+      return steps;
+    };
+    return { ...context, selected, places, outlines, stepsBack };
+  }
+
+  it("go together from wherever people take hold of one, as one step", async () => {
+    const { overlay, pointer, drag, selected, places, stepsBack } = await withTwo();
+    expect(overlay.hover(pointer(780, 270))).toBe("move");
+    drag(pointer(780, 270), pointer(790, 280), pointer(800, 290));
+    expect(places("a", "b")).toEqual([
+      [-560, 40],
+      [640, 40],
+    ]);
+    expect(selected()).toEqual(["a", "b"]);
+    // From the other one as well.
+    drag(pointer(200, 290), pointer(190, 290));
+    expect(places("a", "b")).toEqual([
+      [-580, 40],
+      [620, 40],
+    ]);
+    expect(stepsBack()).toBe(2);
+    expect(places("a", "b")).toEqual([
+      [-600, undefined],
+      [600, undefined],
+    ]);
+  });
+
+  it("all show where they go, and Escape takes all of them back", async () => {
+    const { overlay, pointer, places, store, writer } = await withTwo();
+    const { revision } = store;
+    overlay.press(pointer(780, 270));
+    overlay.drag(pointer(830, 270));
+    const shown = (clip: string) => writer.getPreviewed().get(clip)?.get("transform.x");
+    expect([shown("a"), shown("b")]).toEqual([-500, 700]);
+    overlay.cancel();
+    overlay.release(pointer(830, 270));
+    expect([shown("a"), shown("b")]).toEqual([undefined, undefined]);
+    expect(places("a", "b").map(([x]) => x)).toEqual([-600, 600]);
+    expect(store.revision).toBe(revision);
+  });
+
+  it("are one again after a click on one of them, without a step", async () => {
+    const { pointer, drag, selected, store, grips } = await withTwo();
+    const { revision } = store;
+    expect(grips()).toEqual([]);
+    drag(pointer(180, 270));
+    expect(selected()).toEqual(["a"]);
+    expect(grips().length).toBeGreaterThan(0);
+    expect(store.revision).toBe(revision);
+  });
+
+  it("Shift takes another one in and goes on to drag them all, in one direction", async () => {
+    const { pointer, drag, selected, places, timeline, overlay } = await withTwo();
+    timeline.selectOnly("a");
+    overlay.getSnapshot();
+    drag(pointer(780, 270, { shift: true }), pointer(820, 275, { shift: true }));
+    expect(selected()).toEqual(["a", "b"]);
+    expect(places("a", "b")).toEqual([
+      [-520, 0],
+      [680, 0],
+    ]);
+  });
+
+  it("Shift takes one out again as people let go, and what is linked to it", async () => {
+    const { run, main, pointer, drag, overlay, timeline, selected, places } = await withTwo({
+      b: { link: "pair" },
+    });
+    const track = orderedTracks(main()).find(({ kind }) => kind === "audio")?.id;
+    const hash = "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU=";
+    const asset = { kind: "audio", path: "assets/s.mp3", hash, info: { duration: "9" } };
+    run("asset.add", { id: "s", asset });
+    const source = { kind: "audio", media: { asset: "s" } };
+    const sound = { id: "sound", track, link: "pair", start: "0", duration: "4", source };
+    run("clip.add", { timeline: "main", ...sound });
+    const shift = { shift: true };
+    timeline.selectAll();
+    expect(selected()).toEqual(["a", "b", "sound"]);
+    overlay.press(pointer(780, 270, shift));
+    // Until then it may be a drag of all of them.
+    expect(selected()).toEqual(["a", "b", "sound"]);
+    overlay.release(pointer(780, 270, shift));
+    expect(selected()).toEqual(["a"]);
+    // One and its sound are one clip here: it has handles, and Shift lets go of that as well.
+    drag(pointer(780, 270));
+    expect(selected()).toEqual(["b", "sound"]);
+    expect(overlay.getSnapshot().scene.target?.clip).toBe("b");
+    drag(pointer(780, 270, shift));
+    expect(selected()).toEqual([]);
+    expect(places("a", "b").map(([x]) => x)).toEqual([-600, 600]);
+  });
+
+  it("stay selected where Shift finds nothing to add", async () => {
+    const { pointer, drag, selected } = await withTwo();
+    drag(pointer(480, 30, { shift: true }));
+    expect(selected()).toEqual(["a", "b"]);
+    drag(pointer(480, 30));
+    expect(selected()).toEqual([]);
+  });
+
+  it("are added and taken out by a finger while the timeline says that it selects several", async () => {
+    const { overlay, pointer, drag, timeline, selected, places } = await withTwo();
+    overlay.setTouchInput(true);
+    timeline.clearSelection();
+    timeline.toggleMultiSelecting();
+    drag(pointer(180, 270));
+    expect(selected()).toEqual(["a"]);
+    drag(pointer(780, 270));
+    expect(selected()).toEqual(["a", "b"]);
+    drag(pointer(480, 30));
+    expect(selected()).toEqual(["a", "b"]);
+    drag(pointer(180, 270), pointer(200, 270));
+    expect(places("a", "b").map(([x]) => x)).toEqual([-560, 640]);
+    drag(pointer(200, 270));
+    expect(selected()).toEqual(["b"]);
+    timeline.toggleMultiSelecting();
+    drag(pointer(200, 270));
+    expect(selected()).toEqual(["a"]);
+  });
+
+  it("leave where it is what is locked or not at the playhead, and drag the rest", async () => {
+    const { run, addClip, set, pointer, drag, places, timeline, outlines, overlay } =
+      await withTwo();
+    run("track.add", { timeline: "main", kind: "video", id: "held" });
+    addClip("locked", { track: "held" });
+    set("locked", { "transform.scale": 0.25, "transform.y": 400 });
+    run("track.update", { timeline: "main", track: "held", changes: { locked: true } });
+    addClip("later", { start: "5" });
+    for (const id of ["a", "b", "locked"]) timeline.addToSelection(id);
+    timeline.seek(0);
+    expect(timeline.getSnapshot().selection.size).toBe(4);
+    expect(outlines()).toEqual({ a: "selected", b: "selected", locked: "stays" });
+    drag(pointer(180, 270), pointer(200, 270));
+    expect(places("a", "b", "locked", "later")).toEqual([
+      [-560, 0],
+      [640, 0],
+      [undefined, 400],
+      [undefined, undefined],
+    ]);
+    // Nothing is to be taken hold of where only the locked one is.
+    expect(overlay.isOver(pointer(480, 470))).toBe(false);
+  });
+
+  it("leave one where it is that a transition carries, until that is over", async () => {
+    const enter = { type: "push", duration: "1" };
+    const { pointer, drag, places, timeline, outlines, selected, stepsBack } = await withTwo({
+      b: { enter },
+    });
+    timeline.seek(15);
+    expect(outlines()).toEqual({ a: "selected", b: "stays" });
+    drag(pointer(180, 270), pointer(200, 270));
+    expect(places("a", "b").map(([x]) => x)).toEqual([-560, 600]);
+    // With Shift it goes out of what is selected, and never moves.
+    drag(pointer(780, 270, { shift: true }), pointer(800, 270, { shift: true }));
+    expect(places("a", "b").map(([x]) => x)).toEqual([-560, 600]);
+    expect(selected()).toEqual(["a", "b"]);
+    drag(pointer(780, 270, { shift: true }));
+    expect(selected()).toEqual(["a"]);
+    expect(stepsBack()).toBe(1);
+    timeline.selectAll();
+    timeline.seek(45);
+    expect(outlines()).toEqual({ a: "selected", b: "selected" });
+    drag(pointer(180, 270), pointer(200, 270));
+    expect(places("a", "b").map(([x]) => x)).toEqual([-560, 640]);
+  });
+
+  it("write a key at the playhead where the position has keys, and a value elsewhere", async () => {
+    const { edit, pointer, drag, property, places, timeline, stepsBack, overlay } = await withTwo();
+    edit(
+      { owner: { clip: "b" }, path: "transform.x", op: "setKey", time: "0", value: 600 },
+      { owner: { clip: "b" }, path: "transform.x", op: "setKey", time: "2", value: 800 },
+    );
+    timeline.seek(30);
+    overlay.getSnapshot();
+    drag(pointer(180, 270), pointer(190, 270));
+    expect(places("a")).toEqual([[-580, 0]]);
+    const keys = (property("b", "transform.x") as Animation).keys;
+    expect(keys.map(({ time, value }) => [time, value])).toEqual([
+      ["0", 600],
+      ["1", 720],
+      ["2", 800],
+    ]);
+    // One step for both.
+    expect(stepsBack()).toBeGreaterThan(0);
+  });
+
+  it("go on without one that somebody else deletes on the way", async () => {
+    const { overlay, pointer, places, gone, run } = await withTwo();
+    overlay.press(pointer(780, 270));
+    overlay.drag(pointer(790, 270));
+    run("clip.remove", { timeline: "main", clips: ["a"] });
+    overlay.drag(pointer(800, 270));
+    overlay.release(pointer(800, 270));
+    expect(places("b")).toEqual([[640, 0]]);
+    expect(gone).not.toHaveBeenCalled();
+  });
+
+  it("stop with a word when it is the one in people's hands that goes away", async () => {
+    const { overlay, pointer, places, gone, run } = await withTwo();
+    overlay.press(pointer(780, 270));
+    overlay.drag(pointer(790, 270));
+    run("clip.remove", { timeline: "main", clips: ["b"] });
+    overlay.drag(pointer(800, 270));
+    overlay.release(pointer(800, 270));
+    expect(places("a")).toEqual([[-600, undefined]]);
+    expect(gone).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1448,6 +1693,272 @@ describe("handles of code objects", () => {
     // On what is in it, that.
     overlay.hover(pointer(580, 320));
     expect(overlay.getSnapshot().hovered).toBe("element pen object.arm");
+  });
+
+  describe("selected by a click on the picture", () => {
+    /** The arm of the only scene, 100 × 100 around the middle of the overlay, and the clip selected. */
+    async function withArm() {
+      const context = await withScene();
+      const { handles, revision, overlay, timeline } = context;
+      /** What the scene says of the frame that shows: where the arm is, and that it is all over. */
+      const note = () => {
+        overlay.getSnapshot();
+        handles.note("c", revision, timeline.shownFrame, frames(ARM_FRAME));
+        handles.noteCover("c", revision, timeline.shownFrame, FULL);
+      };
+      note();
+      const focused = () => overlay.focus.getSnapshot()?.id;
+      const outline = () =>
+        overlay
+          .getSnapshot()
+          .scene.marks.flatMap((mark) => (mark.kind === "outline" ? [mark.style] : []));
+      return { ...context, note, focused, outline };
+    }
+    const ARM_FRAME = [-100, -100, 200, 200];
+
+    it("is what the keys are about, which its frame says, until the clip is selected", async () => {
+      const { overlay, drag, pointer, focused, outline, timeline } = await withArm();
+      expect([focused(), outline()]).toEqual([undefined, ["target"]]);
+      drag(pointer(440, 300));
+      expect(focused()).toBe("object.arm");
+      expect(overlay.getSnapshot().scene.focused?.corners).toHaveLength(4);
+      expect(overlay.focused).toMatchObject({ clip: "c", place: { x: "object.arm.x" } });
+      // The clip has handles as before, but the line without gaps goes to the arm.
+      expect(outline()).toEqual(["selected"]);
+      expect(overlay.getSnapshot().scene.grips.some(({ role }) => role === "scale")).toBe(true);
+      // Beside it is all of the clip, and so is a click on it on the timeline.
+      drag(pointer(300, 300));
+      expect([focused(), outline()]).toEqual([undefined, ["target"]]);
+      drag(pointer(440, 300));
+      timeline.selectOnly("c");
+      expect([focused(), outline()]).toEqual([undefined, ["target"]]);
+    });
+
+    it("is also what somebody drags, by its frame or its handle", async () => {
+      const { drag, pointer, focused, property, note, timeline } = await withArm();
+      drag(pointer(440, 300), pointer(460, 300));
+      expect([focused(), property("c", "object.arm.x")]).toEqual(["object.arm", 40]);
+      timeline.selectOnly("c");
+      note();
+      drag(pointer(480, 270), pointer(490, 270));
+      expect([focused(), property("c", "object.arm.x")]).toEqual(["object.arm", 60]);
+      // A handle of the clip is about the clip again.
+      note();
+      drag(pointer(960, 540), pointer(950, 534));
+      expect(focused()).toBeUndefined();
+    });
+
+    it("stays selected where the playhead goes, and not once something else is", async () => {
+      const { overlay, drag, pointer, focused, outline, timeline, addClip, note } = await withArm();
+      drag(pointer(440, 300));
+      timeline.seek(30);
+      // It is not on this frame, as far as its scene has said, but it is still what is selected.
+      expect(overlay.getSnapshot().scene.focused).toBeUndefined();
+      expect([focused(), outline()]).toEqual(["object.arm", ["selected"]]);
+      expect(overlay.focused?.place?.x).toBe("object.arm.x");
+      note();
+      expect(overlay.getSnapshot().scene.focused?.id).toBe("object.arm");
+      addClip("other", { start: "4" });
+      expect(focused()).toBeUndefined();
+      timeline.selectOnly("c");
+      expect(focused()).toBeUndefined();
+    });
+
+    it("leaves the keys to all of its clip where it does not show, until it does", async () => {
+      const context = await withArm();
+      const { overlay, drag, pointer, focused, outline, timeline, addClip, note, set } = context;
+      const { handles, revision, run, video } = context;
+      addClip("later", { start: "6" });
+      timeline.selectOnly("c");
+      set("c", { "object.arm.x": 30 });
+      note();
+      drag(pointer(440, 300));
+      const ARMS = ["object.arm", ["selected"]];
+      const NOBODY = [undefined, ["target"]];
+      expect([focused(), outline(), overlay.focus.canReset]).toEqual([...ARMS, true]);
+      // Its scene says who is there on this frame, and the arm is not.
+      const isGoneAt = (frame: number) => {
+        timeline.seek(frame);
+        overlay.getSnapshot();
+        handles.note("c", revision, frame, []);
+      };
+      isGoneAt(30);
+      expect([focused(), outline(), overlay.focus.canReset]).toEqual([...NOBODY, false]);
+      expect([overlay.focused, overlay.focus.described]).toEqual([undefined, undefined]);
+      // Until its scene has said it of the next frame it is as it was, also while that plays.
+      timeline.seek(31);
+      expect([focused(), outline()]).toEqual(NOBODY);
+      timeline.togglePlayback();
+      expect(focused()).toBeUndefined();
+      timeline.pause();
+      expect([focused(), outline()]).toEqual(NOBODY);
+      timeline.seek(40);
+      note();
+      expect([focused(), outline(), overlay.focus.canReset]).toEqual([...ARMS, true]);
+      timeline.seek(41);
+      expect([focused(), outline()]).toEqual(ARMS);
+      // Nor is it once the playhead left its clip, also while that plays.
+      timeline.seek(180);
+      expect([focused(), outline(), overlay.focus.canReset]).toEqual([undefined, [], false]);
+      timeline.togglePlayback();
+      expect(focused()).toBeUndefined();
+      timeline.pause();
+      timeline.seek(40);
+      expect(focused()).toBe("object.arm");
+      run("track.update", { timeline: "main", track: video, changes: { hidden: true } });
+      expect(focused()).toBeUndefined();
+      run("track.update", { timeline: "main", track: video, changes: { hidden: false } });
+      expect(focused()).toBe("object.arm");
+      // Escape there is about the clip, and it is not selected again after that.
+      isGoneAt(30);
+      expect(overlay.focus.leave()).toBe(false);
+      timeline.seek(40);
+      note();
+      expect([focused(), outline()]).toEqual(NOBODY);
+    });
+
+    it("shows on the first frame of its clip, also where floats have that before its start", async () => {
+      const { overlay, drag, pointer, focused, timeline, handles, revision, store, run } =
+        await withArm();
+      store.execute({ type: "project.setFrameRate", params: { fps: "24000/1001" } });
+      run("clip.move", { timeline: "main", clips: [{ clip: "c", start: "3003/8000" }] });
+      timeline.seek(9);
+      expect(9 / (24000 / 1001)).toBeLessThan(3003 / 8000);
+      overlay.getSnapshot();
+      handles.note("c", revision, 0, frames(ARM_FRAME));
+      handles.noteCover("c", revision, 0, FULL);
+      drag(pointer(440, 300));
+      expect(focused()).toBe("object.arm");
+      timeline.seek(8);
+      expect(focused()).toBeUndefined();
+    });
+
+    it("is over once people take hold of its clip on the timeline, or ask for the menu of that", async () => {
+      const { drag, pointer, focused, timeline } = await withArm();
+      drag(pointer(440, 300));
+      timeline.selectForMenu("c");
+      expect(focused()).toBeUndefined();
+      expect([...timeline.getSnapshot().selection]).toEqual(["c"]);
+    });
+
+    it("waits for its scene while AI changes the code of that, and is gone if that has none", async () => {
+      const { drag, pointer, focused, setRegistration } = await withArm();
+      drag(pointer(440, 300));
+      const [arm] = ARM.objects;
+      setRegistration({ ...ARM, objects: [] });
+      expect(focused()).toBeUndefined();
+      setRegistration({ ...ARM, objects: arm ? [arm] : [] });
+      expect(focused()).toBe("object.arm");
+    });
+
+    it("goes back to its clip with Escape, one thing at a time", async () => {
+      const { overlay, drag, pointer, focused, property } = await withArm();
+      drag(pointer(440, 300));
+      overlay.press(pointer(440, 300));
+      overlay.drag(pointer(500, 300));
+      overlay.cancel();
+      expect([focused(), property("c", "object.arm.x")]).toEqual(["object.arm", undefined]);
+      expect(overlay.focus.leave()).toBe(true);
+      expect(focused()).toBeUndefined();
+      expect(overlay.focus.leave()).toBe(false);
+    });
+
+    it("has only what was changed on it taken back by Delete, in one step", async () => {
+      const { overlay, drag, pointer, set, property, store, main, note } = await withArm();
+      set("c", { "object.arm.x": 30, "object.arm.turn": 12, "transform.x": 5 });
+      note();
+      drag(pointer(440, 300));
+      overlay.focus.reset();
+      expect(property("c", "object.arm.x")).toBeUndefined();
+      expect(property("c", "object.arm.turn")).toBeUndefined();
+      expect(property("c", "transform.x")).toBe(5);
+      // Without anything changed on it there is nothing to do, and nothing to undo.
+      const { revision } = store;
+      overlay.focus.reset();
+      expect(store.revision).toBe(revision);
+      expect(main().clips["c"]).toBeDefined();
+      store.undo();
+      expect(property("c", "object.arm.x")).toBe(30);
+      expect(property("c", "object.arm.turn")).toBe(12);
+    });
+
+    it("is not changed on a locked track", async () => {
+      const { overlay, drag, pointer, set, property, run, video } = await withArm();
+      set("c", { "object.arm.x": 30 });
+      drag(pointer(440, 300));
+      run("track.update", { timeline: "main", track: video, changes: { locked: true } });
+      overlay.focus.reset();
+      expect(property("c", "object.arm.x")).toBe(30);
+    });
+
+    it("goes out of what is selected with its clip, wherever on it people click with Shift", async () => {
+      const { drag, pointer, focused, property, note, timeline } = await withArm();
+      const selected = () => [...timeline.getSnapshot().selection];
+      const shift = { shift: true };
+      // On its frame, on the handle in the middle of that, and on one of the clip.
+      for (const place of [
+        pointer(440, 300, shift),
+        pointer(480, 270, shift),
+        pointer(960, 540, shift),
+      ]) {
+        timeline.selectOnly("c");
+        note();
+        drag(place);
+        expect([selected(), focused()]).toEqual([[], undefined]);
+      }
+      // A drag from there is one, and leaves the clip selected.
+      timeline.selectOnly("c");
+      note();
+      drag(pointer(480, 270, shift), pointer(500, 270, shift));
+      expect([selected(), property("c", "object.arm.x")]).toEqual([["c"], 40]);
+      note();
+      timeline.toggleMultiSelecting();
+      drag(pointer(500, 270));
+      expect(selected()).toEqual([]);
+    });
+
+    it("is left alone while its clip is one of several, which go as a whole", async () => {
+      const context = await withArm();
+      const { overlay, drag, pointer, focused, property, timeline, addClip, note, run } = context;
+      run("track.add", { timeline: "main", kind: "video", id: "upper" });
+      addClip("title", { track: "upper", properties: { "transform.scale": 0.1 } });
+      context.set("title", { "transform.x": 700 });
+      timeline.selectOnly("c");
+      note();
+      drag(pointer(440, 300));
+      expect(focused()).toBe("object.arm");
+      timeline.addToSelection("title");
+      expect(focused()).toBeUndefined();
+      note();
+      expect(overlay.hover(pointer(440, 300))).toBe("move");
+      expect(overlay.getSnapshot().hovered).toBe("body c");
+      drag(pointer(440, 300), pointer(460, 300));
+      expect(property("c", "object.arm.x")).toBeUndefined();
+      expect([property("c", "transform.x"), property("title", "transform.x")]).toEqual([40, 740]);
+      // A click still goes to what is there, as with nothing selected.
+      note();
+      drag(pointer(470, 300));
+      expect([...timeline.getSnapshot().selection]).toEqual(["c"]);
+      expect(focused()).toBe("object.arm");
+    });
+  });
+
+  it("drag something in a scene that is not selected while several others are", async () => {
+    const context = await withTwoScenes();
+    const { handles, revision, overlay, drag, pointer, property, timeline, addClip, run } = context;
+    run("track.add", { timeline: "main", kind: "video", id: "V10" });
+    addClip("title", { track: "V10" });
+    context.set("title", { "transform.scale": 0.1, "transform.x": 700, "transform.y": 300 });
+    timeline.selectOnly("pen");
+    timeline.addToSelection("title");
+    overlay.hover(pointer(440, 300));
+    overlay.getSnapshot();
+    handles.note("c", revision, 0, frames([-100, -100, 200, 200]));
+    drag(pointer(440, 300), pointer(480, 300));
+    expect(property("c", "object.arm.x")).toBe(80);
+    expect([...timeline.getSnapshot().selection]).toEqual(["c"]);
+    expect(overlay.focus.getSnapshot()?.id).toBe("object.arm");
+    expect([property("pen", "transform.x"), property("title", "transform.x")]).toEqual([-560, 700]);
   });
 
   it("move what a finger came down on, once the scene said what is there", async () => {

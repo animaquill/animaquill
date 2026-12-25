@@ -43,12 +43,15 @@ export function usePreviewMenu(stage: RefObject<HTMLElement | null>) {
     overlay.hover(pointer);
     const { hovered, scene } = overlay.getSnapshot();
     const clip = clickedClip(scene, pointer, hovered, overlay.isTouch);
+    const element = elementAt(scene, pointer, hovered, overlay.isTouch);
     // Nothing can be pointed at while it plays, so that is no way to select nothing either.
     const { playing, selection } = timeline.getSnapshot();
-    if (clip === undefined) {
-      if (!playing) timeline.clearSelection();
-    } else if (!selection.has(clip)) timeline.selectOnly(clip);
-    setAt({ x, y, element: elementAt(scene, pointer, hovered, overlay.isTouch) });
+    if (!playing) {
+      if (clip === undefined) timeline.clearSelection();
+      else if (!selection.has(clip)) timeline.selectOnly(clip);
+      overlay.focusOn(element);
+    }
+    setAt({ x, y, element });
   };
   const { model } = timeline;
   const ids = [...timeline.getSnapshot().selection];

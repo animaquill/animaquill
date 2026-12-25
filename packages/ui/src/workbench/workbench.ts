@@ -1421,6 +1421,7 @@ export class Workbench {
       properties: this.properties,
       trials: this.trials,
       describe: this.keyframes.describe,
+      focused: () => this.overlay.focused,
     });
     this.pointing = new ChatPointing({
       session: this.session,
@@ -1492,6 +1493,7 @@ export class Workbench {
       this.keyframes.inTimeline,
       () => this.sceneTemplates.open(),
       (kind) => this.typeNewText(kind),
+      this.overlay.focus,
     );
     registerTextActions(this.actions, this.text);
     if (this.voice.isAvailable)
@@ -1502,6 +1504,7 @@ export class Workbench {
     this.#nudgeActions = registerOverlayActions(
       this.actions,
       this.nudge,
+      this.overlay.focus,
       () => this.timeline.model !== undefined,
     );
   }

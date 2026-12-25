@@ -74,7 +74,9 @@ import {
   type GripRole,
   type Mark,
 } from "./extension.ts";
+import type { FocusedObject } from "./focus.ts";
 import { declarativeGesture, type Gesture, type OverlayPointer } from "./gestures.ts";
+import { isCarried, together } from "./group.ts";
 import type { AiPresenceSnapshot } from "../workbench/ai-presence.ts";
 import type { ElementBoxes } from "./element-boxes.ts";
 import type { SceneHandles } from "./scene-handles.ts";
@@ -119,6 +121,8 @@ export interface Body {
   readonly fills: boolean;
   /** Whether it covers most of it, as such a scene still does when it is moved a bit. */
   readonly isLarge: boolean;
+  /** One of several selected ones that go together: a drag of any of them moves them all. */
+  readonly isGrouped?: true;
   /**
    * What it is called on the timeline, where it gets a frame with that on it under the pointer, as a
    * press selects and moves it. What is selected shows already, and the frame of one that covers the
@@ -164,6 +168,8 @@ export interface SceneElement {
   readonly grips: readonly string[];
   /** The handle that moves it, which a press anywhere in its frame takes hold of. */
   readonly move?: Grip | undefined;
+  /** The properties that handle changes, as its clip has them. */
+  readonly place?: FocusedObject["place"];
 }
 
 export interface OverlayScene {
@@ -179,6 +185,10 @@ export interface OverlayScene {
    * that is known here of what covers what.
    */
   readonly elements: readonly SceneElement[];
+  /** The one of them that is selected, where it shows now: see `ObjectFocus`. */
+  readonly focused?: SceneElement | undefined;
+  /** Whether that does not show on this frame, or did not when that was known last. */
+  readonly isFocusAway?: true;
   /** The same of the clips under the pointer without handles, see `OverlayView.over`. */
   readonly ahead: readonly SceneElement[];
   /** The text people type into, which has no handles meanwhile. */
@@ -255,6 +265,10 @@ export interface OverlayView {
   readonly height: number;
   /** Clips something else points at now. */
   readonly pointed: ReadonlySet<string>;
+  /** What is selected in the scene of the selected clip. */
+  readonly focused: FocusedObject | undefined;
+  /** Whether that was away before, see `OverlayScene.isFocusAway`. */
+  readonly wasFocusAway: boolean;
   /**
    * The clips with scenes under the pointer, as far as a press can go to them, front first. What is
    * in them and where their pictures have something is known before that, also while another scene
@@ -291,6 +305,18 @@ interface Placed {
 }
 
 const isScene = ({ layer }: Placed): boolean => layer.source.kind === "scene";
+
+/**
+ * What is selected in a scene, as far as it has a frame that people see. With its clip, as the
+ * scenes of two clips can have something by the same id.
+ */
+const shownIn = (
+  elements: readonly SceneElement[],
+  focused: FocusedObject | undefined,
+): SceneElement | undefined =>
+  elements.find(
+    ({ clip, id, corners }) => clip === focused?.clip && id === focused.id && corners.length > 0,
+  );
 
 /** What a scene is while it shows nothing and is not going to, until people do something about it. */
 const NOT_RUNNING: ReadonlySet<SceneStatus["state"]> = new Set([
@@ -352,7 +378,8 @@ export class OverlaySceneMaker {
     if (!frame) {
       handles.want([]);
       this.#sources.elements?.want(new Map());
-      return safe ? { ...EMPTY, marks: [safe] } : EMPTY;
+      const empty = safe ? { ...EMPTY, marks: [safe] } : EMPTY;
+      return view.wasFocusAway ? { ...empty, isFocusAway: true } : empty;
     }
     const { selection } = timeline.getSnapshot();
     const showing = frame.plan.layers.filter((layer) => showsAt(layer, frame.seconds));
@@ -364,6 +391,11 @@ export class OverlaySceneMaker {
       frame.model.rowOfClip.get(layer.id)?.track.locked === true;
     const [only] = selected;
     const target = pictures === 1 && only && this.#isChangeable(only) ? only : undefined;
+    // Several go together. One that a transition carries around stays, as nobody sees where it is.
+    const stays = (one: Placed) =>
+      isLocked(one) || (pictures > 1 && isCarried(one.layer, frame.plan.joins, frame.seconds));
+    const isGrouped = (one: Placed) =>
+      pictures > 1 && selection.has(one.layer.id) && this.#isChangeable(one) && !stays(one);
     const bodies = placed
       .filter((one) => !isLocked(one))
       .filter(({ layer }) => selection.has(layer.id) || shownAt(layer, frame.seconds) > 0)
@@ -375,6 +407,7 @@ export class OverlaySceneMaker {
         const body: Body = {
           ...bodyOf(one, frame),
           ...(lines && { lines }),
+          ...(isGrouped(one) && { isGrouped: true }),
           ...(runs && { isScene: true }),
           ...(isAsked && this.#isOpening(one) && { isOpening: true }),
           ...(runs && this.#isSilent(one) && { isSilent: true }),
@@ -397,7 +430,7 @@ export class OverlaySceneMaker {
         kind: "outline",
         clip: one.layer.id,
         corners: one.corners,
-        style: isLocked(one) ? "locked" : "selected",
+        style: stays(one) ? "stays" : "selected",
       });
     }
     // What the chat points at shows as if selected, while the pointer is on it.
@@ -407,10 +440,23 @@ export class OverlaySceneMaker {
     }
     const typed = this.#sources.typing?.getSnapshot()?.clip;
     const typing = typed === undefined ? undefined : placed.find(({ layer }) => layer.id === typed);
-    if (typing) {
-      const { layer, corners } = typing;
-      marks.push({ kind: "outline", clip: layer.id, corners, style: "target" });
-    } else if (target) this.#targetScene(frame, target, marks, grips, elements);
+    const inTarget: Mark[] = [];
+    if (target && !typing) this.#targetScene(frame, target, inTarget, grips, elements);
+    const focused = shownIn(elements, view.focused);
+    // Without an answer it is as before, or its frame and that of the clip would take turns while
+    // people go from frame to frame.
+    const isFocusAway =
+      view.focused !== undefined &&
+      !focused &&
+      (view.wasFocusAway || this.#isKnown(view.focused, placed, target));
+    // A line without gaps is around what the keys are about, which can be something in its scene.
+    const outlined = typing ?? target;
+    if (outlined) {
+      const isAround = typing !== undefined || view.focused === undefined || isFocusAway;
+      const style = isAround ? "target" : "selected";
+      const { layer, corners } = outlined;
+      marks.push({ kind: "outline", clip: layer.id, corners, style }, ...inTarget);
+    }
     const ahead: SceneElement[] = [];
     const others = placed.filter(
       (one) => view.over.includes(one.layer.id) && one !== target && isScene(one),
@@ -428,6 +474,8 @@ export class OverlaySceneMaker {
       target:
         target && (bodies.find(({ clip }) => clip === target.layer.id) ?? bodyOf(target, frame)),
       elements,
+      focused,
+      ...(isFocusAway && { isFocusAway }),
       ahead,
       typing: typing && this.#textOf(frame, typing),
     };
@@ -497,12 +545,26 @@ export class OverlaySceneMaker {
     return { clip: layer.id, layout, look, toScreen };
   }
 
-  /** Dragging a clip itself, where it has no handle. */
-  moveGesture(view: OverlayView, clip: string, pointer: OverlayPointer): Gesture | undefined {
+  /** Dragging a clip itself, where it has no handle, and those that go along with it. */
+  moveGesture(
+    view: OverlayView,
+    clip: string,
+    pointer: OverlayPointer,
+    along: readonly string[] = [],
+  ): Gesture | undefined {
     const frame = this.#frame(view);
-    const layer = frame?.plan.layers.find(({ id }) => id === clip);
-    const target = frame && layer && this.#placed(frame, layer);
-    if (!frame || !target || !this.#isChangeable(target)) return undefined;
+    const held = frame && this.#moveOf(frame, clip, pointer);
+    if (!held || along.length === 0) return held;
+    return together(
+      held,
+      along.flatMap((other) => this.#moveOf(frame, other, pointer) ?? []),
+    );
+  }
+
+  #moveOf(frame: Frame, clip: string, pointer: OverlayPointer): Gesture | undefined {
+    const layer = frame.plan.layers.find(({ id }) => id === clip);
+    const target = layer && this.#placed(frame, layer);
+    if (!target || !this.#isChangeable(target)) return undefined;
     const context = this.#extensionTarget(frame, target);
     for (const { object, extension } of this.#extensionsOf(target)) {
       const handle = extension.body?.(context);
@@ -661,8 +723,6 @@ export class OverlaySceneMaker {
     grips: Grip[],
     elements: SceneElement[],
   ): void {
-    const { layer, corners } = target;
-    marks.push({ kind: "outline", clip: layer.id, corners, style: "target" });
     const context = this.#extensionTarget(frame, target);
     for (const { object, extension } of this.#extensionsOf(target)) {
       const scene = extension.handles(context);
@@ -672,7 +732,16 @@ export class OverlaySceneMaker {
       }
     }
     // What code objects say is inside the clip, so it goes on top, and wins where both are.
-    if (layer.source.kind === "scene") this.#codeHandles(frame, target, marks, grips, elements);
+    if (isScene(target)) this.#codeHandles(frame, target, marks, grips, elements);
+  }
+
+  /**
+   * Whether it is known if something in the scene of a clip shows: not before its scene has said who
+   * is on this frame, nor where nobody asks it, as with a locked track or while comparing.
+   */
+  #isKnown({ clip }: FocusedObject, placed: readonly Placed[], target: Placed | undefined) {
+    const own = placed.find(({ layer }) => layer.id === clip);
+    return !own || (own === target && !this.#isSilent(own));
   }
 
   /** The built-in kinds of object of a clip that have an extension, in the order it has them. */
@@ -781,7 +850,7 @@ export class OverlaySceneMaker {
         marks.push({ kind: "bounds", corners, clip: layer.id, element: own.id });
       }
       const mine: string[] = [];
-      const movers: Grip[] = [];
+      const movers: { readonly move: Grip; readonly place: SceneElement["place"] }[] = [];
       for (const handle of entry.handles) {
         const grip = this.#codeGrip(frame, target, entry, handle, {
           name,
@@ -795,11 +864,15 @@ export class OverlaySceneMaker {
         if (!grip) continue;
         grips.push(grip);
         mine.push(grip.id);
-        if (handle.kind === "move") movers.push(grip);
+        if (handle.kind !== "move") continue;
+        const { x, y } = handle.bind;
+        const pathOf = (bind: string | undefined) =>
+          bind === undefined ? undefined : specOf(bind)?.path;
+        movers.push({ move: grip, place: { x: pathOf(x), y: pathOf(y) } });
       }
       // With several, as at both ends of a line, or one outside of it, none of them is all of it.
       const [mover, another] = movers;
-      const move = mover && !another && isInside(corners, mover.at) ? mover : undefined;
+      const all = mover && !another && isInside(corners, mover.move.at) ? mover : undefined;
       const { zIndex = 0 } = entry;
       elements.push({
         clip: layer.id,
@@ -809,7 +882,7 @@ export class OverlaySceneMaker {
         round,
         zIndex,
         grips: mine,
-        move,
+        ...all,
       });
     }
   }

@@ -118,7 +118,7 @@ function paintMark(context: Context, theme: OverlayTheme, area: Rect, mark: Mark
     case "outline":
       if (!trace(context, area, mark.corners, true)) return;
       if (mark.style === "target") stroke(context, theme, theme.line);
-      else stroke(context, theme, mark.style === "locked" ? theme.muted : theme.line, true);
+      else stroke(context, theme, mark.style === "stays" ? theme.muted : theme.line, true);
       return;
     case "stem":
       if (trace(context, area, [mark.from, mark.to], false)) stroke(context, theme, theme.line);
@@ -137,6 +137,7 @@ function paintMark(context: Context, theme: OverlayTheme, area: Rect, mark: Mark
       }
       return;
     }
+    // What is selected in a scene has one without gaps, over all others: see `paintOverlay`.
     case "bounds":
       if (trace(context, area, mark.corners, true)) stroke(context, theme, theme.muted, true);
       return;
@@ -256,11 +257,15 @@ export function paintOverlay(
   paintAiMarks(context, theme, view, scene.marks);
   const active = dragging ?? hovered;
   const element = elementOf(scene, active);
+  const { focused } = scene;
+  // Those two have a frame of their own.
+  const isDrawnLater = (mark: Mark) =>
+    mark.kind === "bounds" &&
+    [element, focused].some((one) => one?.id === mark.element && one.clip === mark.clip);
   for (const mark of scene.marks) {
-    const isFramed =
-      mark.kind === "bounds" && mark.element === element?.id && mark.clip === element.clip;
-    if (!isFramed) paintMark(context, theme, area, mark);
+    if (!isDrawnLater(mark)) paintMark(context, theme, area, mark);
   }
+  if (focused && trace(context, area, focused.corners, true)) stroke(context, theme, theme.line);
   const framed = framedBy(scene, active);
   if (framed) paintFramed(context, theme, area, view, framed);
   // On the frame of something, the handle that moves it is what a press takes hold of.

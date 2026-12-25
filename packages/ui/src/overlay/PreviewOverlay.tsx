@@ -173,10 +173,12 @@ export function PreviewOverlay() {
       event.preventDefault();
       return;
     }
-    if (event.key !== "Escape" || !(overlay.isDragging || overlay.undo())) return;
+    if (event.key !== "Escape") return;
+    // One thing at a time: what is in people's hands first, then what is selected in a scene.
+    if (overlay.isDragging) overlay.cancel();
+    else if (!overlay.undo() && !overlay.focus.leave()) return;
     event.preventDefault();
     event.stopPropagation();
-    overlay.cancel();
   };
 
   const { scene } = snapshot;
@@ -245,13 +247,15 @@ export function PreviewOverlay() {
             />
           );
         })}
-        {scene.elements.map(({ clip, id, name, corners }) => {
+        {scene.elements.map((one) => {
+          const { clip, id, name, corners } = one;
           if (corners.length === 0) return null;
           const box = boundsOf(corners);
           return (
             <li
               key={`${clip} ${id}`}
               aria-label={t("overlay.element", { object: name })}
+              aria-current={one === scene.focused || undefined}
               style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
             />
           );

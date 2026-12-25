@@ -21,11 +21,15 @@ export interface Hit {
   readonly cursor: string;
   /** The grip, if it is one, or the one that moves the element. */
   readonly grip?: Grip;
-  /**
-   * The clip, also where the pointer is on an element of its scene: pressing it selects it unless
-   * it is the one with handles.
-   */
-  readonly body?: { readonly clip: string; readonly isTarget: boolean };
+  /** The clip, also where the pointer is on an element of its scene. */
+  readonly body?: {
+    readonly clip: string;
+    /**
+     * Whether it is selected and can be dragged from here, alone or with others: see `readyAt`. A
+     * press on any other clip selects it.
+     */
+    readonly isReady: boolean;
+  };
 }
 
 /** With its clip: two scenes can have something by the same id. */
@@ -122,14 +126,20 @@ function graspedIn(
 /** What a press on a clip takes hold of: something in its scene, or else all of it. */
 function bodyHit(
   body: Body,
-  isTarget: boolean,
+  isReady: boolean,
   elements: readonly SceneElement[],
   pointer: Point,
 ): Hit {
-  const on = { clip: body.clip, isTarget };
   const element = graspedIn(body, elements, pointer);
-  if (element?.move) return { what: whatOf(element), cursor: "move", grip: element.move, body: on };
-  const isFramed = isTarget || body.name !== undefined;
+  if (!element?.move) return wholeHit(body, isReady);
+  const on = { clip: body.clip, isReady };
+  return { what: whatOf(element), cursor: "move", grip: element.move, body: on };
+}
+
+/** All of a clip, whatever of its scene is there. */
+export function wholeHit(body: Pick<Body, "clip" | "name">, isReady: boolean): Hit {
+  const isFramed = isReady || body.name !== undefined;
+  const on = { clip: body.clip, isReady };
   return { what: whatOfBody(body), cursor: isFramed ? "move" : "default", body: on };
 }
 
@@ -180,29 +190,46 @@ const isOpen = ({ fills, isLarge, isScene, cover }: Body): boolean | undefined =
   fills || (isLarge && isScene === true && cover && !cover.isMost);
 
 /**
- * The clip that people see where the pointer is, which is within the frame of the one with handles:
- * the first from the front that has something there. What is all over the picture in front of that
- * one stays out of it, or nothing behind it could be worked on. What is behind that one counts where
- * it is clear there, see `isOpen`.
+ * What is selected and can be dragged from here, front first: the clip with handles, or of several
+ * that go together those whose frames the pointer is in.
  */
-function seenAt(scene: OverlayScene, pointer: Point, touch: boolean): Body | undefined {
-  const { bodies, target } = scene;
-  let isBehind = false;
-  for (const body of bodies) {
-    if (body.clip === target?.clip) {
-      isBehind = true;
+const readyAt = ({ bodies, target }: OverlayScene, pointer: Point): readonly Body[] =>
+  (target ? [target] : bodies.filter(({ isGrouped }) => isGrouped)).filter(({ corners }) =>
+    isInside(corners, pointer),
+  );
+
+const isAmong = (bodies: readonly Body[], { clip }: Pick<Body, "clip">): boolean =>
+  bodies.some((body) => body.clip === clip);
+
+/**
+ * The clip that people see where the pointer is, which is within the frames of these selected ones,
+ * see `readyAt`: the first from the front that has something there. What is all over the picture in
+ * front of one of them stays out of it, or nothing behind it could be worked on. What is behind
+ * them counts where they are clear there, see `isOpen`.
+ */
+function seenAt(
+  scene: OverlayScene,
+  ready: readonly Body[],
+  pointer: Point,
+  touch: boolean,
+): Body | undefined {
+  let behind = ready.length;
+  for (const body of scene.bodies) {
+    if (isAmong(ready, body)) {
+      behind -= 1;
       if (!isOpen(body)) return body;
-    } else if (!isBehind && isAllOver(body)) continue;
+    } else if (behind > 0 && isAllOver(body)) continue;
     if (hasSomethingAt(body, scene, pointer, touch) !== false) return body;
   }
   return undefined;
 }
 
 /**
- * What is under the pointer: a handle first, then the clip with handles, then the first clip from
- * the front that has something there, and of a clip what there is of its scene. Where people work in
- * the picture with the clip with handles (`isOpen`), what they see there goes first, in front of it
- * or behind where it is clear, but for a place where there is only a background to see.
+ * What is under the pointer: a handle first, then what is selected, then the first clip from the
+ * front that has something there, and of a clip what there is of its scene. Where people work in
+ * the picture with what is selected (`isOpen`), what they see there goes first, in front of it or
+ * behind where it is clear, but for a place where there is only a background to see. Several that
+ * are selected go together, whatever of their scenes is there.
  * The anchor starts in the middle of the picture, which is where people take hold of it to move it.
  * So it lets the pointer through, unless `anchors` says that people work with it.
  */
@@ -224,14 +251,20 @@ export function pickAt(
   }
   if (best) return { what: best.id, cursor: best.cursor, grip: best };
   const { target, elements, ahead, bodies } = scene;
-  if (target && isInside(target.corners, pointer)) {
+  const ready = readyAt(scene, pointer);
+  const [front] = ready;
+  if (front) {
     // The same as a click goes to, so that what lights up is what either of them takes hold of.
-    const seen = isOpen(target) ? seenAt(scene, pointer, touch) : undefined;
-    if (seen && seen.clip !== target.clip) {
+    const seen = seenAt(scene, ready, pointer, touch);
+    const isOwn = seen !== undefined && isAmong(ready, seen);
+    // Its frame is there to be seen, and a drag from anywhere in it moves it.
+    const framed = ready.find((body) => !isOpen(body));
+    if (seen && !isOwn && !framed) {
       const hit = bodyHit(seen, false, ahead, pointer);
       if (hit.grip || !isBackground(seen)) return hit;
     }
-    return bodyHit(target, true, elements, pointer);
+    if (target) return bodyHit(target, true, elements, pointer);
+    return wholeHit(isOwn ? seen : (framed ?? front), true);
   }
   const body = bodies.find((one) => hasSomethingAt(one, scene, pointer, touch) !== false);
   return body && bodyHit(body, false, ahead, pointer);
@@ -249,17 +282,17 @@ export function isUnsure(
   hit: Hit | undefined,
   touch: boolean,
 ): boolean {
-  const { bodies, target } = scene;
   const body = hit?.body;
-  // A handle is on top of everything, and so is all within the frame of the clip with handles.
-  if (hit && (!body || (body.isTarget && target && isOpen(target) === false))) return false;
-  let isInFront = target !== undefined && isInside(target.corners, pointer);
-  for (const one of bodies) {
-    if (one.clip === target?.clip) isInFront = false;
+  const ready = readyAt(scene, pointer);
+  // A handle is on top of everything, and so is all within the frame of what is selected.
+  if (hit && (!body || ready.some((one) => isOpen(one) === false))) return false;
+  let behind = ready.length;
+  for (const one of scene.bodies) {
+    if (isAmong(ready, one)) behind -= 1;
     const has = hasSomethingAt(one, scene, pointer, touch);
     if (has === undefined) return true;
-    if (isInFront && isAllOver(one)) continue;
-    // A background leaves the press to the clip with handles, but not what is in it.
+    if (behind > 0 && isAllOver(one)) continue;
+    // A background leaves the press to what is selected, but not what is in it.
     if (has) return one.isSilent === true && one.clip !== body?.clip;
     if (one.isSilent && isInside(one.corners, pointer)) return true;
   }
@@ -281,19 +314,20 @@ export function pickInside(
 }
 
 /**
- * What people see where the pointer is instead of the clip with handles, which a click selects: a
- * drag still moves the clip with handles where that has a frame that people see, or where there is
- * only a background to see.
+ * What people see where the pointer is instead of this selected clip, which a click selects: a drag
+ * still moves what is selected where that has a frame that people see, or where there is only a
+ * background to see.
  */
-export function insteadOfTarget(
+export function insteadOf(
   scene: OverlayScene,
+  clip: string,
   pointer: Point,
   touch: boolean,
 ): string | undefined {
-  const { target } = scene;
-  if (!target || !isInside(target.corners, pointer)) return undefined;
-  const seen = seenAt(scene, pointer, touch)?.clip;
-  return seen === target.clip ? undefined : seen;
+  const ready = readyAt(scene, pointer);
+  if (!isAmong(ready, { clip })) return undefined;
+  const seen = seenAt(scene, ready, pointer, touch)?.clip;
+  return seen === clip ? undefined : seen;
 }
 
 /**
@@ -301,19 +335,22 @@ export function insteadOfTarget(
  * press goes to there: all that it may go through, down to what is never clear within its frame.
  * They are asked together, whatever is known of the ones in front, or that would go back and forth.
  */
-export function clipsToAsk({ bodies, target }: OverlayScene, pointer: Point): readonly string[] {
+export function clipsToAsk(scene: OverlayScene, pointer: Point): readonly string[] {
   // See `seenAt`.
-  let isInFront = target !== undefined && isInside(target.corners, pointer);
+  const ready = readyAt(scene, pointer);
+  let behind = ready.length;
   const clips: string[] = [];
-  for (const { clip, corners, fills, isLarge, lines, isScene } of bodies) {
+  for (const body of scene.bodies) {
+    const { clip, corners, fills, isLarge, lines, isScene } = body;
     if (clips.length === MOST_ASKED) break;
     if (!isInside(corners, pointer)) continue;
-    if (isInFront && clip === target?.clip) {
-      // It is asked anyway.
+    const isOwn = isAmong(ready, body);
+    // The one with handles is asked anyway.
+    if (isScene && clip !== scene.target?.clip) clips.push(clip);
+    if (isOwn) {
+      behind -= 1;
       if (!(isScene ? isLarge : fills && lines)) break;
-      isInFront = false;
-    } else if (isScene) clips.push(clip);
-    else if (!lines && !(isInFront && fills)) break;
+    } else if (!isScene && !lines && !(behind > 0 && fills)) break;
   }
   return clips;
 }
@@ -326,10 +363,9 @@ export function clickedClip(
   touch = false,
 ): string | undefined {
   if (what === undefined) return undefined;
-  const target = scene.target?.clip;
-  if (scene.grips.some(({ id }) => id === what)) return target;
+  if (scene.grips.some(({ id }) => id === what)) return scene.target?.clip;
   const clip = elementOf(scene, what)?.clip ?? what.slice("body ".length);
-  return clip === target ? (insteadOfTarget(scene, pointer, touch) ?? clip) : clip;
+  return insteadOf(scene, clip, pointer, touch) ?? clip;
 }
 
 /**

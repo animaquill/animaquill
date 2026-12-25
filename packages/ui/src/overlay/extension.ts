@@ -34,12 +34,15 @@ export type GripRole =
 
 /** What the overlay shows apart from handles. Places are on the overlay. */
 export type Mark =
-  /** The part of a box with a picture: the selected clip, another selected one, or one that is locked. */
+  /**
+   * The part of a box with a picture: the one that is selected, one of several that are, or one of
+   * those that stays where it is when the others go, such as a locked one.
+   */
   | {
       readonly kind: "outline";
       readonly clip: string;
       readonly corners: readonly Point[];
-      readonly style: "target" | "selected" | "locked";
+      readonly style: "target" | "selected" | "stays";
     }
   /** What holds the rotate handle above its box. */
   | { readonly kind: "stem"; readonly from: Point; readonly to: Point }

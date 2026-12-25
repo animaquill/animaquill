@@ -1,6 +1,7 @@
 import {
   invert,
   isInside,
+  showsAt,
   transformPoint,
   type ClipPropertyEdit,
   type Point,
@@ -9,17 +10,20 @@ import {
 import { WATCHDOG_RULES } from "@animaquill/scene";
 import { trackClipId } from "../mixer/track-clip.ts";
 import { spotAt, type TextSpot } from "../text/caret.ts";
+import { frameSeconds } from "../timeline/frames.ts";
 import { Emitter } from "../workbench/emitter.ts";
 import type { GripRole } from "./extension.ts";
 import type { Gesture, OverlayPointer } from "./gestures.ts";
 import { trackBehind } from "./binds.ts";
+import { ObjectFocus, type FocusedObject } from "./focus.ts";
 import {
   clipsToAsk,
   elementOf,
-  insteadOfTarget,
+  insteadOf,
   isUnsure,
   pickAt,
   pickInside,
+  wholeHit,
   type Hit,
 } from "./pick.ts";
 import {
@@ -117,12 +121,16 @@ const unchangedOf = (gesture: Gesture | undefined, start: OverlayPointer): strin
  * without the DOM: the component only passes on the pointer and draws what this says.
  */
 export class OverlayEditor {
+  /** What is selected in the scene of the selected clip. */
+  readonly focus: ObjectFocus;
   readonly #sources: OverlaySources;
   readonly #maker: OverlaySceneMaker;
   readonly #emitter = new Emitter();
   #width = 0;
   #height = 0;
   #touch = false;
+  /** What is selected in a scene, if it is away, see `OverlayScene.isFocusAway`. */
+  #away: FocusedObject | undefined;
   #drag: Drag | undefined;
   #snapshot: OverlaySnapshot = { scene: EMPTY, hovered: undefined, dragging: undefined };
   /** What the scene was last worked out from, to tell when it has to be worked out again. */
@@ -143,6 +151,7 @@ export class OverlayEditor {
   constructor(sources: OverlaySources) {
     this.#sources = sources;
     this.#maker = new OverlaySceneMaker(sources);
+    this.focus = new ObjectFocus({ ...sources, isAway: (object) => this.#isAway(object) });
     const changed = () => this.#changed();
     const { session, timeline, properties, trials, quality, handles, registrations } = sources;
     const { ai, elements, preview, textSizes, typing } = sources;
@@ -171,6 +180,7 @@ export class OverlayEditor {
       session.subscribe(follow),
       timeline.subscribe(timelineChanged),
       timeline.subscribeView(timelineChanged),
+      this.focus.subscribe(changed),
       properties.subscribe(changed),
       trials.subscribe(changed),
       quality.subscribe(changed),
@@ -202,6 +212,7 @@ export class OverlayEditor {
     this.cancel();
     this.#dropLate();
     this.#stop();
+    this.focus.dispose();
   }
 
   /** The size of the frame of the compositor, in CSS pixels. */
@@ -332,42 +343,112 @@ export class OverlayEditor {
   /** Takes hold of what is under the pointer. */
   #take(pointer: OverlayPointer, hit: Hit | undefined): void {
     const { timeline } = this.#sources;
-    const { scene } = this.getSnapshot();
     const frame = timeline.shownFrame;
+    const { selection, playing } = timeline.getSnapshot();
+    const adds = this.#adds(pointer);
     if (!hit) {
       // There is nothing to press while it plays, and what is selected stays for when it stops.
-      if (timeline.getSnapshot().playing) return;
-      this.#drag = this.#newDrag(pointer, frame, undefined, undefined, () =>
-        timeline.clearSelection(),
-      );
+      if (playing) return;
+      const click = () => this.#clickBeside(adds);
+      this.#drag = this.#newDrag(pointer, frame, undefined, undefined, click);
       return;
     }
-    if (hit.body && !hit.body.isTarget) {
-      if (pointer.shift) {
-        timeline.addToSelection(hit.body.clip);
-        return;
-      }
-      timeline.selectOnly(hit.body.clip);
+    const { body } = hit;
+    const pressed = elementOf(this.getSnapshot().scene, hit.what);
+    if (body && !body.isReady) {
+      if (!adds) timeline.selectOnly(body.clip);
+      else if (!selection.has(body.clip)) timeline.addToSelection(body.clip);
     }
-    const element = elementOf(scene, hit.what);
-    const inside = element ? undefined : hit.body?.clip;
+    // One of several goes with the others as a whole, whatever in its scene it is that was pressed.
+    const isWhole = body !== undefined && body.clip !== this.getSnapshot().scene.target?.clip;
+    const held = isWhole ? wholeHit(body, true) : hit;
+    const element = isWhole ? undefined : pressed;
+    const inside = isWhole || element ? undefined : body?.clip;
     const click = () => {
-      // By what is known now, which with a finger is more than as it came down.
-      const over = hit.body?.isTarget
-        ? insteadOfTarget(this.getSnapshot().scene, pointer, this.#touch)
-        : undefined;
-      if (over === undefined) {
-        const on = element ?? this.#elementInside(inside, pointer);
-        if (on) this.#sources.show?.(on.clip, on.id);
-      } else if (pointer.shift) timeline.addToSelection(over);
-      else {
-        this.#left = hit.body?.clip;
-        timeline.selectOnly(over);
-      }
+      if (body) this.#clickOn(body, pointer, { adds, before: selection, element });
+      // A handle is part of the clip that has it, which is selected.
+      else if (adds && hit.grip) timeline.removeFromSelection(hit.grip.clip);
+      else if (element) this.#show(element);
     };
-    const gesture = this.#beginOf(hit, pointer);
-    this.#drag = this.#newDrag(pointer, frame, hit.what, gesture, click, inside);
-    this.#set({ dragging: hit.what });
+    const gesture = this.#beginOf(held, pointer);
+    this.focusOn(element);
+    this.#drag = this.#newDrag(pointer, frame, held.what, gesture, click, inside);
+    this.#set({ dragging: held.what });
+  }
+
+  /** Whether what is selected stays so: with Shift, or the switch for fingers on the timeline. */
+  #adds({ shift }: OverlayPointer): boolean {
+    return shift || this.#sources.timeline.getSnapshot().multiSelecting;
+  }
+
+  /** A click where there is nothing. One that was to add something, and missed, changes nothing. */
+  #clickBeside(adds: boolean): void {
+    if (!adds) this.#sources.timeline.clearSelection();
+  }
+
+  /** What letting go of a clip without moving does. */
+  #clickOn(
+    { clip: pressed, isReady }: Required<Hit>["body"],
+    pointer: OverlayPointer,
+    press: {
+      readonly adds: boolean;
+      /** What was selected before the press. */
+      readonly before: ReadonlySet<string>;
+      readonly element: SceneElement | undefined;
+    },
+  ): void {
+    const { timeline } = this.#sources;
+    // By what is known now, which with a finger is more than as it came down.
+    const over = isReady
+      ? insteadOf(this.getSnapshot().scene, pressed, pointer, this.#touch)
+      : undefined;
+    const clip = over ?? pressed;
+    if (press.adds && press.before.has(clip)) {
+      timeline.removeFromSelection(clip);
+      return;
+    }
+    if (press.adds) {
+      if (!timeline.getSnapshot().selection.has(clip)) timeline.addToSelection(clip);
+    } else {
+      if (over !== undefined) this.#left = pressed;
+      if (this.getSnapshot().scene.target?.clip !== clip) timeline.selectOnly(clip);
+    }
+    // Nothing of its scene where it is one of several now.
+    const element =
+      over === undefined && press.element ? press.element : this.#elementInside(clip, pointer);
+    this.focusOn(element);
+    if (element) this.#show(element);
+  }
+
+  #show({ clip, id }: SceneElement): void {
+    this.#sources.show?.(clip, id);
+  }
+
+  /**
+   * Selects something in the scene of the selected clip, or with nothing all of that clip. What has
+   * no frame is not selected: nobody could see that the keys are about it.
+   */
+  focusOn(element: SceneElement | undefined): void {
+    if (!element || element.corners.length === 0) this.focus.set(undefined);
+    else this.focus.set({ clip: element.clip, id: element.id, place: element.place });
+  }
+
+  /** What is selected in a scene, with what moves it on this frame, as far as that is known. */
+  get focused(): FocusedObject | undefined {
+    const object = this.focus.getSnapshot();
+    if (!object) return undefined;
+    const now = this.getSnapshot().scene.focused;
+    return now ? { ...object, place: now.place } : object;
+  }
+
+  /** Whether something in the scene of a clip does not show at the playhead, as far as is known. */
+  #isAway({ clip }: FocusedObject): boolean {
+    const { timeline } = this.#sources;
+    const { model } = timeline;
+    const box = model?.boxes.get(clip);
+    // This is also known while it plays, when no scene says who is on the picture.
+    if (model && box && !showsAt(box, frameSeconds(timeline.shownFrame, model.rate))) return true;
+    return this.getSnapshot().scene.isFocusAway === true;
   }
 
   #elementInside(clip: string | undefined, pointer: OverlayPointer): SceneElement | undefined {
@@ -385,6 +466,7 @@ export class OverlayEditor {
     drag.what = hit.what;
     drag.gesture = gesture;
     drag.unchanged = unchangedOf(gesture, drag.start);
+    this.focusOn(elementOf(this.getSnapshot().scene, hit.what));
     this.#set({ dragging: hit.what });
   }
 
@@ -475,9 +557,12 @@ export class OverlayEditor {
    */
   #isUnknown({ start, waits, inside }: Drag): boolean {
     if (!waits) return this.#isSilent(inside);
+    const { scene } = this.getSnapshot();
     const hit = this.#hitSince(start);
-    if (isUnsure(this.getSnapshot().scene, start, hit, this.#touch)) return true;
-    return hit?.grip === undefined && this.#isSilent(hit?.body?.clip);
+    if (isUnsure(scene, start, hit, this.#touch)) return true;
+    // One of several goes as a whole, whatever is in its scene.
+    if (hit?.grip || (hit?.body?.isReady && !scene.target)) return false;
+    return this.#isSilent(hit?.body?.clip);
   }
 
   /**
@@ -561,7 +646,7 @@ export class OverlayEditor {
     this.#drag = undefined;
     this.#set({ dragging: undefined });
     // A click where nothing shows takes the selection away at once, whatever they say of it later.
-    if (!drag.held && !this.#hitSince(drag.start)) this.#sources.timeline.clearSelection();
+    if (!drag.held && !this.#hitSince(drag.start)) this.#clickBeside(this.#adds(drag.start));
     this.#late = { drag, doing: this.#doing(), clips: this.#over };
     this.#wait(drag, () => this.#settle(true));
     return true;
@@ -685,17 +770,25 @@ export class OverlayEditor {
     return pickAt(scene, pointer, { touch: this.#touch, anchors: anchors || pointer.alt });
   }
 
-  /** What dragging it from there does, if anything. */
+  /** What dragging it from there does, if anything: what is selected with a clip goes along. */
   #beginOf({ grip, body }: Hit, pointer: OverlayPointer): Gesture | undefined {
     if (grip) return grip.begin(pointer);
-    return body && this.#maker.moveGesture(this.#view(), body.clip, pointer);
+    const { bodies, target } = this.getSnapshot().scene;
+    const group = bodies.flatMap(({ clip, isGrouped }) => (isGrouped ? [clip] : []));
+    // One of several that stays, as a transition carries it, does not go from here either.
+    if (!body || (body.clip !== target?.clip && !group.includes(body.clip))) return undefined;
+    const along = group.filter((clip) => clip !== body.clip);
+    return this.#maker.moveGesture(this.#view(), body.clip, pointer, along);
   }
 
   #view(): OverlayView {
+    const { picked } = this.focus;
     return {
       width: this.#width,
       height: this.#height,
       pointed: this.#pointed,
+      focused: picked,
+      wasFocusAway: picked !== undefined && picked === this.#away,
       over: this.#late ? [...this.#over, ...this.#late.clips] : this.#over,
     };
   }
@@ -732,6 +825,7 @@ export class OverlayEditor {
       elements?.getVersion(),
       typing?.getTyped(),
       typing?.getSnapshot()?.clip,
+      this.focus.picked,
     ];
     if (
       inputs.length === this.#inputs.length &&
@@ -750,6 +844,7 @@ export class OverlayEditor {
     const hovered = rests
       ? this.#hit(rests, this.inAnchorRow, scene)?.what
       : this.#snapshot.hovered;
+    this.#away = scene.isFocusAway ? this.focus.picked : undefined;
     this.#snapshot = { ...this.#snapshot, scene, hovered };
   }
 }

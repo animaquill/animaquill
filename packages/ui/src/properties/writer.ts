@@ -478,19 +478,17 @@ export class PropertyWriter {
     this.#goToKeys(edits);
     const recorded = this.recorded(edits);
     const all = [...recorded, ...this.#autoEdits(recorded)];
-    // Trying out is for clips: a track is written at once.
-    const ofTracks = all.filter(({ owner }) => standsFor(owner.clip) !== undefined);
-    const ofClips = ofTracks.length === 0 ? all : all.filter((edit) => !ofTracks.includes(edit));
-    const write = (some: readonly ClipPropertyEdit[]) =>
-      this.#trials.takesEdits ? this.#trials.write(some) : this.#writeNow(some);
-    let done: boolean;
-    if (ofTracks.length === 0) done = write(all);
-    else {
-      done = this.#writeNow(ofTracks);
-      if (done && ofClips.length > 0) done = write(ofClips);
-    }
+    const done = this.#trials.takesEdits ? this.#tryOut(all) : this.#writeNow(all);
     this.cancel();
     return done;
+  }
+
+  /** Trying out is for clips: a track is written at once, which is a step of its own then. */
+  #tryOut(edits: readonly ClipPropertyEdit[]): boolean {
+    const ofTracks = edits.filter(({ owner }) => standsFor(owner.clip) !== undefined);
+    if (ofTracks.length === 0) return this.#trials.write(edits);
+    const ofClips = edits.filter((edit) => !ofTracks.includes(edit));
+    return this.#writeNow(ofTracks) && (ofClips.length === 0 || this.#trials.write(ofClips));
   }
 
   /**

@@ -1,4 +1,6 @@
+import { objectNameOf } from "../chat/change-value.ts";
 import type zhCN from "../i18n/zh-CN.json";
+import type { ObjectFocus } from "../overlay/focus.ts";
 import type { Action, ActionMenu, ActionRegistry } from "../workbench/actions.ts";
 import type { TimelineEditor } from "./editor.ts";
 
@@ -79,6 +81,8 @@ export function registerTimelineActions(
   newScene: () => void,
   /** Adds a text at the playhead and types into it. */
   type: (kind: "title" | "caption") => void = () => {},
+  /** What is selected in the scene of the selected clip, on the picture. */
+  inScene?: Pick<ObjectFocus, "described" | "canReset" | "reset">,
 ): void {
   const hasTimeline = () => editor.model !== undefined;
   const hasKeys = () => keys.hasSelection;
@@ -304,22 +308,33 @@ export function registerTimelineActions(
     selected: () => speed.looping === true,
     group: "speed",
   });
-  add(
-    "delete",
-    () => {
+  // While something in a scene is selected, all of its clip is not what people mean: what was
+  // changed on that goes, and the clip stays. The menu says what it does now.
+  actions.register({
+    id: "timeline.delete",
+    title: (t) => t("timeline.command", { action: t("timeline.action.delete") }),
+    run: () => {
       if (hasKeys()) keys.deleteSelected();
+      else if (inScene?.described) inScene.reset();
       else editor.deleteSelection();
     },
-    {
-      keys: ["delete", "backspace"],
-      enabled: () => hasKeys() || editor.canChangeSelection,
-      group: "remove",
+    keys: ["delete", "backspace"],
+    scope: "timeline",
+    enabled: () => hasKeys() || (inScene?.described ? inScene.canReset : editor.canChangeSelection),
+    menu: {
+      ...placeOf("remove"),
+      title: (t) => {
+        const object = hasKeys() ? undefined : inScene?.described;
+        if (!object) return t("timeline.action.delete");
+        const name = objectNameOf(object);
+        return t("overlay.reset", { object: name, interpolation: { escapeValue: false } });
+      },
     },
-  );
+  });
   // Premiere closes what goes with Shift+Delete; on a Mac keyboard that is Shift+Backspace.
   add("rippleDelete", () => editor.rippleDelete(), {
     keys: ["shift+delete", "shift+backspace"],
-    enabled: () => !hasKeys() && editor.canRippleDelete,
+    enabled: () => !hasKeys() && !inScene?.described && editor.canRippleDelete,
     group: "remove",
   });
   // Lift and extract between in and out, with the keys of Premiere.

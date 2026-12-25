@@ -7,12 +7,19 @@ import {
   type ClipState,
   type CommandFailure,
 } from "@animaquill/core";
-import { compare, formatTime, parseTime, toSeconds } from "@animaquill/schema";
+import {
+  compare,
+  formatTime,
+  parseTime,
+  toSeconds,
+  type ObjectDescriptor,
+} from "@animaquill/schema";
 import type { SettingsStore } from "@animaquill/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLibrary, memoryAddress, memoryWindow } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
 import { ActionRegistry } from "../workbench/actions.ts";
+import { createI18n } from "../i18n/i18n.ts";
 import { registerTimelineActions } from "./actions.ts";
 import {
   FLASH_MS,
@@ -5329,6 +5336,122 @@ describe("only the picture or only the sound of a video", () => {
     });
     editor.addMedia({ kind: "asset", id: "song", only: "video" });
     expect(clips().map(({ source }) => source.kind)).toEqual(["audio"]);
+  });
+});
+
+describe("taking a clip out of what is selected", () => {
+  it("takes out what is linked to it as well, and leaves the rest", async () => {
+    const { editor, addClip, audio } = await setup();
+    addClip("a", 0, 2);
+    addClip("b", 2, 2, undefined, { link: "film" });
+    addClip("sb", 2, 2, audio, { link: "film" });
+    editor.selectAll();
+    expect(editor.getSnapshot().selection).toEqual(new Set(["a", "b", "sb"]));
+    editor.removeFromSelection("b");
+    expect(editor.getSnapshot().selection).toEqual(new Set(["a"]));
+    // One that is not selected changes nothing.
+    editor.removeFromSelection("b");
+    expect(editor.getSnapshot().selection).toEqual(new Set(["a"]));
+  });
+});
+
+describe("a press on a clip", () => {
+  it("is heard of also where it chooses nothing, as a drag of a selected one does", async () => {
+    const { editor, addClip, at, drag, onRuler } = await setup();
+    addClip("a", 0, 2);
+    addClip("b", 4, 2);
+    editor.selectOnly("a");
+    const pressed = vi.fn();
+    const chosen = vi.fn();
+    editor.subscribePresses(pressed);
+    editor.subscribeChoices(chosen);
+    drag(at(1), at(2));
+    editor.selectForMenu("a");
+    expect([pressed.mock.calls.length, chosen.mock.calls.length]).toEqual([2, 0]);
+    // The menu of another one selects that.
+    editor.selectForMenu("b");
+    expect([pressed.mock.calls.length, chosen.mock.calls.length]).toEqual([3, 1]);
+    expect(editor.getSnapshot().selection).toEqual(new Set(["b"]));
+    // The playhead goes where people press the ruler, and that is about no clip.
+    editor.press(onRuler(1));
+    editor.release(onRuler(1));
+    expect(pressed).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("something in the scene of the selected clip, on the picture", () => {
+  /** Delete on the timeline, with keys selected or not, and with something in a scene or not. */
+  async function withDelete() {
+    const context = await setup();
+    const { editor, addClip } = context;
+    addClip("c", 0, 4);
+    const actions = new ActionRegistry();
+    const keys = {
+      hasSelection: false,
+      canChangeSelection: false,
+      hasClipboard: false,
+      nudge: () => {},
+      deleteSelected: vi.fn(),
+      copySelected: () => {},
+      cutSelected: () => {},
+      clearSelection: () => {},
+      paste: () => {},
+    };
+    const inScene = {
+      described: undefined as ObjectDescriptor | undefined,
+      canReset: true,
+      reset: vi.fn(),
+    };
+    registerTimelineActions(actions, editor, keys, () => {}, undefined, inScene);
+    editor.selectOnly("c");
+    const press = () => void actions.get("timeline.delete")?.run();
+    const isEnabled = (id = "delete") => actions.get(`timeline.${id}`)?.enabled?.() !== false;
+    return { ...context, actions, keys, inScene, press, isEnabled };
+  }
+  const HE: ObjectDescriptor = { id: "object.he", name: "他", properties: [] };
+
+  it("is what Delete is about, so its clip stays", async () => {
+    const { clip, inScene, press, isEnabled, store } = await withDelete();
+    inScene.described = HE;
+    const { revision } = store;
+    expect([isEnabled(), isEnabled("rippleDelete")]).toEqual([true, false]);
+    press();
+    expect(inScene.reset).toHaveBeenCalledTimes(1);
+    expect(clip("c")).toBeDefined();
+    expect(store.revision).toBe(revision);
+    // With nothing changed on it there is nothing to do.
+    inScene.canReset = false;
+    expect(isEnabled()).toBe(false);
+    // With all of the clip selected again that goes, as always.
+    inScene.described = undefined;
+    expect([isEnabled(), isEnabled("rippleDelete")]).toEqual([true, true]);
+    press();
+    expect(clip("c")).toBeUndefined();
+  });
+
+  it("is not while keys are selected, which go first", async () => {
+    const { clip, keys, inScene, press } = await withDelete();
+    inScene.described = HE;
+    keys.hasSelection = true;
+    press();
+    expect(keys.deleteSelected).toHaveBeenCalledTimes(1);
+    expect(inScene.reset).not.toHaveBeenCalled();
+    expect(clip("c")).toBeDefined();
+  });
+
+  it("is named in the menu, which says that it does not delete the clip", async () => {
+    const { t } = await createI18n();
+    const { actions, inScene } = await withDelete();
+    const said = () => {
+      const item = actions
+        .menu("edit")
+        .flat()
+        .find(({ id }) => id === "timeline.delete");
+      return item?.menu.title?.(t);
+    };
+    expect(said()).toBe("删除");
+    inScene.described = HE;
+    expect(said()).toBe("“他”恢复默认");
   });
 });
 

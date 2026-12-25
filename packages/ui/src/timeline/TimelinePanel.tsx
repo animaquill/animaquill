@@ -1197,7 +1197,7 @@ function Surface({
             groups: transitionMenu(site, box, row, transition),
           };
         }
-        if (!editor.getSnapshot().selection.has(box.id)) editor.selectOnly(box.id);
+        editor.selectForMenu(box.id);
         return { label: t("timeline.clips"), groups: clipMenu(site, box, row, frame) };
       }
       case "lane":
@@ -1393,7 +1393,7 @@ function Surface({
 }
 
 export function TimelinePanel() {
-  const { timeline: editor, keyframes } = useWorkbench();
+  const { timeline: editor, keyframes, overlay } = useWorkbench();
   const { t } = useTranslation();
   const { model } = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
   const [popup, setPopup] = useState<PopupState>();
@@ -1405,7 +1405,8 @@ export function TimelinePanel() {
     if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) return;
     if (editor.cancelDrag() || editor.cancelCut()) return;
     if (keyframes.selection.size > 0) keyframes.clearSelection();
-    else editor.clearSelection();
+    // From something in a scene it goes back to all of the clip first.
+    else if (!overlay.focus.leave()) editor.clearSelection();
   };
 
   return (

@@ -2453,8 +2453,10 @@
       "moveLeftFar": "左移 10 像素",
       "moveRightFar": "右移 10 像素",
       "moveUpFar": "上移 10 像素",
-      "moveDownFar": "下移 10 像素"
+      "moveDownFar": "下移 10 像素",
+      "reset": "选中的人或东西恢复默认"
     },
+    "reset": "“{{object}}”恢复默认",
     "label": "预览画面上的手柄",
     "list": "画面上的手柄",
     "box": "片段框",

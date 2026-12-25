@@ -1,9 +1,15 @@
-import { describeClip, orderedTracks, type ClipState } from "@animaquill/core";
+import {
+  describeClip,
+  orderedTracks,
+  type ClipDescription,
+  type ClipState,
+} from "@animaquill/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { trackClipId } from "../mixer/track-clip.ts";
 import { TrialSession } from "../properties/trial.ts";
 import { PropertyWriter } from "../properties/writer.ts";
 import { TimelineEditor } from "../timeline/editor.ts";
+import type { FocusedObject } from "./focus.ts";
 import {
   MemoryLibrary,
   MemoryTrials,
@@ -15,6 +21,18 @@ import { NUDGE_PAUSE, PositionNudge } from "./nudge.ts";
 
 const X = "transform.x";
 const Y = "transform.y";
+
+/** A person that goes anywhere, and a pole that only goes up and down. */
+const PEOPLE: ClipDescription["objects"] = [
+  {
+    id: "object.he",
+    properties: [
+      { path: "object.he.x", type: "number", default: 100 },
+      { path: "object.he.y", type: "number", default: 0 },
+    ],
+  },
+  { id: "object.pole", properties: [{ path: "object.pole.y", type: "number", default: 0 }] },
+];
 
 async function setup() {
   const session = new ProjectSession(new MemoryLibrary(), memoryAddress(), {
@@ -53,12 +71,19 @@ async function setup() {
     commandFailed,
     comparing: vi.fn(),
   });
+  let focused: FocusedObject | undefined;
+  /** What is selected in the scene of the selected clip. */
+  const focus = (object: FocusedObject | undefined) => void (focused = object);
   const nudge = new PositionNudge({
     session,
     timeline,
     properties,
     trials,
-    describe: (clip) => describeClip(store.getState(), clip, undefined),
+    describe: (clip) => {
+      const own = describeClip(store.getState(), clip, undefined);
+      return clip.source.kind === "scene" ? { objects: [...own.objects, ...PEOPLE] } : own;
+    },
+    focused: () => focused,
   });
   const main = () => {
     const found = store.getState().timelines["main"];
@@ -89,6 +114,7 @@ async function setup() {
     timeline,
     properties,
     nudge,
+    focus,
     main,
     run,
     add,
@@ -235,6 +261,86 @@ describe("moving what is selected with keys", () => {
     expect(property("one", Y)).toBe(-11);
     expect(property("two", Y)).toBeUndefined();
     expect(ofTrack()?.[Y]).toBe(-10);
+  });
+
+  describe("with something in a scene selected", () => {
+    async function withScene() {
+      const context = await setup();
+      const { store, add, timeline } = context;
+      const files = { "index.html": "<p>场景</p>" };
+      const manifest = { name: "场景", entry: "index.html", runtime: 1 };
+      const made = store.execute({ type: "scene.add", params: { id: "s", manifest, files } });
+      if (!made.ok) throw new Error(made.error.code);
+      add("c", { source: { kind: "scene", scene: "s" } });
+      timeline.selectOnly("c");
+      const he = { clip: "c", id: "object.he", place: { x: "object.he.x", y: "object.he.y" } };
+      const pole = { clip: "c", id: "object.pole", place: { x: undefined, y: "object.pole.y" } };
+      return { ...context, he, pole };
+    }
+
+    it("moves that from where it is, and not its clip", async () => {
+      const { store, nudge, focus, he, property, shown } = await withScene();
+      focus(he);
+      nudge.press(1, 0);
+      nudge.press(0, 10);
+      expect([shown("c", he.place.x), shown("c", he.place.y)]).toEqual([101, 10]);
+      nudge.finish();
+      expect([property("c", he.place.x), property("c", he.place.y)]).toEqual([101, 10]);
+      expect([property("c", X), property("c", Y)]).toEqual([undefined, undefined]);
+      store.undo();
+      expect(property("c", he.place.x)).toBeUndefined();
+      // Back to all of the clip.
+      focus(undefined);
+      nudge.press(1, 0);
+      nudge.finish();
+      expect([property("c", he.place.x), property("c", X)]).toEqual([undefined, 1]);
+    });
+
+    it("writes a key at the playhead where its place has keys", async () => {
+      const { timeline, nudge, focus, he, set, property } = await withScene();
+      const keys = [
+        { time: "0", value: 0 },
+        { time: "2", value: 200 },
+      ];
+      set("c", he.place.x, { keys });
+      timeline.seek(timeline.model?.rate.fps ?? 0);
+      focus(he);
+      nudge.press(1, 0);
+      nudge.finish();
+      expect(property("c", he.place.x)).toMatchObject({
+        keys: [{ value: 0 }, { time: "1", value: 101 }, { value: 200 }],
+      });
+    });
+
+    it("does nothing in a direction in which nothing moves it, nor does its clip go", async () => {
+      const { store, nudge, focus, pole, property } = await withScene();
+      focus(pole);
+      const { revision } = store;
+      nudge.press(1, 0);
+      nudge.finish();
+      expect(store.revision).toBe(revision);
+      nudge.press(1, 1);
+      nudge.finish();
+      expect(property("c", "object.pole.y")).toBe(1);
+      focus({ ...pole, place: undefined });
+      nudge.press(1, 1);
+      nudge.finish();
+      expect(property("c", "object.pole.y")).toBe(1);
+      expect([property("c", X), property("c", Y)]).toEqual([undefined, undefined]);
+    });
+
+    it("starts another step for something else in the same scene", async () => {
+      const { store, nudge, focus, he, pole, property } = await withScene();
+      focus(he);
+      nudge.press(0, 1);
+      focus(pole);
+      nudge.press(0, 1);
+      expect(property("c", he.place.y)).toBe(1);
+      nudge.finish();
+      expect(property("c", "object.pole.y")).toBe(1);
+      store.undo();
+      expect([property("c", he.place.y), property("c", "object.pole.y")]).toEqual([1, undefined]);
+    });
   });
 
   it("leaves alone what has no place, and what somebody drags right now", async () => {

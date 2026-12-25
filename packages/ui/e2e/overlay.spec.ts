@@ -64,6 +64,22 @@ async function unitsPerPixel(page: Page, worldWidth: number): Promise<number> {
   return worldWidth / box.width;
 }
 
+/** Where places of a picture of 1920 by 1080 are on the page, and how many units a pixel there is. */
+async function onPicture(page: Page) {
+  const box = await content(page, "preview").getByLabel("预览画面上的手柄").first().boundingBox();
+  if (!box) throw new Error("no picture");
+  // It is as wide as it fits, in the middle.
+  const per = Math.max(1920 / box.width, 1080 / box.height);
+  const at = (x: number, y: number): Place => ({
+    x: box.x + box.width / 2 + x / per,
+    y: box.y + box.height / 2 + y / per,
+  });
+  return { at, per };
+}
+
+/** The clips that have an outline on the picture now, selected or pointed at. */
+const outlined = (page: Page) => content(page, "preview").locator("[data-outlined]").first();
+
 const valueOf = async (page: Page, name: string) =>
   Number((await field(page, name).inputValue()).replace(/[%°]$/u, ""));
 
@@ -555,6 +571,225 @@ test.describe("code objects", () => {
       .poll(async () => (await middleOf(handle(page, "片段框"))).x - clip.x)
       .toBeCloseTo(30, 0);
     expect(await said(page, "p9")).toBe("680 220");
+  });
+
+  test("somebody who was clicked goes with the keys, and Delete only takes back what changed", async ({
+    page,
+  }) => {
+    await openForScenes(page);
+    await importFolder(page, projectFolder({ a: { "index.html": people } }, [{}]));
+    await showTab(page, "properties");
+    await expect.poll(() => said(page, "p7")).toBe("0 220");
+    const { at } = await onPicture(page);
+    const he = handle(page, "人物 7 的框");
+    const click = async () => {
+      const place = at(70, 290);
+      await page.mouse.click(place.x, place.y);
+      await expect(he).toHaveAttribute("aria-current", "true");
+    };
+    /** Of all of the clip. The panel only has the rows that people can see. */
+    const expectClipAt = async (x: string) => {
+      await panel(page).getByRole("button", { name: "变换", exact: true }).scrollIntoViewIfNeeded();
+      await expect(field(page, "位置 X")).toHaveValue(x);
+    };
+    await click();
+    await content(page, "preview").screenshot({ path: test.info().outputPath("person.png") });
+    await page.keyboard.press("Control+ArrowRight");
+    await page.keyboard.press("Control+ArrowRight");
+    await page.keyboard.press("Control+Shift+ArrowUp");
+    await expect.poll(() => said(page, "p7")).toBe("2 210");
+    await expectClipAt("0");
+    // One step to undo, which leaves him selected.
+    await expect(page.getByRole("contentinfo")).toContainText("改了“人物 7”的位置");
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => said(page, "p7")).toBe("0 220");
+    await page.keyboard.press("Control+Shift+z");
+    await expect.poll(() => said(page, "p7")).toBe("2 210");
+    await expect(he).toHaveAttribute("aria-current", "true");
+
+    // With Escape all of the clip is what the keys move again.
+    await page.keyboard.press("Escape");
+    await expect(he).not.toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Control+ArrowRight");
+    await expectClipAt("1");
+    expect(await said(page, "p7")).toBe("2 210");
+
+    // Delete has him where his scene puts him. The clip stays, also with nothing left to take back.
+    const clips = content(page, "timeline")
+      .getByRole("listbox", { name: "时间轴片段", exact: true })
+      .getByRole("option");
+    await click();
+    await page.keyboard.press("Delete");
+    await expect.poll(() => said(page, "p7")).toBe("0 220");
+    await page.keyboard.press("Delete");
+    await expectClipAt("1");
+    await expect(clips).toHaveCount(1);
+    // So it does from the timeline, where the clip itself has to be clicked for that to delete it.
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => said(page, "p7")).toBe("2 210");
+    const time = content(page, "timeline").getByRole("group", { name: "时间轴" });
+    await time.focus();
+    await page.keyboard.press("Delete");
+    await expect.poll(() => said(page, "p7")).toBe("0 220");
+    await expect(clips).toHaveCount(1);
+    // Escape goes one step back at a time there too: to all of the clip, then to nothing.
+    await expect(he).toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Escape");
+    await expect(he).not.toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Escape");
+    await expect(handle(page, "片段框")).toHaveCount(0);
+    await click();
+    await clickFirstClip(page);
+    await expect(he).not.toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Delete");
+    await expect(clips).toHaveCount(0);
+  });
+
+  test("all of a clip is selected again where somebody in it does not show, and on the timeline", async ({
+    page,
+  }) => {
+    const scenes = { a: { "index.html": people }, b: { "index.html": "<p>别的</p>" } };
+    const clips = [{ duration: "3" }, { id: "next", scene: "b", start: "3" }];
+    await openForScenes(page);
+    await importFolder(page, projectFolder(scenes, clips));
+    await showTab(page, "properties");
+    await expect.poll(() => said(page, "p7")).toBe("0 220");
+    const { at } = await onPicture(page);
+    const he = handle(page, "人物 7 的框");
+    const click = async () => {
+      const place = at(70, 290);
+      await page.mouse.click(place.x, place.y);
+      await expect(he).toHaveAttribute("aria-current", "true");
+    };
+    const onTimeline = content(page, "timeline")
+      .getByRole("listbox", { name: "时间轴片段", exact: true })
+      .getByRole("option");
+    const time = content(page, "timeline").getByRole("group", { name: "时间轴" });
+    /** Delete takes all of the clip then, which one step brings back. */
+    const expectWholeClip = async () => {
+      await expect(onTimeline).toHaveCount(1);
+      await page.keyboard.press("Control+z");
+      await expect(onTimeline).toHaveCount(2);
+      await expect.poll(() => said(page, "p7")).toBe("0 220");
+    };
+    const middleOfClip = () => middleOf(onTimeline.first());
+
+    // With the playhead on another clip there is nobody to see, and he is back where he shows.
+    await click();
+    await goTo(page, "0:04/00");
+    await expect(he).toHaveCount(0);
+    await goTo(page, "0:01/00");
+    await expect(he).toHaveAttribute("aria-current", "true");
+    await goTo(page, "0:04/00");
+    await time.focus();
+    await page.keyboard.press("Delete");
+    await goTo(page, "0:01/00");
+    await expectWholeClip();
+
+    // So it is once people take hold of the clip on the timeline, by a drag or for its menu.
+    await click();
+    const from = await middleOfClip();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 12, from.y, { steps: 3 });
+    await page.mouse.move(from.x, from.y, { steps: 3 });
+    await page.mouse.up();
+    await expect(he).not.toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Delete");
+    await expectWholeClip();
+    await click();
+    const on = await middleOfClip();
+    await page.mouse.click(on.x, on.y, { button: "right" });
+    await expect(he).not.toHaveAttribute("aria-current", "true");
+    await page.getByRole("menuitem", { name: /^删除/u }).click();
+    await expectWholeClip();
+
+    // Shift takes the clip out of what is selected, also by the handle in the middle of him.
+    await click();
+    const his = await middleOf(handle(page, "移动“人物 7”"));
+    await page.keyboard.down("Shift");
+    await page.mouse.click(his.x, his.y);
+    await page.keyboard.up("Shift");
+    await expect(handle(page, "片段框")).toHaveCount(0);
+  });
+
+  test("several selected clips go together from any of them, and Shift takes one out again", async ({
+    page,
+  }) => {
+    const colored = (color: string) => ({
+      "index.html": `<!doctype html><style>body { margin: 0; background: ${color} }</style>`,
+    });
+    const small = (x: number) => ({ "transform.scale": 0.25, "transform.x": x });
+    await openForScenes(page);
+    await importFolder(
+      page,
+      projectFolder({ a: colored("#e33"), b: colored("#39f") }, [
+        { id: "left", properties: small(-600) },
+        { id: "right", scene: "b", above: true, properties: small(600) },
+      ]),
+    );
+    await showTab(page, "properties");
+    const { at, per } = await onPicture(page);
+    const click = async (x: number, y: number) => {
+      const place = at(x, y);
+      await page.mouse.click(place.x, place.y);
+    };
+    const shiftClick = async (x: number, y: number) => {
+      await page.keyboard.down("Shift");
+      await click(x, y);
+      await page.keyboard.up("Shift");
+    };
+    const expectSelected = (...ids: string[]) =>
+      expect(outlined(page)).toHaveAttribute("data-outlined", ids.join(" "));
+    // The pointer finds them once their scenes have drawn something.
+    for (const [x, name] of [
+      [600, "场景 b 的框"],
+      [-600, "场景 a 的框"],
+    ] as const) {
+      const place = at(x, 0);
+      await expect(async () => {
+        await page.mouse.move(place.x + 2, place.y);
+        await page.mouse.move(place.x, place.y);
+        await expect(handle(page, name)).toBeAttached({ timeout: 1000 });
+      }).toPass();
+    }
+    await click(-600, 0);
+    await expectSelected("left");
+    await shiftClick(600, 0);
+    await expectSelected("left", "right");
+
+    // From the second one, off its middle.
+    const from = at(700, 60);
+    await dragAlong(page, from, { x: from.x + 40, y: from.y + 20 });
+    await content(page, "preview").screenshot({ path: test.info().outputPath("together.png") });
+    await page.mouse.up();
+    await expectSelected("left", "right");
+    const [dx, dy] = [40 * per, 20 * per];
+    await click(-600 + dx, dy);
+    await expectSelected("left");
+    await expectNear(page, "位置 X", -600 + dx);
+    await expectNear(page, "位置 Y", dy);
+    await click(600 + dx, dy);
+    await expectSelected("right");
+    await expectNear(page, "位置 X", 600 + dx);
+    await expectNear(page, "位置 Y", dy);
+    // One step for both.
+    await page.keyboard.press("Control+z");
+    await expect(field(page, "位置 X")).toHaveValue("600");
+    await click(-600, 0);
+    await expect(field(page, "位置 X")).toHaveValue("-600");
+    await expect(field(page, "位置 Y")).toHaveValue("0");
+
+    // With Shift the second one comes and goes, and a miss changes nothing.
+    await shiftClick(600, 0);
+    await expectSelected("left", "right");
+    await shiftClick(0, 400);
+    await expectSelected("left", "right");
+    await shiftClick(600, 0);
+    await expectSelected("left");
+    await expect(handle(page, "缩放（右下）")).toBeAttached();
+    await click(0, 400);
+    await expectSelected();
   });
 
   /** Somebody behind a phone, with a cake that it hides, and a balloon in front of a box. */

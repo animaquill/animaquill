@@ -1,6 +1,7 @@
 import { type ClipPropertyEdit, type CommandFailure } from "@animaquill/core";
 import { describe, expect, it, vi } from "vitest";
 import { orderedTracks } from "@animaquill/core";
+import { trackClipId } from "../mixer/track-clip.ts";
 import { TimelineEditor } from "../timeline/editor.ts";
 import {
   MemoryLibrary,
@@ -462,6 +463,47 @@ describe("automatic handles", () => {
         { time: "2", value: 15 },
       ],
     });
+  });
+});
+
+describe("all captions of a track and a clip changed at once", () => {
+  async function captioned(options?: { readonly trying?: boolean }) {
+    const context = await setup(options);
+    const { store, writer } = context;
+    const run = (type: string, params: object) =>
+      store.execute({ type, params: { timeline: "main", ...params } });
+    run("track.add", { id: "cap", kind: "caption" });
+    const source = { kind: "text", text: "字幕" };
+    run("clip.add", { track: "cap", id: "k", start: "0", duration: "5", source });
+    const ofTrack = () => {
+      const track = store.getState().timelines["main"]?.tracks["cap"];
+      return (track as { properties?: Record<string, unknown> }).properties?.["transform.y"];
+    };
+    /** Moves both down, as a drag of both does. */
+    const move = () =>
+      writer.commit([
+        write(-40, "0", "transform.y"),
+        { ...write(-40, "0", "transform.y"), owner: { clip: trackClipId("cap") } },
+      ]);
+    return { ...context, ofTrack, move };
+  }
+
+  it("is one step", async () => {
+    const { store, value, ofTrack, move } = await captioned();
+    move();
+    expect([value("transform.y"), ofTrack()]).toEqual([-40, -40]);
+    store.undo();
+    expect([value("transform.y"), ofTrack()]).toEqual([undefined, undefined]);
+    store.redo();
+    expect([value("transform.y"), ofTrack()]).toEqual([-40, -40]);
+  });
+
+  it("tries the clip where people try things out, and writes the track", async () => {
+    const { value, shown, ofTrack, move, trials } = await captioned({ trying: true });
+    move();
+    expect([value("transform.y"), ofTrack()]).toEqual([undefined, -40]);
+    expect(shown("transform.y")).toBe(-40);
+    expect(trials.getSnapshot().count).toBe(1);
   });
 });
 

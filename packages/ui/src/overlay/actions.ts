@@ -1,5 +1,6 @@
 import type zhCN from "../i18n/zh-CN.json";
 import type { ActionRegistry } from "../workbench/actions.ts";
+import type { ObjectFocus } from "./focus.ts";
 import type { PositionNudge } from "./nudge.ts";
 
 type OverlayAction = keyof typeof zhCN.overlay.action;
@@ -16,11 +17,12 @@ const DIRECTIONS = [
 
 /**
  * Moving what is selected on the picture with keys. The arrows alone move the playhead, and with Alt
- * the clips in time, so these are the ones with Ctrl. Returns the ids of the actions.
+ * the clips in time, so these are the ones with Ctrl. Returns the ids of the actions that move.
  */
 export function registerOverlayActions(
   actions: ActionRegistry,
   nudge: PositionNudge,
+  focus: ObjectFocus,
   hasTimeline: () => boolean,
 ): ReadonlySet<string> {
   const ids = new Set<string>();
@@ -41,5 +43,16 @@ export function registerOverlayActions(
   for (const [name, key, x, y] of DIRECTIONS) {
     add(`move${name}Far`, x * FAR, y * FAR, `mod+shift+${key}`);
   }
+  // Something in a scene cannot be deleted, as code draws it, and its clip must not go instead. On
+  // the timeline the key that deletes knows about it as well: `registerTimelineActions`.
+  actions.register({
+    id: "overlay.reset",
+    title: (t) => t("overlay.command", { action: t("overlay.action.reset") }),
+    run: () => focus.reset(),
+    keys: ["delete", "backspace"],
+    scope: "preview",
+    enabled: () => focus.canReset,
+    palette: false,
+  });
   return ids;
 }
