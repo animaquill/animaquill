@@ -4,7 +4,6 @@ import {
   objectsOf,
   EFFECT_OBJECT_TYPES,
   type ClipState,
-  isCaption,
 } from "@animaquill/core";
 import { CLIP_SOUND, MASTER_SOUND, type ObjectDescriptor } from "@animaquill/schema";
 import type { TFunction } from "i18next";
@@ -40,6 +39,7 @@ import { ClipNameField } from "../timeline/ClipNameField.tsx";
 import { TemplateRow } from "../templates/TemplateRow.tsx";
 import { templateOfClip } from "../templates/templates.ts";
 import { commonSections, partsOf, type CommonSection } from "./lines.ts";
+import { areCaptions } from "../text/actions.ts";
 import { TEXT_SECTIONS, TextProperties } from "../text/TextControls.tsx";
 import { Section } from "./Section.tsx";
 
@@ -224,9 +224,9 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
   const effectRows = effectRowsOf(rows, box.id, objects);
   const { timeline } = useWorkbench();
   const { model, captionScope } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
+  const scope = areCaptions(model, [box.id]) ? captionScope : undefined;
   // Effects are of one caption, and the rest here is about all of them then.
-  const forTrack =
-    captionScope === "track" && model !== undefined && isCaption(model.state, box.clip);
+  const forTrack = scope === "track";
   const ids = useMemo(
     () => [
       ...params.map(({ id }) => id),
@@ -262,6 +262,7 @@ function ClipProperties({ selected, rows }: { selected: ClipSelected; rows: Prop
       <div
         className={styles.rows}
         data-readonly={blocked !== undefined || undefined}
+        data-scope={scope}
         {...holdsProperties(box.id)}
       >
         {params.map((section) => show(section, true))}
@@ -341,6 +342,8 @@ const NO_CLIPS: readonly string[] = [];
 /** Several clips: what they have in common, which changes on all of them at once. */
 function SeveralProperties({ several, rows }: { several: Several; rows: PropertyRows }) {
   const { t } = useTranslation();
+  const { timeline } = useWorkbench();
+  const { model, captionScope } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
   const { clips, sounds, count } = several;
   const all = [...clips, ...sounds].map(({ clip }) => clip);
   const blocked = useBlocked(rows, all);
@@ -356,6 +359,7 @@ function SeveralProperties({ several, rows }: { several: Several; rows: Property
     [sections, ofSound],
   );
   const key = all.join(" ");
+  const clipIds = clips.map(({ clip }) => clip);
   const texts = clips.length > 0 && clips.every(({ kind }) => kind === "text");
   const groups = [
     ...(texts ? sections.filter(({ section }) => isEffectObject(section.object)) : sections).map(
@@ -375,19 +379,12 @@ function SeveralProperties({ several, rows }: { several: Several; rows: Property
         <div
           className={styles.rows}
           data-readonly={blocked !== undefined || undefined}
+          data-scope={areCaptions(model, clipIds) ? captionScope : undefined}
           {...holdsProperties(all)}
         >
-          {colored && (
-            <ColorRow clips={clips.map(({ clip }) => clip)} readOnly={blocked !== undefined} />
-          )}
+          {colored && <ColorRow clips={clipIds} readOnly={blocked !== undefined} />}
           {!texts && <SpeedControls key={key} clips={all} readOnly={blocked !== undefined} />}
-          {texts && (
-            <TextProperties
-              rows={rows}
-              clips={clips.map(({ clip }) => clip)}
-              readOnly={blocked !== undefined}
-            />
-          )}
+          {texts && <TextProperties rows={rows} clips={clipIds} readOnly={blocked !== undefined} />}
           {groups.map(({ one, objects }, index) => (
             <Section
               key={`${key} ${one.section.id}`}

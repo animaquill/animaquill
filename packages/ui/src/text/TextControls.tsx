@@ -1,4 +1,4 @@
-import { inherited, isCaption, textContentOf, type ClipState } from "@animaquill/core";
+import { inherited, textContentOf, type ClipState } from "@animaquill/core";
 import {
   BUILT_IN_PROPERTIES,
   TEXT_VISUAL,
@@ -30,7 +30,7 @@ import type { PropertyRows } from "../properties/rows.ts";
 import { Section } from "../properties/Section.tsx";
 import { SectionHeading, useFolded } from "../properties/SectionHeading.tsx";
 import { holds } from "../workbench/hands.ts";
-import { styleOf, textTarget, type TextTarget } from "./actions.ts";
+import { areCaptions, styleOf, textTarget, type TextTarget } from "./actions.ts";
 import { MotionGrid, type MotionEdge } from "./MotionGrid.tsx";
 import { hasOwnLook } from "./own-look.ts";
 import { StyleGrid } from "./StyleGrid.tsx";
@@ -109,12 +109,7 @@ export function TextProperties({ rows, clips, track, readOnly }: TextPropertiesP
   const { store } = useSession();
   const state = useProject(store);
   const { model, captionScope } = useSyncExternalStore(timeline.subscribe, timeline.getSnapshot);
-  const captions =
-    clips.length > 0 &&
-    clips.every((id) => {
-      const clip = model?.state.clips[id];
-      return model !== undefined && clip !== undefined && isCaption(model.state, clip);
-    });
+  const captions = areCaptions(model, clips);
   const target = useMemo(
     () => textTarget(model, clips, track, captionScope),
     [model, clips, track, captionScope],
@@ -259,7 +254,7 @@ function ScopeRow({
     return clip !== undefined && hasOwnLook(clip);
   });
   return (
-    <div className={styles.scope} data-scope={captionScope}>
+    <div className={styles.scope}>
       <Segmented
         label={t("text.scope.title")}
         value={captionScope}

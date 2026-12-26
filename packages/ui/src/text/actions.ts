@@ -91,6 +91,15 @@ export function textTarget(
   return { clips, tracks: [...tracks], locked: locked && clips.length + tracks.size === 0 };
 }
 
+/** Whether all of these are captions, so that changes can be about all of their track. */
+export const areCaptions = (model: TimelineModel | undefined, clips: readonly string[]): boolean =>
+  model !== undefined &&
+  clips.length > 0 &&
+  clips.every((id) => {
+    const clip = model.state.clips[id];
+    return clip !== undefined && isCaption(model.state, clip);
+  });
+
 /** Whether a click on a style changes something that is there, instead of adding a text. */
 export const hasTarget = ({ clips, tracks }: TextTarget): boolean =>
   clips.length + tracks.length > 0;

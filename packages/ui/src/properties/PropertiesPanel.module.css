@@ -483,8 +483,9 @@
     --after-name: calc(var(--name) + 4px);
   }
 
-  /* For one caption, a name of four characters has a dot in front of it too. */
-  .panel > *:has([data-scope="item"]) {
+  /* For one caption, a name of four characters has a dot in front of it too. It is not a `:has()`
+     that finds this out: while playing, that looks through all of the tab in every frame. */
+  .panel > .rows[data-scope="item"] {
     --name: clamp(52px, max(70cqi - 153px, min(100cqi - 198px, 58px)), 71px);
   }
 
@@ -541,7 +542,7 @@
 
 /* For one caption, that much is left of them sooner: more is in front of them, and after them. */
 @container properties (min-width: 230px) and (max-width: 287px) {
-  .panel > *:has([data-scope="item"]) .cell[data-parts="2"] {
+  .rows[data-scope="item"] .cell[data-parts="2"] {
     grid-auto-flow: row;
     gap: 2px;
     padding: 1px 0;
