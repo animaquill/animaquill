@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { movesFor, placeCanvases, type Painted } from "./layers.ts";
+import { movesFor, placeCanvases, type Effort, type Painted } from "./layers.ts";
 
 interface Named extends Painted {
   readonly name: string;
@@ -122,7 +122,7 @@ describe("what has to move for canvases that are stacking contexts", () => {
       new Map(canvases.map((canvas) => [canvas, covers.map(named)])),
       elements,
       (one, other) => ![one.name, other.name].includes(apart),
-      { pairs: 100 },
+      { once: 100, left: 100 },
     );
     const names = (those: ReadonlySet<Named>) => [...those].map(({ name }) => name);
     return found && { lifted: names(found.lifted), up: names(found.up) };
@@ -210,7 +210,8 @@ describe("what has to move for canvases that are stacking contexts", () => {
       compared += 1;
       return true;
     };
-    const found = movesFor(new Map([[page[0] as Named, letters]]), page, meet, { pairs: 10_000 });
+    const effort = { once: 10_000, left: 10_000 };
+    const found = movesFor(new Map([[page[0] as Named, letters]]), page, meet, effort);
     expect([...(found?.lifted ?? [])]).toEqual([title]);
     expect(looks).toBeLessThan(400 * 30);
     expect(compared).toBeLessThan(400 * 5);
@@ -218,7 +219,7 @@ describe("what has to move for canvases that are stacking contexts", () => {
 
   it("gives up where hundreds would all change places with one another", () => {
     // The words of all cards are over the backgrounds of all cards. One by one, they no longer are.
-    const lift = (count: number, left: { pairs: number }) => {
+    const lift = (count: number, effort: Effort) => {
       const cards = Array.from({ length: count }, (_, index) => {
         const card = part(`card ${index}`, { inline: false });
         return [card, part(`word ${index}`, { parent: card })];
@@ -229,16 +230,17 @@ describe("what has to move for canvases that are stacking contexts", () => {
         compared += 1;
         return false;
       };
-      const found = movesFor(new Map([[canvas, cards]]), [canvas, ...cards], meet, left);
+      const found = movesFor(new Map([[canvas, cards]]), [canvas, ...cards], meet, effort);
       return { lifted: found?.lifted.size, compared };
     };
-    expect(lift(100, { pairs: 10_000 })).toEqual({ lifted: 100, compared: 4950 });
-    expect(lift(400, { pairs: 10_000 })).toEqual({ lifted: undefined, compared: 0 });
-    // Several tries share it, and one that is too much leaves it to the others.
-    const left = { pairs: 100 };
-    expect(lift(20, left).lifted).toBeUndefined();
-    expect(lift(10, left).lifted).toBe(10);
-    expect(left.pairs).toBe(55);
-    expect(lift(12, left).lifted).toBeUndefined();
+    const effort = { once: 5000, left: 20_000 };
+    expect(lift(100, effort)).toEqual({ lifted: 100, compared: 4950 });
+    // One that is too much takes nothing from the others.
+    expect(lift(400, effort)).toEqual({ lifted: undefined, compared: 0 });
+    expect(effort.left).toBe(20_000 - 4950);
+    // Nor do all of them together go on for ever.
+    for (let at = 0; at < 3; at += 1) expect(lift(100, effort).lifted).toBe(100);
+    expect(lift(100, effort)).toEqual({ lifted: undefined, compared: 0 });
+    expect(lift(10, effort).lifted).toBe(10);
   });
 });

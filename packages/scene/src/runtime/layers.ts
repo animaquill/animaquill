@@ -188,6 +188,12 @@ function leftOut(inOrder: Int32Array, ranks: Int32Array): readonly number[] {
 /** More rounds than this never helped. */
 const MAX_ROUNDS = 6;
 
+/** How many pairs of elements may be compared at once, and in all that is still to be tried. */
+export interface Effort {
+  readonly once: number;
+  left: number;
+}
+
 /**
  * Canvases that have their boxes without their pixels in the page are stacking contexts there, see
  * `Cover`, and may go over what they were below. This finds what of the page has to move as well for
@@ -195,13 +201,13 @@ const MAX_ROUNDS = 6;
  *
  * Each canvas comes with what has to stay over it. With `meet`, two of them have a place in common.
  * When hundreds each have to move, every one changes places with every other one: that many pairs
- * are not compared, but count as not possible. What is compared goes off `left`.
+ * are not compared, but count as not possible.
  */
 export function movesFor<T extends Painted>(
   covers: ReadonlyMap<T, readonly T[]>,
   elements: readonly T[],
   meet: (one: T, other: T) => boolean,
-  left: { pairs: number },
+  effort: Effort,
 ): Moves<T> | undefined {
   const isRaised = (one: Painted) => one.raised || one.fades === true;
   const flat = [...covers.keys()].filter((canvas) => !isRaised(canvas));
@@ -266,6 +272,7 @@ export function movesFor<T extends Painted>(
     }
     /** Two that changed places, the one that was over the other first. */
     const changed: (readonly [T, T])[] = [];
+    const most = Math.min(effort.once, effort.left);
     for (const at of leftOut(inOrder, after)) {
       const one = seen[at] as T;
       const [first, then] = [before[at] as number, after[at] as number];
@@ -274,11 +281,11 @@ export function movesFor<T extends Painted>(
         if (wasOver === then > (after[index] as number)) continue;
         const other = seen[index] as T;
         if (!moved.has(one) && !moved.has(other)) continue;
-        if (changed.length === left.pairs) return undefined;
+        if (changed.length === most) return undefined;
         changed.push(wasOver ? [one, other] : [other, one]);
       }
     }
-    left.pairs -= changed.length;
+    effort.left -= changed.length;
     return new Set(changed.filter(([over, under]) => meet(over, under)).map(([over]) => over));
   };
 
@@ -856,9 +863,12 @@ interface CanvasBox {
 /** So many elements a picture goes through, over and over, for the boxes that can be in the page. */
 const MAX_LOOKED_AT = 24_000;
 
-/** So many pairs of elements it compares for them, and more for each canvas: those take longer. */
-const MAX_COMPARED = 10_000;
+/** So many pairs of elements it compares at once, and more for each canvas: those take longer. */
+const MAX_COMPARED = 20_000;
 const COMPARED_EACH = 1_000;
+
+/** And so many times that in all: one canvas that cannot be there is not to cost others theirs. */
+const COMPARED_AGAIN = 4;
 
 /**
  * Which canvases have their boxes in the page: those that something of it goes over, and those that
@@ -879,9 +889,10 @@ function boxesIn(
     groups.push([...near.flat(), box].toSorted((a, b) => boxes.indexOf(b) - boxes.indexOf(a)));
   }
   if (groups.length === 0) return new Map();
-  const left = { pairs: MAX_COMPARED + COMPARED_EACH * boxes.length };
+  const once = MAX_COMPARED + COMPARED_EACH * boxes.length;
+  const effort = { once, left: COMPARED_AGAIN * once };
   const movesOf = (those: readonly CanvasBox[]) =>
-    movesFor(new Map(those.map(({ canvas, over }) => [canvas, over])), elements, meet, left);
+    movesFor(new Map(those.map(({ canvas, over }) => [canvas, over])), elements, meet, effort);
   const inPage: CanvasBox[] = [];
   let moves: ReturnType<typeof movesOf>;
   let lookedAt = 0;
