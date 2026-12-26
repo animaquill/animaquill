@@ -1,5 +1,5 @@
-import { hasCover, wouldHide } from "./covering.ts";
-import { isSet, readPageStyle } from "./page-style.ts";
+import { hasCover, lookBehind } from "./covering.ts";
+import { isSet, mayBlend, readPageStyle } from "./page-style.ts";
 
 /**
  * Which canvases of a page go below its HTML. A picture has every canvas as a layer of its own,
@@ -333,6 +333,12 @@ export interface PaintedElement extends Painted {
   readonly side?: Pseudo["side"];
   /** There are words in it, or it is a picture. Only backgrounds may be covered without a word. */
   readonly tells?: "words" | "picture" | undefined;
+  /** A `::before` or an `::after` in its flow has something to read. */
+  readonly labelled?: boolean;
+  /** It is in a list, and has its number or its dot. */
+  readonly marked?: boolean;
+  /** It has the opposite color of what is behind it, or something that it is in has. */
+  readonly inverts?: boolean;
   /** What is in it shows through on this frame: it has an `opacity`. */
   readonly faint?: boolean;
   readonly display?: string;
@@ -442,6 +448,10 @@ function drawnPart(element: Element, style: CSSStyleDeclaration, isOpen: boolean
 const saysSomething = ({ content }: CSSStyleDeclaration) =>
   /"[^"]*[^"\s][^"]*"|counter/.test(content);
 
+/** Whether something gets the opposite color of what is behind it. */
+const isInverting = ({ mixBlendMode }: CSSStyleDeclaration) =>
+  /difference|exclusion/.test(mixBlendMode);
+
 /** A pseudo-element that has a place of its own: a shade over all of a card, a label in a corner. */
 function putPseudo(
   element: Element,
@@ -455,7 +465,8 @@ function putPseudo(
   const closed = z !== undefined || closes || style.position === "fixed";
   const shows = style.content !== '""' || hasBox(style);
   const tells = saysSomething(style) ? "words" : undefined;
-  const its = { element, side, pseudo: style, parent, tells } as const;
+  const inverts = isInverting(style) || parent?.inverts === true;
+  const its = { element, side, pseudo: style, parent, tells, inverts } as const;
   return { ...its, z, raised: true, closed, shows, inline: true, movable: true };
 }
 
@@ -614,7 +625,9 @@ function paintedIn(
     const flowing = pseudos.filter((pseudo) => pseudo && !isPut(pseudo));
     const raised = positioned || ordered || context;
     const faint = !bare && styles.has(element, "opacity") && Number(style.opacity) < 1;
-    const says = text || flowing.some((pseudo) => pseudo && saysSomething(pseudo));
+    const labelled = flowing.some((pseudo) => pseudo && saysSomething(pseudo));
+    const marked = display.includes("list-item") && isSet(style.listStyleType);
+    const says = text || labelled || marked;
     const painted: PaintedElement = {
       element,
       parent,
@@ -633,6 +646,9 @@ function paintedIn(
       plain: isCanvas && !hasMoreThanColor(style),
       movable: true,
       tells: isOpen && !text ? undefined : tellsOf(element, says),
+      labelled,
+      marked,
+      inverts: (closes !== undefined && isInverting(style)) || parent?.inverts === true,
       display,
       positioned,
       held,
@@ -732,7 +748,7 @@ export function isSeen(
 const FULL_SIZE = /^(?:auto|cover|100%|100% 100%)$/;
 
 /** Whether nothing shows through the background of an element. Of a picture, nobody knows. */
-function isSolid(style: CSSStyleDeclaration): boolean {
+export function isSolid(style: CSSStyleDeclaration): boolean {
   const { backgroundColor, backgroundImage, backgroundClip, backgroundSize } = style;
   if (backgroundClip.includes("text")) return false;
   const seeThrough = /^transparent|rgba\(|\/|url\(/;
@@ -745,7 +761,7 @@ function isSolid(style: CSSStyleDeclaration): boolean {
 }
 
 /** The same for a `<rect>` in an `<svg>`: that has a fill for it. */
-const isFilled = (element: Element, { fill, fillOpacity, rx, ry }: CSSStyleDeclaration) =>
+export const isFilled = (element: Element, { fill, fillOpacity, rx, ry }: CSSStyleDeclaration) =>
   element.localName === "rect" &&
   fill.startsWith("rgb(") &&
   Number(fillOpacity) === 1 &&
@@ -812,9 +828,13 @@ interface CanvasBox {
   readonly hides: boolean;
 }
 
+/** So many elements a picture goes through, over and over, for the boxes that can be in the page. */
+const MAX_LOOKED_AT = 24_000;
+
 /**
  * Which canvases have their boxes in the page: those that something of it goes over, and those that
- * only look right as a part of it. A box in the page is below all that is not, so what such a canvas is over has its own box there as well.
+ * only look right as a part of it. A box in the page is below all that is not, so what such a canvas
+ * is over has its own box there as well.
  */
 function boxesIn(
   boxes: readonly CanvasBox[],
@@ -832,22 +852,29 @@ function boxesIn(
   if (groups.length === 0) return new Map();
   const movesOf = (those: readonly CanvasBox[]) =>
     movesFor(new Map(those.map(({ canvas, over }) => [canvas, over])), elements, meet);
-  let inPage = groups.flat();
-  let moves = movesOf(inPage);
-  if (!moves) {
-    // As many as possible: whole groups, or else those of a group that can be, from the bottom up.
-    inPage = [];
-    const add = (those: readonly CanvasBox[]) => {
-      const found = movesOf([...inPage, ...those]);
-      if (!found) return false;
-      inPage.push(...those);
+  const inPage: CanvasBox[] = [];
+  let moves: ReturnType<typeof movesOf>;
+  let lookedAt = 0;
+  /** All of these parts at once, or else as many of them as possible. */
+  const add = (parts: readonly (readonly CanvasBox[])[]) => {
+    const [first] = parts;
+    if (!first || lookedAt > MAX_LOOKED_AT) return;
+    lookedAt += elements.length;
+    const found = movesOf([...inPage, ...parts.flat()]);
+    if (found) {
+      inPage.push(...parts.flat());
       moves = found;
-      return true;
-    };
-    for (const group of groups) {
-      if (group.length === 1 || !add(group)) for (const box of group.toReversed()) add([box]);
+      return;
     }
-  }
+    // One that cannot be there is found by halves, and not with a try for each: a page can have a
+    // hundred cards. Of one group, those that are further down come first.
+    const smaller = parts.length > 1 ? parts : first.toReversed().map((box) => [box]);
+    if (smaller.length === 1) return;
+    const half = Math.ceil(smaller.length / 2);
+    add(smaller.slice(0, half));
+    add(smaller.slice(half));
+  };
+  add(groups);
   const elementsOf = (those: ReadonlySet<PaintedElement> = new Set()) =>
     new Set([...those].filter(({ side }) => !side).map(({ element }) => element));
   const pseudos = [...(moves?.up ?? [])].flatMap(({ element, side }) =>
@@ -898,7 +925,10 @@ export function layersIn(
   }
   const own = canvases.filter(saysBack);
   const others = canvases.filter((canvas) => !saysBack(canvas));
-  const matters = others.length > 0 || own.length > 1;
+  const matters =
+    others.length > 0 ||
+    own.length > 1 ||
+    own.some((canvas) => hasBoxOf(canvas) && hasCover(canvas) && mayBlend());
   const elements =
     matters || pictures % LOOK_EVERY === 0 ? paintedIn(body, canvases, animations()) : undefined;
   pictures += 1;
@@ -979,11 +1009,20 @@ export function layersIn(
     const isFree = wants && ![...one.later, ...found].some((other) => meet(other, one.canvas));
     return isFree ? { ...one, back: false, covers: one.later } : one;
   });
+  const telling = elements.filter(({ element, tells }) => tells && element.localName !== "canvas");
+  /** Whether words over it take the opposite of its color. They only find what is on the page. */
+  const isInverted = (canvas: Element) =>
+    hasCover(canvas) &&
+    telling.some((one) => one.inverts && isNear(one, areaOf(canvas)) && isSeen(one, false));
   const boxed: PaintedElement[] = [];
   /** Those below the page whose boxes nobody can draw as they should be. */
   const shapeless: Element[] = [];
   for (const { canvas, back, covers, under } of placed) {
     if (back && losses.get(canvas.element) === "shape") shapeless.push(canvas.element);
+    if (back && hasBoxOf(canvas.element) && isInverted(canvas.element)) {
+      shapeless.push(canvas.element);
+      report("canvas-style", nameOf(canvas.element));
+    }
     if (under.some(({ element }) => hides(element, areaOf(canvas.element), (at) => at === body))) {
       report("canvas-hidden", nameOf(canvas.element));
     }
@@ -994,43 +1033,22 @@ export function layersIn(
     }
     if (!back && hasBoxOf(canvas.element)) boxed.push(canvas);
   }
+  const wouldHide = lookBehind(elements, allOf);
   /** Whether the background of a canvas would go over words or a picture. */
   const hidesAny = (
-    canvas: PaintedElement,
+    { element }: PaintedElement,
     later: readonly PaintedElement[],
-    order: readonly PaintedElement[],
+    rankOf: (painted: PaintedElement) => number,
   ) => {
-    if (!hasCover(canvas.element)) return false;
-    const area = areaOf(canvas.element);
-    const isOver = new Set(later);
-    const words = elements.filter((one) => one.tells && !isOver.has(one) && isNear(one, area));
-    const lower = placed
-      .slice(
-        0,
-        placed.findIndex((one) => one.canvas.element === canvas.element),
-      )
-      .filter((one) => isNear(one.canvas, area))
-      .map((one): PaintedElement => ({ ...one.canvas, tells: "picture" }));
-    if (words.length + lower.length === 0) return false;
-    let rankOf: ReturnType<typeof ranksIn<PaintedElement>> | undefined;
-    /** Whether something in between has all of this behind it already. */
-    const isHidden = (one: PaintedElement, what: Area) => {
-      const rank = (rankOf ??= ranksIn(order));
-      const its = order.find(
-        ({ element, pseudo }) => element === one.element && pseudo === one.pseudo,
-      );
-      return order.some(
-        (between) =>
-          between.shows &&
-          !between.pseudo &&
-          !isOver.has(between) &&
-          rank(between) > rank(its as PaintedElement) &&
-          !between.element.contains(one.element) &&
-          hides(between.element, what, (at) => at.contains(canvas.element)),
-      );
-    };
-    return [...words, ...lower].some((one) =>
-      wouldHide(canvas.element, area, one, areaIn(one), (part) => isHidden(one, part)),
+    if (!hasCover(element)) return false;
+    const area = areaOf(element);
+    const over = new Set(later);
+    const index = placed.findIndex(({ canvas }) => canvas.element === element);
+    // The number of something in a list is not where that is.
+    const isAbout = (one: PaintedElement) => one.marked || isNear(one, area);
+    return [...telling, ...placed.slice(0, index).map(({ canvas }) => canvas)].some(
+      (one) =>
+        !over.has(one) && isAbout(one) && wouldHide(one, { canvas: element, area, over, rankOf }),
     );
   };
   /** Which boxes go into the page, and which would have to and cannot. */
@@ -1044,6 +1062,8 @@ export function layersIn(
     // Sorting all of the page takes a while, and most of the time it is sorted that way already.
     const isSame = its.size === 0;
     const inBoxes = isSame ? elements : elements.map((one) => its.get(one) ?? one);
+    let ranks: ReturnType<typeof ranksIn<PaintedElement>> | undefined;
+    const rankOf = (one: PaintedElement) => (ranks ??= ranksIn(inBoxes))(its.get(one) ?? one);
     const those = new Map(boxed.map((one) => [its.get(one) ?? one, { back: false }]));
     const places = isSame ? placed : placeCanvases(those, inBoxes);
     const boxes = places
@@ -1052,7 +1072,7 @@ export function layersIn(
         canvas,
         over: later.filter((one) => meet(one, canvas)),
         isPart: losses.has(canvas.element) || fadesWith(canvas, later),
-        hides: hidesAny(canvas, later, inBoxes),
+        hides: hidesAny(canvas, later, rankOf),
       }));
     const covered = boxesIn(
       boxes.filter((one) => !one.hides),

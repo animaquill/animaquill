@@ -58,7 +58,7 @@ export const SCENE_LOADER_TEXTS: Readonly<Record<SceneLoaderCode, Words>> = {
 
 export const SCENE_API_TEXTS: Readonly<Record<SceneApiCode, Words>> = {
   "canvas-background": (target) =>
-    `the background of the canvas${named(target)} is left out, with its border and shadow, because it would cover text or a picture that comes before it; the background on <body> is under everything, and position: relative with z-index: 1 on the text puts that over the canvas`,
+    `the background of the canvas${named(target)} is left out, with its border and shadow, because it would cover text or a picture that comes before it; the background on <body> is under everything, and position: relative with z-index: 1 on the text, or more than the canvas has, puts that over the canvas`,
   "canvas-hidden": (target) =>
     `the canvas${named(target)} does not show: with data-aq-layer="back" it is under all of the HTML, and an element that is before it has a solid background over all of it; the same background on <body> is under the canvas`,
   "canvas-layer": (target) =>

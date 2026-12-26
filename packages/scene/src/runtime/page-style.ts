@@ -218,6 +218,11 @@ function rulesOf(elements: number): Rules {
   return { names, pseudos: isValid(selector) ? selector : undefined };
 }
 
+/** Whether something on the page may be blended with what is behind it. */
+export const mayBlend = () =>
+  (rulesOf(document.getElementsByTagName("*").length).names?.has("mix-blend-mode") ?? true) ||
+  document.querySelector("[style*=mix-blend-mode]") !== null;
+
 /** Elements that the browser has styles for, or whose styles are not among those of the page. */
 const hasOwnStyle = (element: Element) =>
   !(element instanceof HTMLElement) ||

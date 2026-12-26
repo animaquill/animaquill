@@ -233,6 +233,12 @@ const onlyBox = (canvas: Element, style: CSSStyleDeclaration, fixed: boolean) =>
   );
 };
 
+/** Whether the box of a canvas shows something of itself outside of its border. */
+const reachesOut = (canvas: Element) => {
+  const { boxShadow, borderImageOutset } = getComputedStyle(canvas);
+  return boxShadow !== "none" || /[1-9]/.test(borderImageOutset);
+};
+
 /** Where an element is, and what is next to it or has its size from it. */
 const placesAround = (element: Element) =>
   [element, element.parentElement, element.previousElementSibling, element.nextElementSibling].map(
@@ -283,6 +289,7 @@ export function makeCover(): Cover {
     hiding.set(canvas, effect);
     return putOn(canvas, effect);
   };
+  const { elementFromPoint } = document;
   let covered: readonly Animation[] = [];
   let targets: readonly { readonly element: Element; readonly side?: Pseudo["side"] }[] = [];
   /** Those that only look the same with a size that is fixed. */
@@ -300,6 +307,9 @@ export function makeCover(): Cover {
           return [canvas, { free, fixed, places: placesAround(canvas) }] as const;
         }),
       );
+      // The browser only works out how far a shadow goes while the pixels are not covered. Without
+      // this it cuts off what is new of it, wherever the canvas fades together with something.
+      if ([...stay.keys()].some(reachesOut)) elementFromPoint.call(document, 0, 0);
       targets = canvases.map((element) => ({ element }));
       covered = canvases.map((canvas) => {
         const look = looks.get(canvas);

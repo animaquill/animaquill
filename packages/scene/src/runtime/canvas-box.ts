@@ -327,7 +327,7 @@ function isAroundPage(element: Element, style: CSSStyleDeclaration): boolean {
 }
 
 /** Whether an element cuts off what is in it. */
-function cuts(element: Element, style: CSSStyleDeclaration): boolean {
+export function cuts(element: Element, style: CSSStyleDeclaration): boolean {
   const { display, overflow, contain, contentVisibility } = style;
   // An `<svg>` is like a picture, and does so in a line of text as well. Its parts do not.
   if (element instanceof SVGElement) {

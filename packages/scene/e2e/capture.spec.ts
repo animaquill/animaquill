@@ -1427,6 +1427,39 @@ test.describe("capture", () => {
       }
     });
 
+    test("has its box on every card but those where that cannot be", async ({ page }) => {
+      const cards = Array.from({ length: 40 }, (_, at) => at);
+      for (const every of [17, 3]) {
+        const others = cards.filter((at) => at % every === 1);
+        const card = (at: number) => {
+          // A word with something in it that is blended with what is behind cannot go anywhere else.
+          const more = others.includes(at) ? `<i style="mix-blend-mode:multiply">x</i>` : "";
+          return `<div class="card">${inPlace("width:40px;height:30px")}<b>x${more}</b></div>`;
+        };
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>body{background:#eee;display:flex;flex-wrap:wrap}
+          .card{display:grid;background:#fc0}.card>*{grid-area:1/1}b{font:9px/9px monospace}</style>
+          ${cards.map(card).join("")}`,
+          { stage: "canvas", view: { width: 320, height: 150 } },
+        );
+        await scene.seek(1);
+        const picture = await scene.call<string>("picture");
+        const isThere = await page.evaluate(async (data) => {
+          const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes]));
+          const painter = new OffscreenCanvas(320, 150).getContext("2d")!;
+          painter.drawImage(image, 0, 0);
+          return Array.from({ length: 40 }, (_, at) => {
+            const [x, y] = [(at % 8) * 40 + 20, Math.floor(at / 8) * 30 + 20];
+            return painter.getImageData(x, y, 1, 1).data[0] === 0;
+          });
+        }, picture);
+        expect(cards.filter((at) => !isThere[at])).toEqual(others);
+        await scene.call("close");
+      }
+    });
+
     test("looks the same when something comes to be over it, or goes", async ({ page }) => {
       test.slow();
       const all = [
@@ -1657,6 +1690,13 @@ test.describe("capture", () => {
       const kept = { title: true, box: false, codes: ["canvas-background"] };
       const photo = (style: string) =>
         `<svg style="position:absolute;left:20px;top:20px;width:80px;height:80px;${style}"><rect width="80" height="80" fill="#f00"/></svg>`;
+      /** Has the canvas go down to the first pixels of the letters, wherever those are. */
+      const reach = `<script>{
+        const words = document.createRange();
+        words.selectNodeContents(document.querySelector("h1"));
+        const { top } = words.getBoundingClientRect();
+        document.querySelector("canvas").style.height = top + 10 + "px";
+      }</script>`;
       const pages = {
         "right before it": title() + cover(),
         "in a flex box": `<div style="display:flex">${title()}${cover()}</div>`,
@@ -1669,10 +1709,47 @@ test.describe("capture", () => {
           cover(),
         "a part of a title": `<h1 style="${TITLE}"><span>Ti</span><span>tle</span></h1>${cover()}`,
         "a picture": photo("") + cover(),
+        "a picture that goes out over the page": photo("left:-9px;top:-9px") + cover(),
         "without a box": `<div style="display:contents;position:relative;z-index:2">${title()}</div>${cover()}`,
+        "in a drawing": `<svg style="position:absolute;inset:0" width="330" height="190"><text x="20" y="56" fill="#f00" style="font:bold 40px sans-serif">Title</text></svg>${cover()}`,
+        "turned, and only the end of it":
+          title("padding:0;width:140px;transform:translate(-20px,90px) rotate(-90deg)") +
+          cover("width:320px") +
+          reach,
+        "from top to bottom, and only the start of it":
+          title("position:absolute;top:40px;writing-mode:vertical-rl") +
+          cover("width:320px") +
+          reach,
+        "what comes after a word":
+          `<style>h1::after{content:" Title"}</style><h1 style="${TITLE}">|</h1>` +
+          cover("left:36px;width:284px"),
+        "the number of something in a list":
+          `<ol start="8888" style="margin:0;padding-left:140px;color:#f00;font:bold 40px/50px sans-serif"><li>|</li></ol>` +
+          cover("width:138px;height:180px"),
+        "what goes out of something that cuts off its sides":
+          `<div style="overflow-x:clip;height:20px">${title("padding-top:40px")}</div>` +
+          cover("top:30px"),
       };
       for (const [name, content] of Object.entries(pages)) {
         expect(await said(content), name).toEqual(kept);
+      }
+      // What is between the two does not hide the title.
+      const layer = (style: string, inner = "") =>
+        `<div style="position:absolute;inset:0;box-sizing:border-box;background:#fff;${style}">${inner}</div>`;
+      const between = {
+        "blended with it": layer("mix-blend-mode:multiply"),
+        "cut off for now": layer("width:0;overflow:hidden", layer("width:320px")),
+        "cut out": layer("clip-path:circle(0)"),
+        "with a mask": layer("mask-image:linear-gradient(#0000,#0000)"),
+        "faded by a filter": layer("filter:opacity(.2)"),
+        round: layer("border-radius:50%"),
+        "with a background only in the middle": layer(
+          "padding:80px 150px;background-clip:content-box",
+        ),
+      };
+      for (const [name, content] of Object.entries(between)) {
+        const all = title("padding:0 8px") + content + cover();
+        expect(await said(all), `something ${name}`).toEqual(kept);
       }
       const drawn = { title: false, box: true, codes: [] };
       const nothing = {
@@ -1682,6 +1759,8 @@ test.describe("capture", () => {
         "gone for good": `<style>h1{opacity:0}</style>${title()}${cover()}`,
         "a slide before this one": `<div style="position:absolute;inset:0">${title()}</div>
           <div style="position:absolute;inset:0;background:#fff">${cover()}</div>`,
+        "a card with round corners over it": `${title("position:absolute")}
+          <div style="position:absolute;inset:0;border-radius:18px;background:#fff">${cover()}</div>`,
         "a slide that comes in over it": `<div style="position:absolute;inset:0">${title()}</div>
           <div style="position:absolute;inset:0;background:#0cc;opacity:.999">${cover()}</div>`,
         "a slide that is gone": `<div style="position:absolute;inset:0;opacity:0;transition:opacity .3s">${title()}</div>
@@ -1702,6 +1781,78 @@ test.describe("capture", () => {
       for (const [name, content] of Object.entries(beside)) {
         expect(await said(content), name).toEqual(apart);
       }
+    });
+
+    test("goes without its background where words need the opposite of that", async ({ page }) => {
+      test.slow();
+      const words = `margin:0;padding:20px;font:bold 40px/50px sans-serif;color:#fff`;
+      const difference = "mix-blend-mode:difference";
+      const pages: readonly (readonly [string, boolean, string?])[] = [
+        [`<h1 style="${words};${difference}">Title</h1>`, false],
+        // Not every picture has a look at such a page for other reasons.
+        [`<h1 style="${words};${difference}">Title</h1>`, false, `data-aq-layer="back"`],
+        [`<h1 style="${words};mix-blend-mode:exclusion">Title</h1>`, false],
+        [`<div style="${difference}"><h1 style="${words}">Title</h1></div>`, false],
+        [
+          `<style>p::after{content:"Title";position:absolute;left:0;top:0;${words};${difference}}</style><p></p>`,
+          false,
+        ],
+        // It would go away and come back with these.
+        [`<h1 style="${words};${difference};opacity:0">Title</h1>`, false],
+        [`<h1 style="${words};mix-blend-mode:multiply">Title</h1>`, true, `data-aq-layer="back"`],
+        [`<h1 style="${words};${difference};visibility:hidden">Title</h1>`, true],
+        [`<h1 style="${words};${difference};position:absolute;top:120px">Title</h1>`, true],
+        [`<div style="height:40px;background:#fff;${difference}"></div>`, true],
+      ];
+      for (const [content, isThere, tag = ""] of pages) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>${GIVEN}body{background:#111}</style>
+          <canvas ${tag} width="320" height="110" style="${COVER}"></canvas>${content}`,
+          { stage: "canvas", view },
+        );
+        for (const frame of [1, 2]) {
+          await scene.seek(frame);
+          const { box } = await shownOf(page, await scene.call<string>("picture"));
+          expect(box > 5000, `${tag} ${content} ${frame}`).toBe(isThere);
+        }
+        const codes = (await scene.problems()).map(({ code }) => code);
+        expect(codes, `${tag} ${content}`).toEqual(isThere ? [] : ["canvas-style"]);
+        await scene.call("close");
+      }
+    });
+
+    test("does not compare each word with all others to know what it covers", async ({ page }) => {
+      test.slow();
+      const counts: number[] = [];
+      let last = 0;
+      page.on("console", (message) => {
+        const [, asked] = /^asked (\d+)$/.exec(message.text()) ?? [];
+        if (asked) last = Number(asked);
+      });
+      for (const words of [200, 800]) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>${GIVEN}</style><script>
+          let count = 0;
+          const real = getComputedStyle;
+          window.getComputedStyle = (...what) => { count += 1; return real(...what); };
+          aq.frame(() => { console.log("asked " + count); count = 0; });</script>
+          <div style="position:absolute;inset:0;font:4px/5px sans-serif">${"<i>word </i>".repeat(words)}</div>
+          <div style="position:absolute;inset:0;background:#fff"></div>
+          <canvas width="320" height="180" style="${COVER}"></canvas>`,
+          { stage: "canvas", view },
+        );
+        for (const frame of [1, 2, 3]) await scene.seek(frame);
+        expect((await shownOf(page, await scene.call<string>("picture"))).box).toBeGreaterThan(
+          5000,
+        );
+        await scene.call("close");
+        counts.push(last);
+      }
+      // Four times as many words are at most four times as much to do.
+      expect(counts[0]).toBeGreaterThan(200);
+      expect(counts[1]!).toBeLessThan(counts[0]! * 4);
     });
 
     test("does not come and go with a title that fades", async ({ page }) => {
@@ -1859,6 +2010,36 @@ test.describe("capture", () => {
         "row",
         true,
       );
+    });
+
+    test("has all of its shadow however it comes and changes, where it fades with others", async ({
+      page,
+    }) => {
+      test.slow();
+      const look = "background:#0cc;box-shadow:8px 10px 0 4px #408;outline:3px solid #080";
+      const canvas = `<canvas width="120" height="80" style="${AT};${look}"></canvas>`;
+      const its = `document.querySelector("canvas").style`;
+      const codes = {
+        comes: `aq.frame((at) => { if (at < 0.1 || document.querySelector("canvas")) return;
+          document.querySelector("#on").insertAdjacentHTML("afterbegin", \`${canvas}\`) })`,
+        "is shown": `aq.frame((at) => (${its}.display = at < 0.1 ? "none" : ""))`,
+        "has a larger shadow": `aq.frame((at) => (${its}.boxShadow = 8 + at * 60 + "px 10px 0 4px #408"))`,
+        "gets larger": `aq.frame((at) => (${its}.width = 60 + at * 90 + "px"))`,
+        "has a wider border": `aq.frame((at) => (${its}.border = Math.round(at * 30) + "px solid #c06"))`,
+      };
+      for (const around of ["opacity:.6", "filter:brightness(.8)"]) {
+        for (const [name, code] of Object.entries(codes)) {
+          await expectWalk(
+            page,
+            `<!doctype html><style>${GIVEN}body{background:#eee}</style>
+              ${BELOW}<div id="on" style="${around}">${name === "comes" ? "" : canvas}${over()}</div>
+              <script>${code}</script>`,
+            [1, 12, 13, 40],
+            `${around} ${name}`,
+            true,
+          );
+        }
+      }
     });
 
     test("changes with the frames, and leaves nothing behind", async ({ page }) => {
