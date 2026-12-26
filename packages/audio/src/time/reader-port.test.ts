@@ -283,6 +283,19 @@ describe("reading in a worker", () => {
   });
 });
 
+describe("the worker", () => {
+  it("says that it is here before it is asked for anything", async () => {
+    const { port1, port2 } = new MessageChannel();
+    ports.push(port1, port2);
+    const first = new Promise((resolve) =>
+      port1.addEventListener("message", ({ data }) => resolve(data), { once: true }),
+    );
+    port1.start();
+    serveDecoder(port2, () => all([] as never) as never);
+    expect(await first).toEqual({ kind: "ready" });
+  });
+});
+
 describe("where the worker breaks down", () => {
   it("goes on with the next sample on the page", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);

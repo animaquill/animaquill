@@ -83,6 +83,13 @@ export {
 
 /** How far ahead sound gets decoded and sent to the mixer. It bridges a busy moment, and costs memory. */
 const LEAD_SECONDS = 1;
+/**
+ * How far ahead of its start a sound gets opened. Finding its file, opening it and reading it each
+ * wait for the page, and with two pictures a second that takes longer than a second.
+ */
+const OPEN_LEAD_SECONDS = 3;
+/** Backwards each piece is read anew, which takes as many turns. */
+const BACKWARDS_LEAD_SECONDS = 2;
 const POLL_MS = 100;
 /** Less than this nobody hears. */
 const NOTICEABLE_LATE_MS = 5;
@@ -489,7 +496,7 @@ export class PlaybackAudio {
     const now = this.#wallClock();
     const backwards = run.rate < 0;
     // Faster, the same time ahead is more of the timeline.
-    const lead = LEAD_SECONDS * Math.max(Math.abs(run.rate), 1);
+    const lead = OPEN_LEAD_SECONDS * Math.max(Math.abs(run.rate), 1);
     const since = run.seconds - run.preroll;
     for (const sound of run.plan.sounds) {
       const passed = backwards ? sound.start >= run.seconds : sound.end <= since;
@@ -619,7 +626,7 @@ export class PlaybackAudio {
       }
       if (!(await this.#whileRunning(run, context))) return;
       const when = this.#contextTime(run, context, toTimeline(from));
-      if (!(await this.#untilDue(run, context, when))) return;
+      if (!(await this.#untilDue(run, context, when, BACKWARDS_LEAD_SECONDS))) return;
       top = from;
     }
     // Nothing of the file is where it plays: silent, and nothing late.
@@ -642,8 +649,13 @@ export class PlaybackAudio {
   }
 
   /** Waits until what plays at `when` is near, so that only a little is decoded ahead. */
-  async #untilDue(run: Run, context: AudioContext, when: number): Promise<boolean> {
-    while (when - context.currentTime > LEAD_SECONDS && !run.stopped) await sleep(POLL_MS);
+  async #untilDue(
+    run: Run,
+    context: AudioContext,
+    when: number,
+    lead = LEAD_SECONDS,
+  ): Promise<boolean> {
+    while (when - context.currentTime > lead && !run.stopped) await sleep(POLL_MS);
     return !run.stopped;
   }
 

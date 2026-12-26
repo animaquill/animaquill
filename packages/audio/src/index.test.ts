@@ -97,6 +97,8 @@ function setup(
     arrived?: () => boolean;
     /** Holds the file back until it resolves. */
     found?: Promise<void>;
+    /** How many milliseconds it takes to find a file. */
+    finding?: number;
     /** Holds reading back until it resolves. */
     gate?: Promise<void>;
     keepPitch?: PlaybackAudioOptions["keepPitch"];
@@ -127,6 +129,7 @@ function setup(
   const audio = new PlaybackAudio({
     fileOf: async () => {
       await options.found;
+      if (options.finding) await new Promise((done) => setTimeout(done, options.finding));
       if (options.arrived) return options.arrived() ? new Blob() : undefined;
       return options.file === false ? undefined : new Blob();
     },
@@ -388,6 +391,23 @@ describe("playing", () => {
     audio.play(planOf([sound({ start: 30, end: 31 }), sound({ id: "b", end: 2 })]), 5, audio.now());
     await pass(100);
     expect(read).not.toHaveBeenCalled();
+    audio.stop();
+  });
+
+  it("has short pieces that follow on each other in time on a page that finds files slowly", async () => {
+    const { audio, heard, pass } = setup({ finding: 2500 });
+    const pieces = [0, 1, 2, 3, 4, 5].map((start) =>
+      sound({ id: `piece ${start}`, start, end: start + 1, offset: start % 3 }),
+    );
+    audio.play(planOf(pieces), 0, audio.now());
+    await pass(6000);
+    // The first ones play while they are looked for.
+    for (const piece of pieces.slice(3)) {
+      const first = sampleOf(piece.start) + 64;
+      for (let at = first; at < first + MIX_RATE - 128; at += 101) {
+        expect(heard.get(at)?.[0]).toBe(want(piece, at));
+      }
+    }
     audio.stop();
   });
 

@@ -20,6 +20,8 @@ export interface Made {
   readonly assets?: Record<string, object>;
   readonly files?: Readonly<Record<string, Buffer>>;
   readonly scene?: string;
+  /** How long the timeline is, where that is not the longest clip. */
+  readonly seconds?: number;
   /** All clips go at this speed then. */
   readonly speed?: number;
   /** What else gets done to them, in one step each. */
@@ -33,6 +35,7 @@ export function folderOf({
   assets,
   files = {},
   scene,
+  seconds,
   speed = 1,
   commands = [],
 }: Made): string {
@@ -53,7 +56,8 @@ export function folderOf({
   const timeline = JSON.parse(written.get(PATH) as string);
   // As long as what is on it, which `clip.setSpeed` makes longer or shorter along with that.
   const lengths = [...clips, ...sound].map((clip) => (clip as { duration: string }).duration);
-  timeline.sections[0].duration = lengths.toSorted((a, b) => Number(b) - Number(a))[0];
+  const longest = lengths.toSorted((a, b) => Number(b) - Number(a))[0];
+  timeline.sections[0].duration = seconds === undefined ? longest : `${seconds}`;
   timeline.tracks[0].clips = clips;
   timeline.tracks[1].clips = sound;
   written.set(PATH, JSON.stringify(timeline));

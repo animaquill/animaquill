@@ -11,25 +11,26 @@ interface Song {
   readonly speed?: number;
   /** Whether it gets higher as it gets faster, as a tape does. */
   readonly tape?: boolean;
+  /** Cut into clips of so many seconds, one right after the other. */
+  readonly cut?: number;
 }
 
 /** Opens a project with a compressed sound of so many seconds, a steady tone, next to the mixer. */
 export async function openSong(
   page: Page,
-  { seconds, speed = 1, tape = false }: Song,
+  { seconds, speed = 1, tape = false, cut = seconds }: Song,
 ): Promise<void> {
   const song = await opusFile(page, seconds);
   const folder = folderOf({
     clips: [],
-    sound: [
-      {
-        id: "song",
-        start: "0",
-        duration: `${seconds}`,
-        source: { kind: "audio", media: { asset: "song" } },
-        ...(tape && { properties: { "audio.preservePitch": false } }),
-      },
-    ],
+    sound: Array.from({ length: seconds / cut }, (_, index) => ({
+      id: `song${index}`,
+      start: `${index * cut}`,
+      duration: `${cut}`,
+      offset: `${index * cut}`,
+      source: { kind: "audio", media: { asset: "song" } },
+      ...(tape && { properties: { "audio.preservePitch": false } }),
+    })),
     assets: {
       song: {
         name: "歌.webm",
@@ -41,6 +42,7 @@ export async function openSong(
       },
     },
     files: { "assets/song.webm": song },
+    seconds,
     speed,
   });
   await open(page, folder);

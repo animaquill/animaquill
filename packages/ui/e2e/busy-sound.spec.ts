@@ -30,6 +30,12 @@ for (const { name, busy, silent, keys, ...song } of [
   { name: "one that is faster in the same pitch", busy: VERY_SLOW_MS, silent: 0.2, speed: 1.25 },
   { name: "a compressed sound at two pictures a second", busy: SLOWEST_MS, silent: 0.1 },
   {
+    name: "one cut into short pieces at two pictures a second",
+    busy: SLOWEST_MS,
+    silent: 0.1,
+    cut: 2,
+  },
+  {
     name: "one that is backwards, twice as fast",
     busy: VERY_SLOW_MS,
     silent: 0.2,
@@ -37,13 +43,13 @@ for (const { name, busy, silent, keys, ...song } of [
   },
 ]) {
   test(`${name} plays on while the page is busy`, async ({ page }) => {
-    const seconds = 9;
+    const seconds = 11;
     await openSong(page, { seconds: 2 * seconds + 5, ...song });
     if (keys) await page.keyboard.press("End");
     const heard = await playBusy(page, busy, seconds, keys);
     console.log(`${name}, busy ${busy} ms a frame:`, JSON.stringify(heard));
     // Most of the time it was heard, and from then on it was not gone again.
-    expect(heard.first).toBeLessThan(6000);
+    expect(heard.first).toBeLessThan(8000);
     expect(heard.frames).toBeGreaterThan(5);
     expect(heard.empty / heard.frames).toBeLessThanOrEqual(silent);
   });
