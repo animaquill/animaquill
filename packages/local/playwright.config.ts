@@ -36,7 +36,9 @@ export default defineConfig({
   },
   webServer: {
     command: `pnpm build && node dist/cli.js --no-open --port ${PORT}`,
-    url: `http://127.0.0.1:${PORT}/`,
+    // Not an address: the server sends `127.0.0.1` on to its name under `localhost`. Browsers know
+    // such a name by themselves, but Node.js asks the network's DNS, and there not all answer it.
+    port: PORT,
     reuseExistingServer: !process.env["CI"],
     timeout: 180_000,
   },

@@ -87,9 +87,20 @@ const middleOf = (page: Page, png: Buffer) =>
     return { width: bitmap.width, height: bitmap.height, color: [...data] };
   }, png.toString("base64"));
 
+/**
+ * What the server answers without the page, as the site of this name. Browsers know where
+ * `*.localhost` is by themselves; the system under Node.js may not, as in CI.
+ */
+const answerAt = (page: Page, path: string, site = "animaquill", headers = {}) => {
+  const { port } = new URL(page.url());
+  return page.request.get(`http://127.0.0.1:${port}${path}`, {
+    headers: { ...headers, host: `${site}.localhost:${port}` },
+  });
+};
+
 test.describe("the editor on this computer", () => {
   test("opens on a site of its own, with everything a page needs for folders", async ({ page }) => {
-    const response = await page.request.get("/");
+    const response = await answerAt(page, "/");
     expect(response.headers()["content-security-policy"]).toContain(
       `frame-src ${sitesOf(page).compositor};`,
     );
@@ -152,18 +163,14 @@ test.describe("the editor on this computer", () => {
     // What tells the page that the server it came from has one: the static site says nothing.
     await expect(page.locator('meta[name="animaquill-ai-relay"]')).toHaveCount(1);
     const path = "/ai-relay/https/api.moonshot.cn/v1/models";
-    const { port } = new URL(page.url());
-    const ask = (host: string) =>
-      page.request.get(`http://127.0.0.1:${port}${path}`, {
-        headers: { host: `${host}:${port}`, "x-animaquill-relay": "1" },
-      });
+    const ask = (site: string) => answerAt(page, path, site, { "x-animaquill-relay": "1" });
     // No service is asked: these do not come from the editor's page, and the relay says so.
-    const own = await ask("animaquill.localhost");
+    const own = await ask("animaquill");
     expect(own.status()).toBe(403);
     expect(await own.text()).toContain("aq-relay:forbidden");
     // The sites of scenes and of the compositor have no relay at all.
-    for (const host of ["animaquill-scene-0.localhost", "animaquill-sandbox.localhost"]) {
-      expect(await (await ask(host)).text(), host).not.toContain("aq-relay");
+    for (const site of ["animaquill-scene-0", "animaquill-sandbox"]) {
+      expect(await (await ask(site)).text(), site).not.toContain("aq-relay");
     }
   });
 
@@ -189,7 +196,7 @@ test.describe("the editor on this computer", () => {
   });
 
   test("can be installed as an app", async ({ page }) => {
-    const manifest = await page.request.get("/manifest.webmanifest");
+    const manifest = await answerAt(page, "/manifest.webmanifest");
     expect(manifest.ok()).toBe(true);
     expect((await manifest.json()).name).toBe("AnimaQuill");
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
