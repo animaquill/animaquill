@@ -543,6 +543,7 @@ export class SceneHost {
       return;
     }
     if (picture) {
+      this.#send(frame, { type: "picture-here" });
       this.#picture(frame, picture, now);
       return;
     }

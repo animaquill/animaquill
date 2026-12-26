@@ -244,6 +244,11 @@ export type ToScene =
    */
   | { readonly type: "resolution"; readonly capture: number }
   /**
+   * A `frame` got here. With too many of them still on their way a scene does not draw another one,
+   * see `Transport`.
+   */
+  | { readonly type: "picture-here" }
+  /**
    * Say what text the page shows, on the frame it is on now, and with `boxes` where its elements
    * are, too. Answered by `texts`.
    */

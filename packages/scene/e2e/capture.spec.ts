@@ -268,6 +268,29 @@ test.describe("capture", () => {
     expect(frames.at(-1)).toBeGreaterThan(10);
   });
 
+  test("a playing scene stays with the time, however busy whoever shows it is", async ({
+    page,
+  }) => {
+    const scene = await pageScene(page, FADE);
+    await scene.seek(0);
+    await scene.call("play", 0);
+    const count = async () => (await scene.info()).pictures.length;
+    await expect.poll(count).toBeGreaterThan(3);
+    const before = await count();
+    const compositor = page.frames().find((frame) => frame.url().endsWith("/compositor.html"));
+    // A long task, as drawing a frame is without a graphics card. A picture for each frame of that
+    // time would keep it busy for longer still, and `pause` would have to wait for all of them.
+    await compositor?.evaluate(() => {
+      const until = performance.now() + 1500;
+      while (performance.now() < until);
+    });
+    await expect.poll(count).toBeGreaterThan(before + 4);
+    await scene.call("pause");
+    const frames = (await scene.info()).pictures.slice(before).map(({ frame }) => frame);
+    const steps = frames.slice(1).map((frame, index) => frame - (frames[index] as number));
+    expect(Math.max(...steps)).toBeGreaterThan(45);
+  });
+
   test("the frame that takes over brings its picture along, and no other", async ({ page }) => {
     const scene = await pageScene(
       page,

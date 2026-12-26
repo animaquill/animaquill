@@ -472,6 +472,9 @@ function onMessage(event: MessageEvent<ToScene>): void {
       send({ type: "texts", request: data.request, ...measured });
       break;
     }
+    case "picture-here":
+      transport.landed();
+      break;
     case "resolution":
       capture?.resize(pixelSizeOf(scene.view, data.capture));
       if (ready) transport.retake();
@@ -564,7 +567,10 @@ function useStage(): void {
   staged = true;
   if (scene.stage !== "canvas") return;
   capture = startCapture(enterStage(pixelSizeOf(scene.view, scene.capture)), {
-    send: (picture) => postToCompositor({ type: "frame", ...picture }, "*", [picture.image]),
+    send: (picture) => {
+      postToCompositor({ type: "frame", ...picture }, "*", [picture.image]);
+      transport.sent();
+    },
     report: (code, target) =>
       problems.report({ kind: "api", code, ...(target !== undefined && { target }) }),
     sleep,

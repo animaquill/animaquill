@@ -62,6 +62,7 @@ function setup(
     walked,
     steps,
     settled,
+    position: () => position,
     setPosition: (frame: number) => (position = frame),
     /** Time goes on by itself, as while a frame is drawn. */
     timePasses: (ms: number) => (wall += ms),
@@ -597,6 +598,84 @@ describe("Transport", () => {
       for (const at of [100, 200, 300]) await screenFrame(at);
       expect(drawn).toHaveLength(3);
       expect(turns()).toBe(0);
+    });
+  });
+
+  describe("with pictures that did not get there yet", () => {
+    /** Every frame it gets to sets a picture off, which `landed` says got there. */
+    function sending() {
+      const drawn: number[] = [];
+      const picture = async () => {
+        drawn.push(context.position());
+        context.transport.sent();
+      };
+      const context = setup({ arrived: picture, retake: picture });
+      const landed = async () => {
+        context.transport.landed();
+        await context.settled();
+      };
+      return { ...context, drawn, landed };
+    }
+
+    it("draws three ahead at most, and goes on where the time is by then", async () => {
+      const { transport, screenFrame, setPosition, drawn, landed, log } = sending();
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      for (const at of [100, 200, 300, 400, 500, 900]) await screenFrame(at);
+      expect(drawn).toEqual([1, 2, 3]);
+      await landed();
+      await screenFrame(1000);
+      expect(drawn).toEqual([1, 2, 3, 9]);
+      await landed();
+      expect(log).toEqual([1, 2, 3, 9, 10].map((frame) => `position ${frame}`));
+    });
+
+    it("stands still where it is once it is paused, with only what it was about to draw", async () => {
+      const { transport, screenFrame, setPosition, drawn, landed } = sending();
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      for (const at of [100, 200, 300, 400]) await screenFrame(at);
+      transport.pause();
+      await screenFrame(2000);
+      for (let one = 0; one < 4; one += 1) await landed();
+      expect(drawn).toEqual([1, 2, 3, 4]);
+    });
+
+    it("goes to the frame that was asked for last, and draws no other", async () => {
+      const { transport, settled, setPosition, drawn, landed, log } = sending();
+      setPosition(0);
+      for (const request of [1, 2, 3, 4, 5]) {
+        transport.seek(request, request * 2);
+        await settled();
+      }
+      transport.seek(6, 3);
+      await settled();
+      expect(drawn).toEqual([2, 4, 6]);
+      await landed();
+      expect(drawn).toEqual([2, 4, 6, 3]);
+      expect(log.at(-1)).toBe("seeked 6 3 false");
+    });
+
+    it("takes a picture again only then, and once", async () => {
+      const { transport, settled, setPosition, drawn, landed } = sending();
+      setPosition(5);
+      for (let one = 0; one < 5; one += 1) {
+        transport.retake();
+        await settled();
+      }
+      expect(drawn).toEqual([5, 5, 5]);
+      await landed();
+      await landed();
+      expect(drawn).toEqual([5, 5, 5, 5]);
+    });
+
+    it("does not lose count over some that it never sent", async () => {
+      const { transport, screenFrame, setPosition, drawn, landed } = sending();
+      setPosition(0);
+      for (let one = 0; one < 5; one += 1) await landed();
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      for (const at of [100, 200, 300, 400, 500]) await screenFrame(at);
+      expect(drawn).toEqual([1, 2, 3]);
     });
   });
 });

@@ -37,6 +37,15 @@ export interface TransportHooks {
 /** Next to a frame that takes longer than this, listening in between costs a playing scene nothing. */
 const SLOW_FRAME_MS = 100;
 
+/**
+ * How many pictures can be on their way to whoever shows them. Without a graphics card the browser
+ * takes longer to hand one over than a scene takes to draw the next. All that are on their way wait
+ * for each other, and whatever people do on the page waits behind them: after 15 seconds of playing
+ * two scenes the picture was 7 seconds behind the sound, and it took 40 seconds to stop. With three
+ * it is a tenth of a second. With fewer, fewer of them get there, and with more each is later.
+ */
+const MOST_UNDERWAY = 3;
+
 /** The frame a base says it is at a moment. */
 export const frameAt = ({ frame, at, rate }: TimeBase, wall: number, fps: number) =>
   frame + Math.floor((((wall - at) * rate) / 1000) * fps);
@@ -61,6 +70,9 @@ export class Transport {
   #again = false;
   /** The frame has to be seen again as it is, see `retake`. */
   #retake = false;
+  /** Pictures that did not get there yet, and what goes on when one does. */
+  #underway = 0;
+  #goOn: (() => void) | undefined;
 
   constructor(clock: Walkable, hooks: TransportHooks) {
     this.#clock = clock;
@@ -108,6 +120,17 @@ export class Transport {
     void this.#walk();
   }
 
+  /** A picture of the frame it is on set off for whoever shows it. */
+  sent(): void {
+    this.#underway += 1;
+  }
+
+  /** One got there. Code of a project can send some of its own, which nobody counted. */
+  landed(): void {
+    this.#underway = Math.max(this.#underway - 1, 0);
+    this.#goOn?.();
+  }
+
   /** Only one at a time, however often playing starts and stops within a frame of the screen. */
   #nextTick(): void {
     if (this.#ticking) return;
@@ -137,6 +160,10 @@ export class Transport {
     try {
       for (;;) {
         while (this.#wanted !== undefined) {
+          if (this.#isCrowded) {
+            await this.#room();
+            continue;
+          }
           const wanted = this.#wanted;
           if (wanted > this.#clock.position) {
             await this.#clock.step(wanted);
@@ -152,6 +179,10 @@ export class Transport {
           this.#again = false;
           this.#wanted = this.#clock.position;
         } else if (this.#retake) {
+          if (this.#isCrowded) {
+            await this.#room();
+            continue;
+          }
           this.#retake = false;
           const began = this.#hooks.wall();
           await this.#hooks.retake();
@@ -166,6 +197,18 @@ export class Transport {
     } finally {
       this.#walking = false;
     }
+  }
+
+  get #isCrowded(): boolean {
+    return this.#underway >= MOST_UNDERWAY;
+  }
+
+  /**
+   * Goes on once a picture got there. What to draw is only decided then: by that time it is another
+   * frame that is wanted, and those in between were never drawn for nobody to see.
+   */
+  #room(): Promise<void> {
+    return new Promise((resolve) => (this.#goOn = resolve));
   }
 
   /**
