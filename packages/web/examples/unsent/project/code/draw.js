@@ -562,6 +562,24 @@ export function smearV(ctx, draw, px, key = "smear", n = 9) {
 }
 
 /**
+ * 把 n 份画面平均起来，draw(i) 画第 i 份。每次先把叠好的减淡一点，再按同样的比例加进新的一份。
+ * 不能每份都先乘 1/n 再加：那样每份各自取整，颜色只剩 n 级一跳的台阶，暗处会有一圈一圈的色带。
+ */
+function average(b, n, draw) {
+  const { width, height } = b.canvas;
+  for (let i = 0; i < n; i++) {
+    b.globalAlpha = 1 / (i + 1);
+    if (i > 0) {
+      b.setTransform(1, 0, 0, 1, 0, 0);
+      b.globalCompositeOperation = "destination-out";
+      b.fillRect(0, 0, width, height);
+    }
+    b.globalCompositeOperation = "lighter";
+    draw(i);
+  }
+}
+
+/**
  * 沿 (dx, dy)（设计单位）的运动模糊，甩镜头用：把 draw 画一次，沿这个方向错开叠 n 份取平均。
  * 要在场景最外层的坐标系里调用，镜头变换写在 draw 里面。
  */
@@ -578,12 +596,10 @@ export function smear(ctx, draw, dx, dy, key = "smear", n = 9) {
   const k = devScale(ctx);
   b.save();
   b.setTransform(1, 0, 0, 1, 0, 0);
-  b.globalCompositeOperation = "lighter";
-  b.globalAlpha = 1 / n;
-  for (let i = 0; i < n; i++) {
+  average(b, n, (i) => {
     const u = i / (n - 1) - 0.5;
     b.drawImage(a.canvas, u * dx * k, u * dy * k);
-  }
+  });
   b.restore();
   blit(ctx, b);
 }
@@ -606,13 +622,11 @@ export function zoomBlur(ctx, draw, cx, cy, amount, key = "zoomBlur", n = 10) {
   const px = t.a * cx + t.c * cy + t.e,
     py = t.b * cx + t.d * cy + t.f;
   b.save();
-  b.globalCompositeOperation = "lighter";
-  b.globalAlpha = 1 / n;
-  for (let i = 0; i < n; i++) {
+  average(b, n, (i) => {
     const s = 1 + (amount * i) / (n - 1);
     b.setTransform(s, 0, 0, s, px - s * px, py - s * py);
     b.drawImage(a.canvas, 0, 0);
-  }
+  });
   b.restore();
   blit(ctx, b);
 }

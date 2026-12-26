@@ -664,8 +664,26 @@ export function motes(ctx, abs, x, y, rx, ry, n, seed, rgb = "255,225,180", alph
 }
 
 /**
- * 镜头上下急甩时的动态模糊：draw 只画一次，再把 n 份在上下共 px 个设计单位的范围里错开，取平均
- * （用相加叠，才是真的平均）。px 小于 2 时直接画。
+ * 把 n 份画面平均起来，draw(i) 画第 i 份。每次先把叠好的减淡一点，再按同样的比例加进新的一份。
+ * 不能每份都先乘 1/n 再加：那样每份各自取整，颜色只剩 n 级一跳的台阶，暗处会有一圈一圈的色带。
+ */
+function average(b, n, draw) {
+  const { width, height } = b.canvas;
+  for (let i = 0; i < n; i++) {
+    b.globalAlpha = 1 / (i + 1);
+    if (i > 0) {
+      b.setTransform(1, 0, 0, 1, 0, 0);
+      b.globalCompositeOperation = "destination-out";
+      b.fillRect(0, 0, width, height);
+    }
+    b.globalCompositeOperation = "lighter";
+    draw(i);
+  }
+}
+
+/**
+ * 镜头上下急甩时的动态模糊：draw 只画一次，再把 n 份在上下共 px 个设计单位的范围里错开，取平均。
+ * px 小于 2 时直接画。
  */
 export function smearV(ctx, draw, px, key = "smear", n = 9) {
   if (px < 2) {
@@ -680,9 +698,7 @@ export function smearV(ctx, draw, px, key = "smear", n = 9) {
   const k = devScale(ctx);
   b.save();
   b.setTransform(1, 0, 0, 1, 0, 0);
-  b.globalCompositeOperation = "lighter";
-  b.globalAlpha = 1 / n;
-  for (let i = 0; i < n; i++) b.drawImage(a.canvas, 0, (i / (n - 1) - 0.5) * px * k);
+  average(b, n, (i) => b.drawImage(a.canvas, 0, (i / (n - 1) - 0.5) * px * k));
   b.restore();
   blit(ctx, b);
 }
