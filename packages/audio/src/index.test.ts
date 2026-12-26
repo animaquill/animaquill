@@ -411,6 +411,27 @@ describe("playing", () => {
     audio.stop();
   });
 
+  it("does not open many short sounds far ahead, unless the page draws slowly", async () => {
+    const tracks = [0, 1, 2, 3, 4, 5, 6, 7].map((id) => track({ id: `track ${id}` }));
+    const pieces = tracks.flatMap(({ id }) =>
+      Array.from({ length: 40 }, (_, at) =>
+        sound({ id: `${id}, ${at}`, track: id, start: at / 2, end: (at + 1) / 2 }),
+      ),
+    );
+    for (const rate of [1, 4]) {
+      const { audio, read, pass, walk } = setup();
+      audio.play(planOf(pieces, tracks), 0, audio.now(), rate);
+      await pass(20);
+      // All that begin within a second, whatever the speed, and none of the others.
+      expect(read).toHaveBeenCalledTimes(tracks.length * (2 * rate + 1));
+      // It got to look again only now.
+      walk(400);
+      await pass(100);
+      expect(read).toHaveBeenCalledTimes(tracks.length * (2 * 3 * rate + 1));
+      audio.stop();
+    }
+  });
+
   it("goes quiet at once when stopped", async () => {
     const { audio, heard, pass, quanta } = setup();
     audio.play(planOf([sound({ end: 3 })]), 0, audio.now());

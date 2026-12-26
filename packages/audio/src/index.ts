@@ -88,6 +88,13 @@ const LEAD_SECONDS = 1;
  * wait for the page, and with two pictures a second that takes longer than a second.
  */
 const OPEN_LEAD_SECONDS = 3;
+/**
+ * What starts in more than `LEAD_SECONDS` only gets opened while fewer than this many are. Hundreds
+ * of short sounds on many tracks would keep those from being read that play right now.
+ */
+const MOST_OPEN_AHEAD = 16;
+/** Not so on a page that draws slowly, and gets to look this late: it needs all of the lead. */
+const SLOW_LOOK_MS = 250;
 /** Backwards each piece is read anew, which takes as many turns. */
 const BACKWARDS_LEAD_SECONDS = 2;
 const POLL_MS = 100;
@@ -196,6 +203,10 @@ interface Run {
   readonly waiting: Map<string, number>;
   /** How to let go of the sounds that are being read. */
   readonly open: Set<() => void>;
+  /** How many sounds are being read, or about to be. */
+  feeding: number;
+  /** When it last looked for what is due, by the clock on the wall. */
+  looked: number;
   timer: ReturnType<typeof setInterval> | undefined;
   stopped: boolean;
 }
@@ -313,6 +324,8 @@ export class PlaybackAudio {
       started: new Set(),
       waiting: new Map(),
       open: new Set(),
+      feeding: 0,
+      looked: this.#wallClock(),
       timer: undefined,
       stopped: false,
     };
@@ -496,23 +509,33 @@ export class PlaybackAudio {
     const now = this.#wallClock();
     const backwards = run.rate < 0;
     // Faster, the same time ahead is more of the timeline.
-    const lead = OPEN_LEAD_SECONDS * Math.max(Math.abs(run.rate), 1);
+    const speed = Math.max(Math.abs(run.rate), 1);
+    const isSlow = now - run.looked > SLOW_LOOK_MS;
+    run.looked = now;
     const since = run.seconds - run.preroll;
-    for (const sound of run.plan.sounds) {
+    const aheadOf = ({ start, end }: MixSound) => (backwards ? position - end : start - position);
+    const due = run.plan.sounds.filter((sound) => {
       const passed = backwards ? sound.start >= run.seconds : sound.end <= since;
-      const ahead = backwards ? position - sound.end : sound.start - position;
-      if (run.started.has(sound.id) || passed || ahead > lead) continue;
+      const isNear = aheadOf(sound) <= OPEN_LEAD_SECONDS * speed;
+      if (run.started.has(sound.id) || passed || !isNear) return false;
       const waiting = run.waiting.get(sound.id);
       const gone = backwards ? sound.start >= position : sound.end <= position;
-      if (waiting !== undefined && (now < waiting || gone)) continue;
+      return waiting === undefined || (now >= waiting && !gone);
+    });
+    for (const sound of due.toSorted((a, b) => aheadOf(a) - aheadOf(b))) {
+      const isEarly = aheadOf(sound) > LEAD_SECONDS * speed;
+      if (isEarly && !isSlow && run.feeding >= MOST_OPEN_AHEAD) break;
       run.started.add(sound.id);
-      this.#feed(run, context, sound, waiting === undefined ? since : position).catch(
-        (error: unknown) => {
+      run.feeding += 1;
+      this.#feed(run, context, sound, run.waiting.has(sound.id) ? position : since)
+        .catch((error: unknown) => {
           if (run.stopped) return;
           console.warn("A sound could not be played", error);
           this.#problem(run, sound);
-        },
-      );
+        })
+        .finally(() => {
+          run.feeding -= 1;
+        });
     }
   }
 
