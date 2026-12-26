@@ -193,9 +193,15 @@ const seenIn = (page: Page, file: Buffer, moments: readonly number[]) =>
     { base64: file.toString("base64"), at: moments },
   );
 
-/** Starts what the dialog has and waits for the file in the downloads. */
+/**
+ * Starts what the dialog has and waits for the video in the downloads. A cover that goes beside it
+ * can be there first.
+ */
 async function goAndGet(page: Page): Promise<{ readonly name: string; readonly file: Buffer }> {
-  const download = page.waitForEvent("download", { timeout: 120_000 });
+  const download = page.waitForEvent("download", {
+    predicate: (one) => !/\.(?:jpg|png)$/u.test(one.suggestedFilename()),
+    timeout: 120_000,
+  });
   await dialog(page).getByRole("button", { name: "导出", exact: true }).click();
   const got = await download;
   return { name: got.suggestedFilename(), file: await bytesOf(got) };
