@@ -1711,6 +1711,9 @@ test.describe("capture", () => {
         "a picture": photo("") + cover(),
         "a picture that goes out over the page": photo("left:-9px;top:-9px") + cover(),
         "without a box": `<div style="display:contents;position:relative;z-index:2">${title()}</div>${cover()}`,
+        "a caption that shows through, in a slide before one that fades in": `<style>section{position:absolute;inset:0}</style>
+          <section><h1 style="${TITLE};opacity:.8">Title</h1></section>
+          <section style="opacity:1;transition:opacity .3s">${cover()}</section>`,
         "in a drawing": `<svg style="position:absolute;inset:0" width="330" height="190"><text x="20" y="56" fill="#f00" style="font:bold 40px sans-serif">Title</text></svg>${cover()}`,
         "turned, and only the end of it":
           title("padding:0;width:140px;transform:translate(-20px,90px) rotate(-90deg)") +
@@ -1765,6 +1768,8 @@ test.describe("capture", () => {
           <div style="position:absolute;inset:0;background:#0cc;opacity:.999">${cover()}</div>`,
         "a slide that is gone": `<div style="position:absolute;inset:0;opacity:0;transition:opacity .3s">${title()}</div>
           <div style="position:absolute;inset:0;transition:opacity .3s">${cover()}</div>`,
+        "a slide that code left a hair above nothing": `<div style="position:absolute;inset:0;opacity:2.2e-16">${title()}</div>
+          <div style="position:absolute;inset:0;width:300px;opacity:1">${cover()}</div>`,
         "a photo around it": `<svg style="position:absolute;inset:0" width="320" height="180"><rect width="320" height="180" fill="#123"/></svg>
           <canvas width="200" height="100" style="${COVER};left:40px;top:40px"></canvas>`,
         "a box around it": `<div style="background:#123;padding:20px"><canvas width="200" height="100" style="background:#0cc"></canvas></div>`,
@@ -1780,6 +1785,49 @@ test.describe("capture", () => {
       };
       for (const [name, content] of Object.entries(beside)) {
         expect(await said(content), name).toEqual(apart);
+      }
+      // Without a box, that fades nothing.
+      const card = `<div style="background:#eee">${cover()}
+        <div style="display:contents;opacity:0">${title("position:relative")}</div></div>`;
+      expect(await said(card), "over it").toEqual({ ...apart, codes: ["canvas-layer"] });
+    });
+
+    test("stays below a title that it goes over by an opacity or an animation", async ({
+      page,
+    }) => {
+      test.slow();
+      const own = {
+        "an opacity": "opacity:.95",
+        "an animation that takes its time": "animation:fade 4s",
+        "one that repeats": "animation:blink .5s 8",
+        "one that waits": "animation:blink .5s 3s",
+        "one that stands still": "animation:blink .5s -.25s paused",
+        "a transition that takes its time": "transition:opacity 4s",
+      };
+      for (const [name, style] of Object.entries(own)) {
+        for (const isAround of [false, true]) {
+          const [around, its] = isAround ? [style, ""] : ["", style];
+          const scene = await pageScene(
+            page,
+            `<!doctype html><style>${GIVEN}body{background:#eee}.on .it{opacity:.9}
+            @keyframes fade{from{opacity:0}}@keyframes blink{50%{opacity:.7}}</style>
+            <h1 style="${TITLE}">Title</h1>
+            <div class="${isAround ? "it" : ""}" style="margin-top:-90px;${around}"><canvas width="320"
+            height="90" class="${isAround ? "" : "it"}" style="display:block;background:#0cc;${its}"></canvas></div>
+            <script>aq.frame((at) => document.body.classList.toggle("on", at > 0.1))</script>`,
+            { stage: "canvas", view },
+          );
+          for (const frame of [2, 15, 40, 75, 100]) {
+            await scene.seek(frame);
+            const shown = await shownOf(page, await scene.call<string>("picture"));
+            expect(shown.title, `${name} on ${frame}, ${isAround}`).toBeGreaterThan(500);
+          }
+          expect(
+            (await scene.problems()).map(({ code }) => code),
+            `${name}, ${isAround}`,
+          ).toEqual(["canvas-background"]);
+          await scene.call("close");
+        }
       }
     });
 
@@ -1879,6 +1927,83 @@ test.describe("capture", () => {
           boxes.push((await shownOf(page, await scene.call<string>("picture"))).box > 5000);
         }
         expect(boxes, name).toEqual(boxes.map(() => false));
+        await scene.call("close");
+      }
+    });
+
+    test("keeps its background while it comes in over a caption", async ({ page }) => {
+      test.slow();
+      const rise = "animation:rise .5s .1s both";
+      const pages = {
+        "on its own": [rise, "", ""],
+        "with what is around it": ["", rise, ""],
+        "or the caption comes in from below it": ["", "", rise],
+        "or that waits for its turn, and nobody sees it yet": [
+          "",
+          "",
+          "animation:come .3s .4s both",
+        ],
+      };
+      for (const [name, [style, around, title]] of Object.entries(pages)) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>${GIVEN}body{background:#eee}
+          @keyframes rise{from{transform:translateY(${title ? -60 : 60}px)}}
+          @keyframes come{from{opacity:0;transform:translateY(-60px)}}</style>
+          <h1 style="${TITLE};position:absolute;top:90px;${title}">Title</h1>
+          <div style="position:relative;${around}">
+          <canvas width="320" height="100" style="display:block;background:#0cc;${style}"></canvas></div>`,
+          { stage: "canvas", view },
+        );
+        const boxes: boolean[] = [];
+        for (const frame of [6, 12, 18, 24, 30, 45, 12]) {
+          await scene.seek(frame);
+          boxes.push((await shownOf(page, await scene.call<string>("picture"))).box > 5000);
+        }
+        expect(boxes, name).toEqual(boxes.map(() => true));
+        expect(
+          (await scene.problems()).map(({ code }) => code),
+          name,
+        ).toEqual([]);
+        await scene.call("close");
+      }
+    });
+
+    test("does not hide a title that it stops at, waits at or comes back to", async ({ page }) => {
+      test.slow();
+      const canvas = (style: string, more = "") =>
+        `<canvas width="320" height="90" style="display:block;background:#0cc;${style}"></canvas>${more}`;
+      const byCode = (options: string, rule: string) =>
+        `<script>const one = document.querySelector("canvas").animate([{ transform: "translateY(-90px)" },
+          { transform: "none" }], { duration: 500, fill: "both" ${options} }); ${rule}</script>`;
+      const pages = {
+        "stops at it": canvas("animation:up .5s .1s forwards"),
+        "comes back": canvas("animation:up .5s infinite alternate"),
+        "comes back a few times": canvas("animation:up .5s 6 alternate"),
+        "takes its time": canvas("animation:down 6s both"),
+        "waits at it": canvas("animation:down .5s 3s both"),
+        "stands still": canvas("animation:down .5s -.1s both paused"),
+        "stays at it": canvas("transform:translateY(-90px);opacity:.9"),
+        "code moves it by hand": canvas("", byCode("", "one.pause(); one.currentTime = 100;")),
+        "code turns it around": canvas("", byCode("", "one.reverse();")),
+      };
+      for (const [name, content] of Object.entries(pages)) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>${GIVEN}body{background:#eee}
+          @keyframes up{to{transform:translateY(-90px)}}@keyframes down{from{transform:translateY(-90px)}}
+          </style><h1 style="${TITLE}">Title</h1>${content}`,
+          { stage: "canvas", view },
+        );
+        for (const frame of [0, 15, 24, 40, 60, 75, 90]) {
+          await scene.seek(frame);
+          const shown = await shownOf(page, await scene.call<string>("picture"));
+          expect(shown.title, `${name} on ${frame}`).toBeGreaterThan(500);
+        }
+        expect(
+          (await scene.problems()).map(({ code }) => code),
+          name,
+        ).toEqual(["canvas-background"]);
         await scene.call("close");
       }
     });
@@ -2010,6 +2135,37 @@ test.describe("capture", () => {
         "row",
         true,
       );
+    });
+
+    test("does not ask the browser for the animations of each word", async ({ page }) => {
+      let asked = "";
+      page.on("console", (message) => (asked = message.text()));
+      const words = `<div style="font:4px/5px sans-serif">${`<i style="display:inline-block;animation:come .3s .1s both">word</i> `.repeat(60)}</div>`;
+      const slide = (style: string, inner: string) =>
+        `<div style="position:absolute;inset:0;${style}">${inner}</div>`;
+      const canvas = (style: string) =>
+        `<canvas width="320" height="180" style="display:block;background:#0cc;${style}"></canvas>`;
+      // Each time, it goes through those of the whole page.
+      const pages = {
+        "that go out as a canvas comes in":
+          slide("animation:go .5s both", words) + slide("animation:come .5s both", canvas("")),
+        "that a canvas goes over": words + canvas("animation:rise .5s both"),
+      };
+      for (const [name, content] of Object.entries(pages)) {
+        const scene = await pageScene(
+          page,
+          `<!doctype html><style>${GIVEN}@keyframes come{from{opacity:0}}@keyframes go{to{opacity:0}}
+          @keyframes rise{from{transform:translateY(-120px)}}</style><script>
+          let count = 0;
+          const { getAnimations } = Element.prototype;
+          Element.prototype.getAnimations = function () { count += 1; return getAnimations.call(this); };
+          aq.frame(() => console.log("asked " + count));</script>${content}`,
+          { stage: "canvas", view },
+        );
+        for (const frame of [6, 12, 13]) await scene.seek(frame);
+        expect(asked, name).toBe("asked 0");
+        await scene.call("close");
+      }
     });
 
     test("has all of its shadow however it comes and changes, where it fades with others", async ({

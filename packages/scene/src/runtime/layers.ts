@@ -341,6 +341,8 @@ export interface PaintedElement extends Painted {
   readonly inverts?: boolean;
   /** What is in it shows through on this frame: it has an `opacity`. */
   readonly faint?: boolean;
+  /** It `fades`, and not only for a moment. */
+  readonly lasts?: boolean;
   readonly display?: string;
   /** Something can have its place from it. */
   readonly positioned?: boolean;
@@ -640,8 +642,9 @@ function paintedIn(
       whole: isOpen,
       item: isItem,
       bare,
-      fades: faint || closes === "passes",
+      fades: closes === "lasts" || closes === "passes",
       faint,
+      lasts: closes === "lasts",
       block: isCanvas && !display.startsWith("inline") && style.float === "none" && !held,
       plain: isCanvas && !hasMoreThanColor(style),
       movable: true,
@@ -728,12 +731,13 @@ export const overlap = (one: Area, other: Area) =>
   one.top < other.bottom &&
   other.top < one.bottom;
 
+/** Less than half a step of a color. Code often stops this close to zero, and not right at it. */
+export const NOTHING = 1 / 510;
+
 /** Whether anything of it is to see on this frame, or would be without what fades it. */
-export function isSeen(
-  { element, pseudo, display, parent }: PaintedElement,
-  faded = true,
-): boolean {
-  if (pseudo && ((faded && Number(pseudo.opacity) === 0) || pseudo.visibility !== "visible")) {
+export function isSeen(one: PaintedElement, faded = true): boolean {
+  const { element, pseudo, display, parent } = one;
+  if (pseudo && ((faded && Number(pseudo.opacity) < NOTHING) || pseudo.visibility !== "visible")) {
     return false;
   }
   if (display === "contents") {
@@ -741,7 +745,17 @@ export function isSeen(
     const { visibility } = getComputedStyle(element);
     return visibility === "visible" && (!parent || isSeen(parent, faded));
   }
-  return element.checkVisibility({ opacityProperty: faded, visibilityProperty: true });
+  if (!element.checkVisibility({ visibilityProperty: true })) return false;
+  if (!faded) return true;
+  let opacity = 1;
+  let isInBare = false;
+  for (let at: PaintedElement | undefined = one; at; at = at.parent) {
+    if (at.faint) opacity *= Number(getComputedStyle(at.element).opacity);
+    if (at.display === "contents") isInBare = true;
+  }
+  if (opacity < NOTHING) return false;
+  // Without a box it fades nothing that is in it, and the browser would say that it does.
+  return isInBare || element.checkVisibility({ opacityProperty: true });
 }
 
 /** Sizes that have a gradient go over all of an element. */
@@ -929,10 +943,10 @@ export function layersIn(
     others.length > 0 ||
     own.length > 1 ||
     own.some((canvas) => hasBoxOf(canvas) && hasCover(canvas) && mayBlend());
-  const elements =
-    matters || pictures % LOOK_EVERY === 0 ? paintedIn(body, canvases, animations()) : undefined;
+  const animated = matters || pictures % LOOK_EVERY === 0 ? animations() : undefined;
+  const elements = animated && paintedIn(body, canvases, animated);
   pictures += 1;
-  if (!elements) {
+  if (!animated || !elements) {
     const shaped = own.filter((canvas) => losses.get(canvas) === "shape");
     return {
       back: own,
@@ -1033,7 +1047,7 @@ export function layersIn(
     }
     if (!back && hasBoxOf(canvas.element)) boxed.push(canvas);
   }
-  const wouldHide = lookBehind(elements, allOf);
+  const wouldHide = lookBehind(elements, allOf, animated);
   /** Whether the background of a canvas would go over words or a picture. */
   const hidesAny = (
     { element }: PaintedElement,
@@ -1063,7 +1077,18 @@ export function layersIn(
     const isSame = its.size === 0;
     const inBoxes = isSame ? elements : elements.map((one) => its.get(one) ?? one);
     let ranks: ReturnType<typeof ranksIn<PaintedElement>> | undefined;
-    const rankOf = (one: PaintedElement) => (ranks ??= ranksIn(inBoxes))(its.get(one) ?? one);
+    /** As the browser paints them on this frame, but for what an animation does for a moment. */
+    const rankOf = (one: PaintedElement) => {
+      const lifted = () => new Set(inBoxes.filter(({ lasts }) => lasts));
+      ranks ??= ranksIn(inBoxes, { lifted: lifted(), up: new Set() });
+      return ranks(its.get(one) ?? one);
+    };
+    /** What of this is over a canvas on this frame as well. */
+    const stillOver = (canvas: PaintedElement, later: readonly PaintedElement[]) => {
+      let at: PaintedElement | undefined = canvas;
+      while (at && !at.lasts) at = at.parent;
+      return at ? later.filter((one) => rankOf(one) > rankOf(canvas)) : later;
+    };
     const those = new Map(boxed.map((one) => [its.get(one) ?? one, { back: false }]));
     const places = isSame ? placed : placeCanvases(those, inBoxes);
     const boxes = places
@@ -1072,7 +1097,7 @@ export function layersIn(
         canvas,
         over: later.filter((one) => meet(one, canvas)),
         isPart: losses.has(canvas.element) || fadesWith(canvas, later),
-        hides: hidesAny(canvas, later, rankOf),
+        hides: hidesAny(canvas, stillOver(canvas, later), rankOf),
       }));
     const covered = boxesIn(
       boxes.filter((one) => !one.hides),

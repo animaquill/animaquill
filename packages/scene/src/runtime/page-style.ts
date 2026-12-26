@@ -78,6 +78,8 @@ const ANIMATED = new Set([
 interface Moving {
   /** A stacking context for good. */
   stays: boolean;
+  /** Those that will end take their time for that. */
+  lasts: boolean;
   /** What will not be there any more once they ended, by the names of styles. */
   readonly passing: Set<string>;
 }
@@ -86,6 +88,28 @@ interface Moving {
 interface Changing {
   readonly names: readonly string[];
   readonly stays: boolean;
+  /** Whether it is over before people would miss what it hides. */
+  readonly isShort: boolean;
+  /** Those of them that only bring something to where the page has it, and that soon. */
+  readonly moves: readonly string[];
+}
+
+/** As long as that may take, in milliseconds. */
+const SOON = 1000;
+
+const MOVING = new Set(["transform", "translate", "rotate", "scale"]);
+
+/** Whether one of these leaves something where it is. */
+function isStill(name: string, value: string | undefined): boolean {
+  if (value === undefined || !isSet(value)) return true;
+  if (name === "scale") return /^1(?: 1)*$/.test(value);
+  // Nothing but zeros, whatever their units. As a scale, that would leave nothing of it.
+  if (!/[1-9]|scale|matrix/.test(value)) return true;
+  try {
+    return name === "transform" && new DOMMatrixReadOnly(value).isIdentity;
+  } catch {
+    return false;
+  }
 }
 
 const known = new WeakMap<AnimationEffect, Changing>();
@@ -99,14 +123,25 @@ function changesOf(animation: Animation, effect: KeyframeEffect): Changing {
   const names = [...new Set(frames.flatMap((frame) => Object.keys(frame)))].filter((name) =>
     ANIMATED.has(name),
   );
-  const { fill, iterations } = effect.getTiming();
+  const timing = effect.getComputedTiming();
+  const { activeDuration, direction = "", endTime, fill = "", iterations } = timing;
   const last = frames.at(-1) as Readonly<Record<string, string>> | undefined;
   const stays =
     animation instanceof CSSTransition
       ? // A transition is only on the way to what the style says without it.
         names.some((name) => name !== "opacity" && isSet(last?.[name] ?? ""))
       : iterations === Number.POSITIVE_INFINITY || fill === "forwards" || fill === "both";
-  const found = { names, stays };
+  const ends = [direction.includes("reverse") ? frames[0] : frames.at(-1)];
+  // Without a fill it is back at its place in the end, wherever it went.
+  if (!(animation instanceof CSSTransition) && !/forwards|both/.test(fill)) ends.push(frames[0]);
+  const isQuick = iterations === 1 && Number(activeDuration) <= SOON;
+  const moves = names.filter(
+    (name) =>
+      isQuick &&
+      MOVING.has(name) &&
+      ends.some((frame) => isStill(name, frame?.[name] as string | undefined)),
+  );
+  const found = { names, stays, isShort: Number(endTime) <= SOON, moves };
   known.set(effect, found);
   return found;
 }
@@ -117,28 +152,64 @@ function movingIn(found: readonly Animation[]) {
   for (const animation of found) {
     const effect = animation.effect as KeyframeEffect | null;
     if (!effect?.target) continue;
-    const { names, stays } = changesOf(animation, effect);
+    const { names, stays, isShort } = changesOf(animation, effect);
     const parts = moving.get(effect.target) ?? new Map<string, Moving>();
     moving.set(effect.target, parts);
     const part = effect.pseudoElement ?? "";
-    const its = parts.get(part) ?? { stays: false, passing: new Set() };
+    const its = parts.get(part) ?? { stays: false, lasts: false, passing: new Set() };
     parts.set(part, its);
     if (names.length === 0) continue;
-    if (stays) its.stays = true;
-    else for (const name of names) its.passing.add(cssName(name));
+    if (stays) {
+      its.stays = true;
+      continue;
+    }
+    for (const name of names) its.passing.add(cssName(name));
+    if (!isShort || animation.playState !== "running" || animation.playbackRate !== 1) {
+      its.lasts = true;
+    }
   }
   return moving;
 }
 
-/** Whether an animation has anything to do with how much of an element shows. */
-export const fadesByItself = (element: Element) =>
-  element
-    .getAnimations()
-    .some(
-      (animation) =>
-        animation.effect instanceof KeyframeEffect &&
-        changesOf(animation, animation.effect).names.includes("opacity"),
-    );
+/**
+ * What is animated on each element itself, and not on its `::before`. For the animations of one
+ * element, the browser goes through those of the whole page: with a few hundred of them, to ask
+ * that for each word takes longer than the picture.
+ */
+export function animationsBy(found: readonly Animation[]) {
+  const those = new Map<Element, Animation[]>();
+  for (const animation of found) {
+    const { effect } = animation;
+    if (!(effect instanceof KeyframeEffect) || !effect.target || effect.pseudoElement) continue;
+    const its = those.get(effect.target) ?? [];
+    its.push(animation);
+    those.set(effect.target, its);
+  }
+  return those;
+}
+
+/** Whether one of the animations of an element has to do with how much of it shows. */
+export const canFadeBy = (animations: readonly Animation[]) =>
+  animations.some(
+    (animation) =>
+      animation.effect instanceof KeyframeEffect &&
+      changesOf(animation, animation.effect).names.includes("opacity"),
+  );
+
+/**
+ * What the animations of an element bring to its place in the page on this frame. Of one that waits
+ * or stands still, people see where it is, and not where it will be. If they do not see it, it
+ * `canWait` anywhere.
+ */
+export const movesBy = (animations: readonly Animation[], canWait = false): readonly string[] =>
+  animations.flatMap((animation) => {
+    const { effect, playbackRate, playState } = animation;
+    if (!(effect instanceof KeyframeEffect) || playState !== "running" || playbackRate !== 1) {
+      return [];
+    }
+    const { delay = 0, localTime } = effect.getComputedTiming();
+    return canWait || Number(localTime) >= delay ? changesOf(animation, effect).moves : [];
+  });
 
 /** What all of the rules of a page have. */
 interface Rules {
@@ -231,15 +302,18 @@ const hasOwnStyle = (element: Element) =>
   element.shadowRoot !== null ||
   element.hasAttribute("popover");
 
-/** Whether something is a stacking context, and if so only for as long as an animation goes on. */
-export type Closing = "stays" | "passes" | undefined;
+/**
+ * Whether something is a stacking context, and if so for how long: for good, for a while, or only
+ * until a short animation is over.
+ */
+export type Closing = "stays" | "lasts" | "passes" | undefined;
 
 export interface PageStyle {
   /** Whether the style of an element may have anything for one of these. */
   readonly has: (element: Element, name: (typeof OTHERS)[number]) => boolean;
   /** Whether an element may have a `::before` or an `::after` to see. */
   readonly hasPseudos: (element: Element) => boolean;
-  /** Whether it is a stacking context, but for its `opacity` and its position. */
+  /** The same but for its position. An `opacity` is not for good: code may be fading it. */
   readonly closes: (element: Element, style: CSSStyleDeclaration, pseudo?: string) => Closing;
 }
 
@@ -282,13 +356,13 @@ export function readPageStyle(animations: readonly Animation[]): PageStyle {
       if (wanted?.size === 0) return undefined;
       const isInLine =
         /^(?:inline|ruby)$/.test(style.display) && (pseudo !== "" || !element.matches(REPLACED));
-      let passes = false;
       for (const name of wanted ?? CONTEXTS) {
         if (!ANYWHERE[name]?.(style) && (isInLine || !ON_BOXES[name]?.(style))) continue;
         if (!its?.passing.has(name)) return "stays";
-        passes = true;
       }
-      return passes || (its?.passing.size ?? 0) > 0 ? "passes" : undefined;
+      const isFaint = (wanted?.has("opacity") ?? true) && Number(style.opacity) < 1;
+      if (its?.lasts || (isFaint && !its?.passing.has("opacity"))) return "lasts";
+      return (its?.passing.size ?? 0) > 0 ? "passes" : undefined;
     },
   };
 }

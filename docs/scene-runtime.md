@@ -89,8 +89,8 @@ three 的附加模块，路径都以 `three/addons/` 开头：
 - 一个 `<canvas>` 之前没有画别的东西，也就是文字、图片和有背景的元素都在它上面，它就放在后面。粒子背景加标题的页面，把 canvas 写在前面，标题写 `position: relative` 或 `z-index`，不用做别的。前后按 CSS 的规则算，和浏览器里看到的一样：`position: absolute` 的 canvas 会盖住没有定位的文字。
 - 在 `<canvas>` 上写 `data-aq-layer="back"`，就总是放在后面，不管页面怎么写。放在后面的 canvas 在 `body` 的背景上面，`z-index` 为负的内容又在它上面；它在其他元素的背景下面，所以全屏的背景要写在 `body` 上；被别的元素的背景整个盖住时，问题选项卡里有提示 `canvas-hidden`。
 - 其他情况放在前面。这时它盖住了本来在它上面的 HTML，问题选项卡里有提示 `canvas-layer`。盖上去的只有它的像素，它的背景、边框、阴影和轮廓仍在那些 HTML 下面，canvas 透明的地方看得见它们。叠得太乱、排不出先后时，这些不画，只剩像素，给标题写上 `position: relative` 和 `z-index: 1` 就有了。canvas 下面垫了一块全屏的背景元素时最容易这样，把背景写到 `body` 上就好。真的要夹在中间的，用 SVG 画，或者把下面那一层也画进 canvas。
-- 有一处故意和浏览器不一样：canvas 的背景会盖住文字，或者把一张图片整个盖住时，它的背景、边框、阴影和轮廓都不画，只画像素，问题选项卡里有提示 `canvas-background`。比如标题写在 canvas 前面、没有定位，而 canvas 是 `position: absolute` 又有背景。把背景写到 `body` 上，或者给标题写 `position: relative` 和 `z-index: 1`，就都看得见；canvas 自己写了 `z-index` 时，标题的要比它大。只看背景会不会盖住，光是边框、阴影或轮廓压着文字时照样画。
-- 标题淡入淡出时，canvas 的背景不跟着忽有忽无：还没出现的和已经淡出的标题也算。会跳一下的是这几种：标题移进、移出 canvas 的范围；标题里的文字时有时无，比如逐句的字幕；用 `visibility` 或 `display` 藏起来的标题出现；带 `transform`、`filter` 这类样式的标题去掉了这个样式。
+- 有一处故意和浏览器不一样：canvas 的背景会盖住文字，或者把一张图片整个盖住时，它的背景、边框、阴影和轮廓都不画，只画像素，问题选项卡里有提示 `canvas-background`。比如标题写在 canvas 前面、没有定位，而 canvas 是 `position: absolute` 又有背景。canvas 或它的外层有小于 1 的 `opacity`、有 `transform` 或带着动画时也一样，浏览器把这些画在没有定位的文字上面。把背景写到 `body` 上，或者给标题写 `position: relative` 和 `z-index: 1`，就都看得见；canvas 自己写了 `z-index` 时，标题的要比它大。只看背景会不会盖住，光是边框、阴影或轮廓压着文字时照样画。
+- 标题淡入淡出时，canvas 的背景不跟着忽有忽无：还没出现的和已经淡出的标题也算。入场时只是从文字上路过，也不会：动画或过渡在 1 秒以内、只放一次、停在页面给它的位置上时，按停下来的位置判断，路过的那一会儿背景会压住文字，和浏览器里一样。会跳一下的是这几种：标题移进、移出 canvas 的范围，用的是更慢的、来回的动画，或者代码一帧一帧地移；标题里的文字时有时无，比如逐句的字幕；用 `visibility` 或 `display` 藏起来的标题出现；带 `transform`、`filter` 这类样式的标题去掉了这个样式。
 - SVG 的 `foreignObject` 里的 canvas 也照这些规则分前后：SVG 里写在它前面的图形在它下面，写在后面的在它上面。
 - 看的是页面的结构，不看这一帧显示了什么，所以元素淡入淡出时 canvas 的前后不会变。页面超过 2000 个元素时不再判断，没有写 `data-aq-layer` 的都放在前面，只画像素，没有背景和边框这些。
 - 位置、大小、平移、缩放和不透明度（包括外层元素的）照样生效。canvas 自己的边框、内边距、背景、圆角、阴影、轮廓、`object-fit` 和 `object-position`，外层元素的 `overflow` 和圆角，也都和浏览器里一样。`visibility`（写在它自己或外层元素上）和 `image-rendering` 的 `pixelated`、`crisp-edges` 也是。

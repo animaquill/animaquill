@@ -9,10 +9,11 @@ import {
   isSeen,
   isSolid,
   isTurned,
+  NOTHING,
   overlap,
   type PaintedElement,
 } from "./layers.ts";
-import { fadesByItself, isSet } from "./page-style.ts";
+import { animationsBy, canFadeBy, isSet, movesBy } from "./page-style.ts";
 
 /**
  * Whether the background of a canvas would go over words or a picture that people can see. A browser
@@ -260,47 +261,190 @@ function screensIn(
   return screens;
 }
 
-/** An element and all that it is in, as far as another one is not in there as well. */
-function apartFrom(element: Element, other: Element): readonly Element[] {
-  const those: Element[] = [];
-  for (let at: Element | null = element; at && !at.contains(other); at = at.parentElement) {
-    those.push(at);
-  }
-  return those;
+/** Asks something about each element only once. */
+function once<T>(ask: (element: Element) => T): (element: Element) => T {
+  const known = new Map<Element, { readonly its: T }>();
+  return (element) => {
+    const before = known.get(element) ?? { its: ask(element) };
+    known.set(element, before);
+    return before.its;
+  };
 }
 
-const opacityOf = (those: readonly Element[]) =>
-  those.reduce((opacity, element) => opacity * Number(getComputedStyle(element).opacity), 1);
-
 /** Whether something can show more or less of an element at another time. */
-function canFade(element: Element): boolean {
+function canFade(element: Element, animations: readonly Animation[]): boolean {
   const style = getComputedStyle(element);
   const own = (element as Partial<HTMLElement>).style?.opacity ?? "";
   return (
     own !== "" ||
     (/[1-9]/.test(style.transitionDuration) && /opacity|all/.test(style.transitionProperty)) ||
-    fadesByItself(element)
+    canFadeBy(animations)
   );
 }
 
-const sizeOf = (element: Element | undefined) =>
-  element instanceof HTMLElement ? `${element.offsetWidth} ${element.offsetHeight}` : undefined;
+/** How far `transform` and `translate` move an element, without a turn or another size. */
+function shiftsOf(element: Element) {
+  const { transform, translate } = getComputedStyle(element);
+  const shifts: { readonly by: string; readonly x: number; readonly y: number }[] = [];
+  if (isSet(transform)) {
+    const { e, f } = new DOMMatrixReadOnly(transform);
+    shifts.push({ by: "transform", x: e, y: f });
+  }
+  if (isSet(translate)) {
+    const { offsetWidth, offsetHeight } = element as HTMLElement;
+    const [x = 0, y = 0] = translate
+      .split(" ")
+      .map((part, axis) =>
+        part.endsWith("%")
+          ? (Number.parseFloat(part) / 100) * (axis === 0 ? offsetWidth : offsetHeight)
+          : Number.parseFloat(part),
+      );
+    shifts.push({ by: "translate", x, y });
+  }
+  return shifts;
+}
+
+/**
+ * What a page says about its elements on this frame. Hundreds of words can be in the same slide, and
+ * to ask the browser about that slide for each of them takes longer than the picture.
+ */
+function askPage(animations: readonly Animation[]) {
+  let animated: ReturnType<typeof animationsBy> | undefined;
+  const animationsOf = (element: Element) =>
+    (animated ??= animationsBy(animations)).get(element) ?? [];
+  /** Where something is without what moves it, or undefined if unsure. */
+  const flowOf = once((element): { readonly left: number; readonly top: number } | undefined => {
+    if (!(element instanceof HTMLElement)) return undefined;
+    const { offsetLeft: left, offsetTop: top, offsetParent: holder } = element;
+    // In an `<svg>`, or fixed to the window, it has its place from something else.
+    if (!holder) return element === document.body ? { left, top } : undefined;
+    const from = flowOf(holder);
+    return (
+      from && {
+        left: from.left + left + holder.clientLeft - holder.scrollLeft,
+        top: from.top + top + holder.clientTop - holder.scrollTop,
+      }
+    );
+  });
+  return {
+    flowOf,
+    hasBox: once((element) => getComputedStyle(element).display !== "contents"),
+    opacityOf: once((element) => Number(getComputedStyle(element).opacity)),
+    canFade: once((element) => canFade(element, animationsOf(element))),
+    shiftsOf: once(shiftsOf),
+    /** What brings it to its place in the page on this frame, see `movesBy`. */
+    movesOf: once((element) => movesBy(animationsOf(element))),
+    /** The same for something that nobody sees yet. */
+    waitsOf: once((element) => movesBy(animationsOf(element), true)),
+    sizeOf: once((element) =>
+      element instanceof HTMLElement ? `${element.offsetWidth} ${element.offsetHeight}` : undefined,
+    ),
+  };
+}
+
+type Page = ReturnType<typeof askPage>;
+
+/**
+ * An element and all that it is in, as far as another one is not in there as well. What has no box
+ * does nothing to what is in it: it does not fade it, or move it.
+ */
+function apartFrom(element: Element, other: Element, page: Page): readonly Element[] {
+  const those: Element[] = [];
+  for (let at: Element | null = element; at && !at.contains(other); at = at.parentElement) {
+    if (page.hasBox(at)) those.push(at);
+  }
+  return those;
+}
+
+/** A canvas and something that it goes over, with all that only one of them is in. */
+interface Pair {
+  readonly canvas: Element;
+  readonly element: Element;
+  /** Of the canvas, and how much of it that leaves. */
+  readonly own: readonly Element[];
+  readonly others: number;
+  /** Of the other one. */
+  readonly its: readonly Element[];
+  readonly opacity: number;
+}
+
+function pairOf(canvas: Element, element: Element, page: Page): Pair {
+  const [own, its] = [apartFrom(canvas, element, page), apartFrom(element, canvas, page)];
+  return { canvas, element, own, its, others: fadedBy(own, page), opacity: fadedBy(its, page) };
+}
+
+const fadedBy = (those: readonly Element[], page: Page) =>
+  those.reduce((opacity, element) => opacity * page.opacityOf(element), 1);
 
 /**
  * Whether it matters that a canvas goes over this. A title counts before it fades in and after it
  * faded out: the background of the canvas would come and go with it. One in another part of the
  * scene that takes turns with the one of the canvas does not, once either of them is on its way.
  */
-function matters(canvas: Element, { element, pseudo }: PaintedElement): boolean {
-  const [its, own] = [apartFrom(element, canvas), apartFrom(canvas, element)];
-  const opacity = opacityOf(its) * Number(pseudo?.opacity ?? 1);
-  const others = opacityOf(own);
-  if (others === 0) return false;
-  if (opacity === 1 && others === 1) return true;
-  const [around, isFading] = [own.slice(1), its.some(canFade)];
-  const isInTurn = opacityOf(around) < 1 || around.some(canFade);
-  if (opacity === 0) return isFading && !isInTurn;
-  return !((isFading || opacity < 1) && isInTurn && sizeOf(its.at(-1)) === sizeOf(own.at(-1)));
+function matters({ own, its, others, ...pair }: Pair, ofPseudo: number, page: Page): boolean {
+  const opacity = pair.opacity * ofPseudo;
+  if (others < NOTHING) return false;
+  // Of two that take turns, one always comes as the other goes. This much, people would miss.
+  if (opacity * others > 0.5) return true;
+  const [around, isFading] = [own.slice(1), its.some(page.canFade)];
+  const isInTurn = fadedBy(around, page) < 1 || around.some(page.canFade);
+  if (opacity < NOTHING) return isFading && !isInTurn;
+  const [top, other] = [its.at(-1), own.at(-1)];
+  const isAlike = (top && page.sizeOf(top)) === (other && page.sizeOf(other));
+  return !((isFading || opacity < 1) && isInTurn && isAlike);
+}
+
+/** Where the page has something, with all of these at their places, or undefined if unsure. */
+function placeOf(
+  element: Element,
+  those: readonly Element[],
+  page: Page,
+  movesOf: Page["movesOf"],
+): Area | undefined {
+  const from = page.flowOf(element);
+  if (!from) return undefined;
+  let { left, top } = from;
+  for (const at of those) {
+    for (const { by, x, y } of page.shiftsOf(at)) {
+      if (!movesOf(at).includes(by)) [left, top] = [left + x, top + y];
+    }
+  }
+  if (!Number.isFinite(left + top)) return undefined;
+  const { offsetWidth, offsetHeight } = element as HTMLElement;
+  return { left, top, right: left + offsetWidth, bottom: top + offsetHeight };
+}
+
+/**
+ * Whether a canvas and something else only meet as one of them is on its way: a chart that comes in
+ * from below goes over the words under it for a while. This says where both are in the end.
+ */
+function placesOf({ canvas, element, own, its, opacity }: Pair, area: Area, page: Page) {
+  const itsMovesOf = opacity < NOTHING ? page.waitsOf : page.movesOf;
+  const isMoving = (those: readonly Element[], movesOf: Page["movesOf"]) =>
+    those.some((at) => movesOf(at).length > 0);
+  if (!isMoving(own, page.movesOf) && !isMoving(its, itsMovesOf)) return undefined;
+  let holder: Element | null = element;
+  while (holder && !page.hasBox(holder)) holder = holder.parentElement;
+  if (!holder) return undefined;
+  const there = placeOf(canvas, own, page, page.movesOf);
+  const here = placeOf(holder, its, page, itsMovesOf);
+  if (!there || !here) return undefined;
+  /** The same part of something in its place. */
+  const move = (part: Area, now: Area, then: Area): Area => {
+    const across = (then.right - then.left) / Math.max(now.right - now.left, 1e-3);
+    const down = (then.bottom - then.top) / Math.max(now.bottom - now.top, 1e-3);
+    return {
+      left: then.left + (part.left - now.left) * across,
+      top: then.top + (part.top - now.top) * down,
+      right: then.left + (part.right - now.left) * across,
+      bottom: then.top + (part.bottom - now.top) * down,
+    };
+  };
+  const now = holder.getBoundingClientRect();
+  return {
+    area: move(area, canvas.getBoundingClientRect(), there),
+    put: (part: Area) => move(part, now, here),
+  };
 }
 
 /** A canvas, and what else there is to know about it for this. */
@@ -319,10 +463,13 @@ export function lookBehind(
   elements: readonly PaintedElement[],
   /** Where all of something is, with the text that goes out over its edges. */
   areaIn: (painted: PaintedElement) => Area,
+  animations: readonly Animation[],
 ) {
   const sights = new Map<PaintedElement, Sight>();
   const seen = new Map<PaintedElement, boolean>();
+  const page = askPage(animations);
   const aroundOf = lookAround(new Map());
+  const whole = wholePage();
   let screens: readonly Screen[] | undefined;
   /** Whether something in between has all of this behind it already. */
   const isHidden = (one: PaintedElement, part: Area, { canvas, over, rankOf }: Covering) =>
@@ -337,19 +484,28 @@ export function lookBehind(
   /** Whether the background of a canvas would hide this from people. */
   return (one: PaintedElement, covering: Covering): boolean => {
     const { canvas, area } = covering;
-    const { element, marked } = one;
-    // To find out where the words are takes longer than this, and a slide can be over all of them.
-    if (!marked && isHidden(one, common(areaIn(one), wholePage()), covering)) return false;
-    const sight = sights.get(one) ?? sightOf(one, areaIn(one), aroundOf);
-    sights.set(one, sight);
-    const parts = sight.words
-      .filter((part) => overlap(part, area))
-      .map((part) => common(part, area));
-    const { picture } = sight;
-    if (picture && isWithin(picture, area) && !element.contains(canvas)) parts.push(picture);
-    if (parts.every((part) => isHidden(one, part, covering))) return false;
+    const { element, marked, pseudo } = one;
+    // To find out where the words are takes longer than all of this, and a slide with hundreds of
+    // them can be behind something, on its way out, or only in the way of a chart that comes in.
+    if (!marked && isHidden(one, common(areaIn(one), whole), covering)) return false;
     const isShown = seen.get(one) ?? isSeen(one, false);
     seen.set(one, isShown);
-    return isShown && matters(canvas, one);
+    if (!isShown) return false;
+    const pair = pairOf(canvas, element, page);
+    if (!matters(pair, Number(pseudo?.opacity ?? 1), page)) return false;
+    const places = placesOf(pair, area, page);
+    if (!marked && places && !overlap(places.put(areaIn(one)), places.area)) return false;
+    const sight = sights.get(one) ?? sightOf(one, areaIn(one), aroundOf);
+    sights.set(one, sight);
+    const { words, picture } = sight;
+    /** Its words that this area goes over, or all of the picture. */
+    const under = (by: Area, put = (part: Area) => part) => {
+      const parts = words.map(put).filter((part) => overlap(part, by));
+      if (picture && !element.contains(canvas))
+        parts.push(...[put(picture)].filter((all) => isWithin(all, by)));
+      return parts.map((part) => common(part, by));
+    };
+    if (under(area).every((part) => isHidden(one, part, covering))) return false;
+    return !places || under(places.area, places.put).length > 0;
   };
 }
