@@ -238,6 +238,9 @@ const isValid = (selector: string) => {
 /** One more rule to look at costs about as much as what this saves on a few elements. */
 const RULES = 100;
 
+/** With more than this to match, as for the icons of a whole library, asking the element is faster. */
+const MAX_PSEUDOS = 200;
+
 /**
  * Looks at the rules again for every picture. Code can change any of them, and nothing says so. With
  * more rules than elements that takes longer than to ask the elements.
@@ -278,7 +281,7 @@ function rulesOf(elements: number): Rules {
   } catch {
     return UNKNOWN;
   }
-  if (isEverywhere) return { names, pseudos: undefined };
+  if (isEverywhere || pseudos.size > MAX_PSEUDOS) return { names, pseudos: undefined };
   // What is left of `.card::after` is all that can have one, and of `::after` that is everything.
   const those = [...pseudos].flatMap((selector) =>
     selector

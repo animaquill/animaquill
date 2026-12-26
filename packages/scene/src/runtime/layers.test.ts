@@ -122,6 +122,7 @@ describe("what has to move for canvases that are stacking contexts", () => {
       new Map(canvases.map((canvas) => [canvas, covers.map(named)])),
       elements,
       (one, other) => ![one.name, other.name].includes(apart),
+      { pairs: 100 },
     );
     const names = (those: ReadonlySet<Named>) => [...those].map(({ name }) => name);
     return found && { lifted: names(found.lifted), up: names(found.up) };
@@ -205,12 +206,39 @@ describe("what has to move for canvases that are stacking contexts", () => {
     }));
     const page = [part("canvas"), title, ...letters];
     let compared = 0;
-    const found = movesFor(new Map([[page[0] as Named, letters]]), page, () => {
+    const meet = () => {
       compared += 1;
       return true;
-    });
+    };
+    const found = movesFor(new Map([[page[0] as Named, letters]]), page, meet, { pairs: 10_000 });
     expect([...(found?.lifted ?? [])]).toEqual([title]);
     expect(looks).toBeLessThan(400 * 30);
     expect(compared).toBeLessThan(400 * 5);
+  });
+
+  it("gives up where hundreds would all change places with one another", () => {
+    // The words of all cards are over the backgrounds of all cards. One by one, they no longer are.
+    const lift = (count: number, left: { pairs: number }) => {
+      const cards = Array.from({ length: count }, (_, index) => {
+        const card = part(`card ${index}`, { inline: false });
+        return [card, part(`word ${index}`, { parent: card })];
+      }).flat();
+      const canvas = part("canvas", { inline: false });
+      let compared = 0;
+      const meet = () => {
+        compared += 1;
+        return false;
+      };
+      const found = movesFor(new Map([[canvas, cards]]), [canvas, ...cards], meet, left);
+      return { lifted: found?.lifted.size, compared };
+    };
+    expect(lift(100, { pairs: 10_000 })).toEqual({ lifted: 100, compared: 4950 });
+    expect(lift(400, { pairs: 10_000 })).toEqual({ lifted: undefined, compared: 0 });
+    // Several tries share it, and one that is too much leaves it to the others.
+    const left = { pairs: 100 };
+    expect(lift(20, left).lifted).toBeUndefined();
+    expect(lift(10, left).lifted).toBe(10);
+    expect(left.pairs).toBe(55);
+    expect(lift(12, left).lifted).toBeUndefined();
   });
 });
