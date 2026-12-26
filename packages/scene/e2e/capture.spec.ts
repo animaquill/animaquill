@@ -1608,8 +1608,12 @@ test.describe("capture", () => {
           </script>`;
         const plain = await pageScene(page, html, { stage: "plain", view });
         const isOver: boolean[] = [];
+        const heightOf = () =>
+          plain.read(() => document.querySelector("#title")!.getBoundingClientRect().height);
         for (const frame of rules.keys()) {
           await plain.seek(frame);
+          // With `content-visibility: auto` it is empty until the browser knows that it is in view.
+          await expect.poll(heightOf).toBeGreaterThan(50);
           isOver.push(
             await plain.read(() => {
               const words = document.createRange();
