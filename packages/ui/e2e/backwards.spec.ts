@@ -109,6 +109,59 @@ const watchedIn = async (page: Page) => {
   return { read, settled };
 };
 
+/**
+ * Has the clip at the start read once more, coming back from somewhere else. What there was before
+ * can be larger than it has to be at another quality, and stays then.
+ */
+const readAgain = async (page: Page, elsewhere: string) => {
+  const { settled } = await watchedIn(page);
+  for (const time of [elsewhere, "0:00/00"]) {
+    await goTo(page, time);
+    await settled();
+  }
+};
+
+/** Frames that a decoder got again, of those it got since there were so many. */
+const repeatedSince = (given: readonly number[], count: number) => {
+  const [before, after] = [given.slice(0, count), given.slice(count)];
+  return after.filter((at, index) => before.includes(at) || after.indexOf(at) < index);
+};
+
+/** The width of the picture, and how many pixels in a row are neither black nor white, at most. */
+const softest = async (page: Page) =>
+  (await compositor(page)).evaluate(() => {
+    const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+    const copy = new OffscreenCanvas(canvas.width, 1);
+    const context = copy.getContext("2d") as OffscreenCanvasRenderingContext2D;
+    context.drawImage(canvas, 0, -Math.floor(canvas.height / 2));
+    const { data } = context.getImageData(0, 0, canvas.width, 1);
+    let [most, inARow] = [0, 0];
+    for (let at = 0; at < data.length; at += 4) {
+      const level = data[at] ?? 0;
+      inARow = level > 30 && level < 225 ? inARow + 1 : 0;
+      most = Math.max(most, inARow);
+    }
+    return { width: canvas.width, most };
+  });
+
+const chooseQuality = async (page: Page, name: RegExp) => {
+  await content(page, "preview").getByRole("button", { name: "预览画质" }).click();
+  await page.getByRole("radio", { name }).click();
+  await page.keyboard.press("Escape");
+};
+
+/** Opens a film that fills the picture, whose key frames are further apart than there is room for. */
+const openFarApart = async (page: Page) => {
+  const shape = { width: 1920, height: 1080, fps: 30 };
+  // The encoder puts in key frames of its own for such bars: the most from one to the next are 64.
+  // As large as they are in the file there is room for half of those.
+  const bytes = await encodeIn(page, shape, 120, { codec: "avc1.640028", keyEvery: 120 });
+  const made = { ...film(bytes, "4", shape), clips: [clip("film", "0", "4")] };
+  const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
+  await open(page, folderOf({ ...made, format: large, commands: [reverse("film")] }));
+  await previewAtFullSize(page);
+};
+
 /** The number each frame of the exported file shows. */
 const numbersIn = async (page: Page, file: Buffer, isFixture = false) =>
   (await brightness(page, file, isFixture ? FIXTURE_BARS : BARS)).map(
@@ -264,49 +317,47 @@ test("far apart key frames are decoded once at a low quality, and the one it sto
 }) => {
   test.setTimeout(150_000);
   await watch(page, { onCard: true });
-  const shape = { width: 1920, height: 1080, fps: 30 };
-  // The encoder puts in key frames of its own for such bars: the most from one to the next are 64.
-  // As large as they are in the file there is room for half of those.
-  const bytes = await encodeIn(page, shape, 120, { codec: "avc1.640028", keyEvery: 120 });
-  const made = { ...film(bytes, "4", shape), clips: [clip("film", "0", "4")] };
-  const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
-  await open(page, folderOf({ ...made, format: large, commands: [reverse("film")] }));
-  await previewAtFullSize(page);
+  await openFarApart(page);
+  await chooseQuality(page, /^1\/4/u);
   const preview = content(page, "preview");
-  await preview.getByRole("button", { name: "预览画质" }).click();
-  await page.getByRole("radio", { name: /^1\/4/u }).click();
-  await page.keyboard.press("Escape");
-  const picture = await compositor(page);
   const { read, settled } = await watchedIn(page);
-  /** How many pixels in a row are neither black nor white, at the edge of a bar where it is most. */
-  const softest = () =>
-    picture.evaluate(() => {
-      const canvas = document.querySelector("canvas") as HTMLCanvasElement;
-      const copy = new OffscreenCanvas(canvas.width, 1);
-      const context = copy.getContext("2d") as OffscreenCanvasRenderingContext2D;
-      context.drawImage(canvas, 0, -Math.floor(canvas.height / 2));
-      const { data } = context.getImageData(0, 0, canvas.width, 1);
-      let [most, inARow] = [0, 0];
-      for (let at = 0; at < data.length; at += 4) {
-        const level = data[at] ?? 0;
-        inARow = level > 30 && level < 225 ? inARow + 1 : 0;
-        most = Math.max(most, inARow);
-      }
-      return { width: canvas.width, most };
-    });
-  await expect.poll(softest).toMatchObject({ width: 1920 });
+  await expect.poll(() => softest(page)).toMatchObject({ width: 1920 });
   const { given: before } = await settled();
   expect(before.length).toBeGreaterThan(0);
   await preview.getByRole("button", { name: "播放", exact: true }).click();
-  await expect.poll(async () => (await softest()).width).toBe(480);
+  await expect.poll(async () => (await softest(page)).width).toBe(480);
   await page.waitForTimeout(2000);
   const { given } = await read();
   await preview.getByRole("button", { name: "暂停", exact: true }).click();
-  // None of those that led to the first picture again, and none of the others twice.
-  const after = given.slice(before.length);
-  expect(after.filter((at, index) => before.includes(at) || after.indexOf(at) < index)).toEqual([]);
-  await expect.poll(async () => (await softest()).width).toBe(1920);
-  await expect.poll(async () => (await softest()).most).toBeLessThanOrEqual(2);
+  expect(repeatedSince(given, before.length)).toEqual([]);
+  await expect.poll(async () => (await softest(page)).width).toBe(1920);
+  await expect.poll(async () => (await softest(page)).most).toBeLessThanOrEqual(2);
+});
+
+test("another quality leaves what was decoded while it plays, and once it stops the picture is sharp", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await watch(page, { onCard: true });
+  await openFarApart(page);
+  await chooseQuality(page, /^1\/2/u);
+  await readAgain(page, "0:03/20");
+  const preview = content(page, "preview");
+  const { read, settled } = await watchedIn(page);
+  await expect.poll(() => softest(page)).toMatchObject({ width: 1920 });
+  const { given: before } = await settled();
+  await preview.getByRole("button", { name: "播放", exact: true }).click();
+  await expect.poll(async () => (await softest(page)).width).toBe(960);
+  await chooseQuality(page, /^1\/4/u);
+  await expect.poll(async () => (await softest(page)).width).toBe(480);
+  await chooseQuality(page, /^全分辨率/u);
+  await expect.poll(async () => (await softest(page)).width).toBe(1920);
+  // As soft as frames of half the size are, instead of a picture that stops until there are others.
+  expect((await softest(page)).most).toBeGreaterThanOrEqual(2);
+  const { given } = await read();
+  expect(repeatedSince(given, before.length)).toEqual([]);
+  await preview.getByRole("button", { name: "暂停", exact: true }).click();
+  await expect.poll(async () => (await softest(page)).most).toBeLessThan(2);
 });
 
 test("a clip that has no room for the frames of one key frame gets the one it stops at as large as it shows now", async ({
@@ -324,10 +375,9 @@ test("a clip that has no room for the frames of one key frame gets the one it st
   const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
   await open(page, folderOf({ ...made, format: large, commands: [reverse("one", "two")] }));
   await previewAtFullSize(page);
+  await chooseQuality(page, /^1\/4/u);
+  await readAgain(page, "0:15/00");
   const preview = content(page, "preview");
-  await preview.getByRole("button", { name: "预览画质" }).click();
-  await page.getByRole("radio", { name: /^1\/4/u }).click();
-  await page.keyboard.press("Escape");
   await clickFirstClip(page);
   await showTab(page, "properties");
   const { read, settled } = await watchedIn(page);

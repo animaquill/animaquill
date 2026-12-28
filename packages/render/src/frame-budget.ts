@@ -20,7 +20,7 @@ export class FrameBudget {
   /** The bytes of all frames that are kept now. */
   get held(): number {
     let bytes = 0;
-    for (const share of this.#shares) bytes += share.held * share.bytes;
+    for (const share of this.#shares) bytes += share.heldBytes;
     return bytes;
   }
 
@@ -31,7 +31,8 @@ export class FrameBudget {
 
   /**
    * An equal part of it, for frames of this many bytes. `changed` gets called whenever the part
-   * got larger or smaller, and has to let go of the frames that are too many before it returns.
+   * got larger or smaller, and has to let go of the frames that are too many before it returns, see
+   * `isOver`.
    */
   join(bytes: number, changed: () => void): FrameShare {
     const share = new FrameShare(this, bytes, changed, () => {
@@ -48,13 +49,14 @@ export class FrameBudget {
   }
 }
 
-/** The part of a budget that one reader has. */
+/** The part of a budget that one reader has. Its frames can be of different sizes. */
 export class FrameShare {
   readonly #budget: FrameBudget;
   readonly #left: () => void;
   readonly changed: () => void;
   #bytes: number;
   #held = 0;
+  #heldBytes = 0;
 
   constructor(budget: FrameBudget, bytes: number, changed: () => void, left: () => void) {
     this.#budget = budget;
@@ -63,15 +65,14 @@ export class FrameShare {
     this.#left = left;
   }
 
-  /** What one frame takes. */
+  /** What the next frame is taken to need. */
   get bytes(): number {
     return this.#bytes;
   }
 
-  /** How many frames there is room for, at least one. */
+  /** How many frames like the next one there is room for in all, at least one. */
   get room(): number {
-    const part = this.#budget.limit / Math.max(this.#budget.size, 1);
-    return Math.max(Math.floor(part / this.#bytes), 1);
+    return Math.max(Math.floor(this.#part / this.#bytes), 1);
   }
 
   /** How many frames are kept. */
@@ -79,19 +80,40 @@ export class FrameShare {
     return this.#held;
   }
 
-  /** Frames turned out to be larger than expected, which makes room for fewer of them. */
-  growTo(bytes: number): void {
-    if (bytes <= this.#bytes) return;
-    this.#bytes = bytes;
-    this.changed();
+  /** What those take. */
+  get heldBytes(): number {
+    return this.#heldBytes;
   }
 
-  keep(): void {
+  /** There is no room for the next one until another one goes. */
+  get isFull(): boolean {
+    return this.#held > 0 && this.#heldBytes + this.#bytes > this.#part;
+  }
+
+  /** Some of the frames have to go. */
+  get isOver(): boolean {
+    return this.#held > 1 && this.#heldBytes > this.#part;
+  }
+
+  get #part(): number {
+    return this.#budget.limit / Math.max(this.#budget.size, 1);
+  }
+
+  /** The frames from now on take so much, as far as that is known before there is one. */
+  expect(bytes: number): void {
+    this.#bytes = Math.max(bytes, 1);
+  }
+
+  /** One more is kept, which takes so much. */
+  keep(bytes: number): void {
     this.#held += 1;
+    this.#heldBytes += bytes;
   }
 
-  letGo(): void {
+  /** One that takes so much goes. */
+  letGo(bytes: number): void {
     this.#held -= 1;
+    this.#heldBytes -= bytes;
   }
 
   /** Its part goes to the others. */

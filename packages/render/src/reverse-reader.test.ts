@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TimedFrame } from "./cursor.ts";
 import { FrameBudget } from "./frame-budget.ts";
-import { ReverseReader, type KeptFrame, type ReverseSource } from "./reverse-reader.ts";
+import {
+  ReverseReader,
+  type Copying,
+  type KeptFrame,
+  type ReverseSource,
+} from "./reverse-reader.ts";
 
 const FPS = 30;
 const SIZE = 10;
@@ -145,8 +150,21 @@ class FakeVideo implements ReverseSource<Handle> {
   }
 }
 
-const readerOf = (video: FakeVideo, budget: FrameBudget) =>
-  new ReverseReader(video, video.copy, budget, SIZE);
+/** Copies that take so much, and that are good enough for all that is not larger. */
+const copiesOf = (
+  video: FakeVideo,
+  bytes = SIZE,
+  copy: Copying<Handle, Copy>["copy"] = video.copy,
+): Copying<Handle, Copy> => ({
+  bytes,
+  copy,
+  isGoodEnough: (frame) => frame.bytes >= bytes,
+});
+
+const readerOf = (video: FakeVideo, budget: FrameBudget) => {
+  const copying = copiesOf(video);
+  return new ReverseReader(video, () => copying, budget);
+};
 
 /** What a frame should cost by the formula, or once where a block holds all of them. */
 const costOf = (gop: number, block: number) => Math.max((gop / block + 1) / 2, 1);
@@ -314,7 +332,8 @@ describe("reading a video backwards", () => {
       if (slow) await new Promise<void>((resolve) => (finish = resolve));
       return video.copy(sample);
     };
-    const reader = new ReverseReader(video, copy, new FrameBudget(SIZE), SIZE);
+    const copying = copiesOf(video, SIZE, copy);
+    const reader = new ReverseReader(video, () => copying, new FrameBudget(SIZE));
     const left = reader.at(3);
     await expect.poll(() => video.samplesOpen.size).toBe(1);
     slow = false;
@@ -641,5 +660,174 @@ describe("the memory of frames that are kept", () => {
     }
     expect(video.mostCopies).toBe(1);
     await reader.close();
+  });
+});
+
+describe("a copy that fails", () => {
+  it("gives its room back", async () => {
+    const video = new FakeVideo({ gop: 10, count: 100 });
+    const budget = new FrameBudget(2 * SIZE);
+    let fails = true;
+    const copying = copiesOf(video, SIZE, (sample) => {
+      if (fails) throw new Error("No memory");
+      return video.copy(sample);
+    });
+    const reader = new ReverseReader(video, () => copying, budget);
+    for (const index of [50, 40, 30]) {
+      await expect(reader.at(index / FPS)).rejects.toThrow("No memory");
+    }
+    expect(budget.held).toBe(0);
+    fails = false;
+    expect((await reader.at(1))?.timestamp).toBe(29 / FPS);
+    await reader.close();
+    expect(budget.held).toBe(0);
+  });
+});
+
+describe("another size of the copies", () => {
+  const of = (timestamp: number, bytes: number, video: FakeVideo) =>
+    new Copy(timestamp, video.copiesOpen, bytes);
+
+  /** A video whose copies change their size while it is read. */
+  function setup({ gop = 250, limit = 100 * SIZE } = {}) {
+    const video = new FakeVideo({ gop, count: 500 });
+    const budget = new FrameBudget(limit);
+    const sized = (bytes: number, isGoodEnough?: () => boolean) => ({
+      ...copiesOf(video, bytes, async ({ timestamp }) => {
+        await Promise.resolve();
+        video.copies += 1;
+        return of(timestamp, bytes, video);
+      }),
+      ...(isGoodEnough && { isGoodEnough }),
+    });
+    let copying = sized(SIZE);
+    const reader = new ReverseReader(video, () => copying, budget);
+    let mostHeld = 0;
+    /** Plays back from one frame to another, and gives the sizes of the frames that showed. */
+    const play = async (from: number, to: number) => {
+      const sizes: number[] = [];
+      for (let index = from; index > to; index -= 1) {
+        const frame = await reader.at(index / FPS);
+        expect(frame?.timestamp).toBe((index - 1) / FPS);
+        sizes.push((frame as Copy).bytes);
+        mostHeld = Math.max(mostHeld, budget.held);
+      }
+      return sizes;
+    };
+    return {
+      video,
+      budget,
+      reader,
+      play,
+      change: (bytes: number, isGoodEnough?: () => boolean) =>
+        (copying = sized(bytes, isGoodEnough)),
+      get mostHeld() {
+        return mostHeld;
+      },
+    };
+  }
+
+  it("leaves what is there where a smaller one will do, and has room for more from then on", async () => {
+    const test = setup();
+    const { video, play } = test;
+    await play(500, 480);
+    test.change(SIZE / 5);
+    const sizes = await play(480, 0);
+    // Those that were kept show as large as they are, and later on there are only smaller ones.
+    expect(sizes.slice(0, 60)).toEqual(Array(60).fill(SIZE));
+    expect(sizes.slice(230)).toEqual(Array(250).fill(SIZE / 5));
+    // Of the larger ones less than half of a stretch would fit, so it would decode each stretch over
+    // and over. This way the first one takes a few goes, and the second one does not.
+    expect(video.reads).toBeLessThanOrEqual(4);
+    // They wait for the larger ones to go, so that none has to be copied again.
+    expect(video.copies).toBe(500);
+    expect(test.mostHeld).toBeLessThanOrEqual(test.budget.limit);
+    await test.reader.close();
+    expect(video.open).toBe(0);
+    expect(test.budget.held).toBe(0);
+  });
+
+  it("starts over where a larger one is needed", async () => {
+    const { video, play, change, reader } = setup();
+    await play(500, 480);
+    reader.takeCold();
+    const { decoded } = video;
+    change(2 * SIZE);
+    expect(await reader.at(481 / FPS)).toMatchObject({ timestamp: 480 / FPS, bytes: 2 * SIZE });
+    expect(reader.takeCold()).toBe(true);
+    // From the key frame on, and what was on its way for the block before.
+    expect(video.decoded).toBeGreaterThanOrEqual(decoded + 231);
+    expect(video.decoded).toBeLessThan(decoded + 235);
+    await reader.close();
+    expect(video.open).toBe(0);
+  });
+
+  it("uses up smaller ones while it plays, and has the larger ones ready in time", async () => {
+    const test = setup();
+    const { video, play, reader } = test;
+    let plays = true;
+    test.change(SIZE / 5);
+    await play(500, 480);
+    reader.takeCold();
+    const { copies } = video;
+    test.change(4 * SIZE, () => plays);
+    const sizes = await play(480, 100);
+    expect(reader.takeCold()).toBe(false);
+    expect(sizes[0]).toBe(SIZE / 5);
+    expect(sizes.at(-1)).toBe(4 * SIZE);
+    expect(test.mostHeld).toBeLessThanOrEqual(test.budget.limit);
+    // Of the second stretch none is copied that there is no room for: 25 of the larger ones fit.
+    expect(video.copies - copies).toBeLessThanOrEqual(150 + 25);
+    // Once it stands still, they have to be as large as they should.
+    test.change(5 * SIZE, () => plays);
+    expect(await reader.at(101 / FPS)).toMatchObject({ bytes: 4 * SIZE });
+    plays = false;
+    test.change(5 * SIZE);
+    expect(await reader.at(101 / FPS)).toMatchObject({ bytes: 5 * SIZE });
+    await reader.close();
+    expect(video.open).toBe(0);
+  });
+
+  it("starts over for a step the other way too, where what showed there is too small", async () => {
+    const { play, change, reader } = setup({ gop: 10 });
+    // It has the last ten frames then, and nothing else is on its way.
+    await play(500, 498);
+    change(2 * SIZE, () => true);
+    expect(await play(498, 489)).toEqual([...Array(8).fill(SIZE), 2 * SIZE]);
+    // So all that is to come is as large as it should be, and only what showed is not.
+    change(2 * SIZE);
+    expect(await reader.at(491 / FPS)).toMatchObject({ timestamp: 490 / FPS, bytes: 2 * SIZE });
+    await reader.close();
+  });
+
+  it("goes by the size that is asked for, whatever comes of a copy that was on its way", async () => {
+    const video = new FakeVideo({ gop: 250, count: 500 });
+    const budget = new FrameBudget(100 * SIZE);
+    let finish: (() => void) | undefined;
+    let isSlow = false;
+    const large = copiesOf(video, SIZE, async ({ timestamp }) => {
+      if (isSlow) await new Promise<void>((resolve) => (finish = resolve));
+      return of(timestamp, SIZE, video);
+    });
+    const small = copiesOf(video, SIZE / 10, ({ timestamp }) => of(timestamp, SIZE / 10, video));
+    let copying = large;
+    const reader = new ReverseReader(video, () => copying, budget);
+    await reader.at(500 / FPS);
+    await reader.at(499 / FPS);
+    isSlow = true;
+    // The third step back starts on the block before, whose first copy is on its way then.
+    await reader.at(498 / FPS);
+    await expect.poll(() => finish).toBeDefined();
+    copying = small;
+    await reader.at(497 / FPS);
+    finish?.();
+    for (let index = 496; index > 0; index -= 1) {
+      expect((await reader.at(index / FPS))?.timestamp).toBe((index - 1) / FPS);
+    }
+    // All of a stretch fits when it is small, so the one before is read in one go.
+    expect(video.reads).toBeLessThanOrEqual(4);
+    await reader.close();
+    expect(video.open).toBe(0);
+    expect(budget.held).toBe(0);
   });
 });

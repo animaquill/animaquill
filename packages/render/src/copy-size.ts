@@ -1,11 +1,11 @@
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { boxOf, fitIn, layerMatrix, multiply, rangeOf, viewMatrix } from "@animaquill/core/view";
 import { effectInputSize } from "./effects/size.ts";
-import { pictureBytesOf, previewSizeOf } from "./frame-copy.ts";
+import { pictureBytesOf, previewSizeOf, type CopiedFrame } from "./frame-copy.ts";
 import { framesThatWait } from "./reverse-reader.ts";
 import { isTurned, standsStill } from "./turned-reader.ts";
 
-/** So much of the size of a video, and never less: another size starts the reading over. */
+/** So much of the size of a video, and never less: a slightly larger one starts the reading over. */
 const COPY_SIZES = [1 / 8, 1 / 4, 1 / 2, Math.SQRT1_2, 1];
 /** At so many moments over a clip, how large it shows gets looked at. */
 const SIZE_LOOKS = 8;
@@ -99,12 +99,17 @@ export interface KeptCopy extends Size {
   readonly most: number;
 }
 
+export const isSameCopy = (a: KeptCopy, b: KeptCopy): boolean =>
+  a.width === b.width && a.height === b.height && a.quick === b.quick && a.most === b.most;
+
 /**
- * Tells copies from others that cannot stand in for them. Those that were shrunk quickly are not for a
- * picture that stands still, though they are as large.
+ * Whether a frame that was copied for another size will do where they are kept like this now. One that
+ * was shrunk quickly is not for a picture that stands still, though it is as large.
  */
-export const copyKeyOf = ({ width, height, quick }: Omit<KeptCopy, "most">): string =>
-  `${width}x${height}${quick ? " quick" : ""}`;
+export const isGoodEnoughFor = (
+  { displayWidth, rough }: Pick<CopiedFrame, "displayWidth" | "rough">,
+  { width, quick }: KeptCopy,
+): boolean => displayWidth >= width && (quick || !rough);
 
 /** How many clips that play backwards may be read while this one is, along with it. */
 function readAlongWith(layer: RenderLayer, plan: RenderPlan): number {

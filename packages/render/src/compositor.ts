@@ -27,8 +27,9 @@ import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
 import {
-  copyKeyOf,
+  isGoodEnoughFor,
   isLowered,
+  isSameCopy,
   keptCopyOf,
   leastScaleOf,
   sharpCopyOf,
@@ -43,7 +44,7 @@ import {
   rawCopyOf,
   type CopiedFrame,
 } from "./frame-copy.ts";
-import { ReverseReader, type ReverseSource } from "./reverse-reader.ts";
+import { ReverseReader, type Copying, type ReverseSource } from "./reverse-reader.ts";
 import { reverseSourceOf } from "./reverse-source.ts";
 import { isTurned, standsStill, TurnedReader, type TwoWaySource } from "./turned-reader.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
@@ -194,9 +195,9 @@ type Size = Pick<RenderPlan, "width" | "height">;
 /** The frames of a video, for reading both ways. */
 interface VideoFrames extends TwoWaySource<VideoSample> {
   readonly backwards: () => ReverseSource<VideoSample>;
-  /** The most frames there are from one key frame up to the next, once `measured` looked at that. */
+  /** The most frames that were seen from one key frame up to the next, so far. */
   readonly longest: number;
-  /** Looks how far apart key frames are, once: around the first place that somebody asks for. */
+  /** Looks at that around a place, once. */
   measured(seconds: number): Promise<void>;
   /** As they are in the file, which for a smaller copy that stands in is less than what shows. */
   readonly width: number;
@@ -386,16 +387,17 @@ async function openVideo(
     const start = await startOf(input);
     const sink = new FramesFromStart(track, start);
     const packets = new EncodedPacketSink(track);
-    let reversed: ReverseSource<VideoSample> | undefined;
-    const backwards = () => (reversed ??= reverseSourceOf(track, start));
     let longest = 0;
+    let reversed: ReverseSource<VideoSample> | undefined;
+    const backwards = () =>
+      (reversed ??= reverseSourceOf(track, start, (frames) => {
+        longest = Math.max(longest, frames);
+      }));
     let measuring: Promise<void> | undefined;
     const measure = async (seconds: number) => {
-      const here = await backwards().stretchBefore(seconds);
+      const [from] = (await backwards().stretchBefore(seconds)) ?? [];
       // The last one of a file is often cut short, so the one before it counts as well.
-      const [from] = here ?? [];
-      const before = from === undefined ? undefined : await backwards().stretchBefore(from);
-      longest = Math.max(here?.length ?? 0, before?.length ?? 0);
+      if (from !== undefined) await backwards().stretchBefore(from);
     };
     const source: VideoFrames = {
       width,
@@ -432,22 +434,53 @@ const sizesOf = (shown: RenderPlan) => ({
   full: full ?? shown,
 });
 
-/** What a clip that plays backwards gets its frames from in the preview. */
-function previewReaderOf(id: string, source: VideoFrames, { width, height, ...how }: KeptCopy) {
-  const reader = new ReverseReader(
-    source.backwards(),
-    (sample: VideoSample) => previewCopyOf(sample, width, height, how),
-    budgetOf(),
-    Math.min(pictureBytesOf(width, height), rawBytesOf(source.width, source.height)),
-  );
+/** What a clip that plays backwards gets its frames from in an export: they stay as they are. */
+function exportReaderOf(source: VideoFrames) {
+  const copying: Copying<VideoSample, CopiedFrame> = {
+    bytes: rawBytesOf(source.width, source.height),
+    copy: rawCopyOf,
+    isGoodEnough: () => true,
+  };
+  return new ReverseReader(source.backwards(), () => copying, budgetOf());
+}
+
+/** What it gets them from in the preview, where they are as large as they show. */
+function previewReaderOf(id: string, source: VideoFrames) {
   /** The clip as it is now: it can get larger while the same frames are kept. */
   const current = () => plan && layerById(plan.layers, id);
+  const copyingAt = (size: KeptCopy): Copying<VideoSample, CopiedFrame> => ({
+    bytes: Math.min(
+      pictureBytesOf(size.width, size.height),
+      rawBytesOf(source.width, source.height),
+    ),
+    copy: (sample) => previewCopyOf(sample, size.width, size.height, size),
+    isGoodEnough(frame) {
+      if (isGoodEnoughFor(frame, size)) return true;
+      // To read them again would stop the picture, which is worse than one that is less sharp.
+      if (playing) isLessSharp = true;
+      return playing;
+    },
+  });
+  let size: KeptCopy = { width: source.width, height: source.height, quick: false, most: 0 };
+  let copying = copyingAt(size);
+  /** Another quality or a panel of another size changes how large they have to be. */
+  const copyingNow = () => {
+    const layer = current();
+    if (!plan || !layer) return copying;
+    const now = keptCopyOf(layer, source, plan, { ...sizesOf(plan), limit: PREVIEW_FRAMES_BYTES });
+    if (!isSameCopy(now, size)) {
+      size = now;
+      copying = copyingAt(size);
+    }
+    return copying;
+  };
+  const reader = new ReverseReader(source.backwards(), copyingNow, budgetOf());
   /** How large the frame it stops at has to be, where that is larger than one that it has. */
   const sharperThan = (has: number): Size | undefined => {
     const layer = current();
     if (!plan || !layer || stillSize || !movingSize) return undefined;
-    const size = sharpCopyOf(layer, source, plan, plan);
-    return size.width > has ? size : undefined;
+    const sharp = sharpCopyOf(layer, source, plan, plan);
+    return sharp.width > has ? sharp : undefined;
   };
   return new SharpenedReader<VideoSample, CopiedFrame>(reader, {
     isSeen() {
@@ -455,13 +488,13 @@ function previewReaderOf(id: string, source: VideoFrames, { width, height, ...ho
       return layer !== undefined && showsAt(layer, loop.wanted);
     },
     wanted({ displayWidth }) {
-      const size = sharperThan(displayWidth);
-      return size && `${size.width}x${size.height}`;
+      const sharper = sharperThan(displayWidth);
+      return sharper && `${sharper.width}x${sharper.height}`;
     },
     source: source.backwards(),
     copy(sample) {
-      const size = sharperThan(width) ?? { width, height };
-      return previewCopyOf(sample, size.width, size.height);
+      const { width, height } = sharperThan(size.width) ?? size;
+      return previewCopyOf(sample, width, height);
     },
     ready: refresh,
   });
@@ -474,26 +507,13 @@ function readerOf(
 ): SpecialReader<VideoPictureFrame> | undefined {
   if (!isTurned(layer)) return undefined;
   const still = standsStill(layer);
-  // An export has the frames as the decoder gave them, a preview as large as they show.
-  const size: KeptCopy =
-    loop.exporting || still || !plan
-      ? { width: source.width, height: source.height, quick: false, most: 0 }
-      : keptCopyOf(layer, source, plan, { ...sizesOf(plan), limit: PREVIEW_FRAMES_BYTES });
-  const { width, height } = size;
+  const { exporting } = loop;
   return {
-    key: still ? "still" : `back ${copyKeyOf(size)}`,
+    key: still ? "still" : exporting ? "back for an export" : "back",
     open: () =>
       new TurnedReader<VideoPictureFrame>(
         source,
-        () =>
-          loop.exporting
-            ? new ReverseReader(
-                source.backwards(),
-                rawCopyOf,
-                budgetOf(),
-                rawBytesOf(width, height),
-              )
-            : previewReaderOf(layer.id, source, size),
+        () => (exporting ? exportReaderOf(source) : previewReaderOf(layer.id, source)),
         still,
       ),
   };
@@ -613,8 +633,7 @@ async function pictureOf(
 
 /**
  * How far apart the key frames of a video are has to be known before the first of its frames is read
- * backwards: how large those are kept goes by it, see `keptCopyOf`. It stays at that, whatever comes
- * later in the file: another size starts the reading over, in the middle of playing.
+ * backwards: how large those are kept goes by it, see `keptCopyOf`.
  */
 async function measureKeyFrames(
   layer: RenderLayer,
@@ -1045,6 +1064,8 @@ function paintAll(
 
 /** Whether time goes on by itself, from what the editor says, see "play". */
 let playing = false;
+/** Frames showed that were copied for a smaller picture, until it stands still. */
+let isLessSharp = false;
 /** How the preview keeps up, which the editor hears of a second of the timeline at a time. */
 const health = new PlaybackHealth((second) => send({ type: "health", second }));
 /** Set while it goes on at normal speed: at any other, how it keeps up says nothing about that. */
@@ -1995,8 +2016,9 @@ function handle(data: ToCompositor): void {
   } else if (data.type === "pause") {
     const played = playing;
     playing = false;
-    // What stays there is not drawn quickly any more, see `isQuick`.
-    if (played && slowVideos.hasAny) void refresh();
+    // What stays there is not drawn quickly any more, see `isQuick`, and as sharp as it can be.
+    if (played && (slowVideos.hasAny || isLessSharp)) void refresh();
+    isLessSharp = false;
     watchHealth(false);
   }
   if (sounds.handle(data)) return;

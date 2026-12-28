@@ -16,7 +16,7 @@ import {
   type CopiedFrame,
 } from "../../render/src/frame-copy.ts";
 import type { VideoSampleLike } from "../../render/src/picture.ts";
-import { ReverseReader } from "../../render/src/reverse-reader.ts";
+import { ReverseReader, type Copying } from "../../render/src/reverse-reader.ts";
 import { reverseSourceOf } from "../../render/src/reverse-source.ts";
 
 /**
@@ -97,17 +97,19 @@ export function readerOf(track: InputVideoTrack, { kind, limit, room }: ReaderOp
   const budget = new FrameBudget(
     limit ?? (kind === "raw" ? EXPORT_FRAMES_BYTES : PREVIEW_FRAMES_BYTES),
   );
-  const reader = new ReverseReader<VideoSample, CopiedFrame>(
-    reverseSourceOf(track, 0),
-    kind === "raw"
-      ? rawCopyOf
-      : (sample) =>
-          (kind === "picture" ? pictureCopyOf : previewCopyOf)(sample, size.width, size.height),
-    budget,
-    kind === "raw"
-      ? rawBytesOf(track.codedWidth, track.codedHeight)
-      : pictureBytesOf(size.width, size.height),
-  );
+  const copying: Copying<VideoSample, CopiedFrame> = {
+    bytes:
+      kind === "raw"
+        ? rawBytesOf(track.codedWidth, track.codedHeight)
+        : pictureBytesOf(size.width, size.height),
+    copy:
+      kind === "raw"
+        ? rawCopyOf
+        : (sample) =>
+            (kind === "picture" ? pictureCopyOf : previewCopyOf)(sample, size.width, size.height),
+    isGoodEnough: () => true,
+  };
+  const reader = new ReverseReader(reverseSourceOf(track, 0), () => copying, budget);
   return { reader, budget };
 }
 

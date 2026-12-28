@@ -27,8 +27,15 @@ interface KnownStretch {
   readonly times: Stretch;
 }
 
-/** A video of a file that starts at `start` on its own clock, to read backwards, see `startOf`. */
-export function reverseSourceOf(track: InputVideoTrack, start: number): ReverseSource<VideoSample> {
+/**
+ * A video of a file that starts at `start` on its own clock, to read backwards, see `startOf`.
+ * `found` hears how many frames each stretch has that it comes by.
+ */
+export function reverseSourceOf(
+  track: InputVideoTrack,
+  start: number,
+  found?: (frames: number) => void,
+): ReverseSource<VideoSample> {
   const packets = new EncodedPacketSink(track);
   const sink = new FramesFromStart(track, start);
   let known: readonly KnownStretch[] = [];
@@ -68,6 +75,7 @@ export function reverseSourceOf(track: InputVideoTrack, start: number): ReverseS
       const stretch = times.toSorted((a, b) => a - b).map((time) => time - start);
       const others = known.filter((other) => other.from !== from).slice(0, KEEP_STRETCHES - 1);
       known = [{ from, to, times: stretch }, ...others];
+      found?.(stretch.length);
       return stretch;
     },
     // Not `samples(from, to)`, which only stops once a frame after the end is there: that is ten or so

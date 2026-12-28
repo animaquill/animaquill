@@ -4,7 +4,11 @@ import type { KeptFrame } from "./reverse-reader.ts";
 import { halvingsOf, passing } from "./shrink.ts";
 
 /** A copy of a frame that draws like the frame did, see `videoPicture`. */
-export type CopiedFrame = KeptFrame & VideoSampleLike;
+export type CopiedFrame = KeptFrame &
+  VideoSampleLike & {
+    /** It was shrunk a lot in one go, see `quick` in `PreviewCopyOptions`. */
+    readonly rough?: boolean;
+  };
 
 /** What a frame takes in the usual format of decoders: 8 bits, colour at half the size. */
 export const rawBytesOf = (width: number, height: number): number =>
@@ -103,6 +107,7 @@ export function pictureCopyOf(
     rotation: 0,
     flip: false,
     standsFor: { width: sample.displayWidth, height: sample.displayHeight },
+    rough: quick && halvings > 0,
     draw,
     toCanvasImageSource: () => bitmap,
     close: () => bitmap.close(),

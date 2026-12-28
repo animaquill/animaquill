@@ -99,11 +99,11 @@ export class SceneReel {
       if (!this.#options.shows(picture)) picture.replace();
       return;
     }
-    const bytes = Math.max(picture.image.width * picture.image.height * 4, 1);
+    const bytes = bytesOf(picture);
     this.#share ??= this.#options.join(bytes, () => this.#fit());
-    this.#share.keep();
+    this.#share.expect(bytes);
+    this.#share.keep(bytes);
     this.#kept.set(frame, picture.hold());
-    this.#share.growTo(bytes);
     if (frame === this.#coming[0]) this.#options.show(picture);
     this.#fit();
   }
@@ -163,7 +163,7 @@ export class SceneReel {
     if (!share) return;
     const last = [...this.#kept.keys()].toSorted((a, b) => a - b);
     for (const frame of last) {
-      if (share.held <= Math.max(share.room, 1)) return;
+      if (!share.isOver) return;
       if (frame === this.#coming[0]) continue;
       this.#drop(frame, this.#kept.get(frame) as HeldPicture);
     }
@@ -171,11 +171,13 @@ export class SceneReel {
 
   #drop(frame: number, picture: HeldPicture): void {
     this.#kept.delete(frame);
-    this.#share?.letGo();
+    this.#share?.letGo(bytesOf(picture));
     if (!this.#options.shows(picture)) picture.replace();
     picture.release();
   }
 }
+
+const bytesOf = ({ image }: HeldPicture): number => image.width * image.height * 4;
 
 /** How many frames went by since a stretch was started. */
 function passed({ coming }: Stretch, now: number): number {

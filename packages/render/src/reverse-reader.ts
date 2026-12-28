@@ -27,6 +27,15 @@ export interface KeptFrame extends TimedFrame {
   readonly bytes: number;
 }
 
+/** A way to copy the frames that are kept. */
+export interface Copying<Sample extends TimedFrame, Frame extends KeptFrame> {
+  /** What a copy takes, as far as that is known before there is one. */
+  readonly bytes: number;
+  copy(sample: Sample): Frame | Promise<Frame>;
+  /** Whether a frame will do that was copied in this way or in another one. */
+  isGoodEnough(frame: Frame): boolean;
+}
+
 /** Room that a block leaves: for the frame that shows, and one of the next block. */
 const SPARE = 2;
 /** So many frames further back in a row are playing, not somebody looking for a place. */
@@ -106,7 +115,9 @@ const isAtStart = ({ first, cut }: Block<unknown>) => first && !cut;
  * frames as there are to show in the meantime.
  *
  * Frames that are kept are copies. A decoder has only a few frames to write to, and stops for good
- * when they are all kept.
+ * when they are all kept. How they are copied can change along the way, as when the preview gets
+ * another quality: what is kept goes on being used where it will do, because to start over takes the
+ * longest where decoding is slow, which is where the quality gets lowered.
  *
  * Has the same questions as `VideoCursor`. For moments that go forwards, that one is the right one:
  * this one only keeps a few frames that showed, so that a step the other way and back costs nothing.
@@ -116,7 +127,8 @@ export class ReverseReader<
   Frame extends KeptFrame,
 > implements FrameReader<Frame> {
   readonly #source: ReverseSource<Sample>;
-  readonly #copy: (sample: Sample) => Frame | Promise<Frame>;
+  readonly #copyingNow: () => Copying<Sample, Frame>;
+  #copying: Copying<Sample, Frame>;
   readonly #share: FrameShare;
   /** From the one that shows back. Only the last one can still be decoding. */
   readonly #blocks: Block<Frame>[] = [];
@@ -143,16 +155,16 @@ export class ReverseReader<
   #round = 0;
   #closed = false;
 
-  /** `bytes` is what a copy takes, as far as that is known before there is one. */
+  /** `copyingNow` says for each question how to copy from there on: the same one until that changes. */
   constructor(
     source: ReverseSource<Sample>,
-    copy: (sample: Sample) => Frame | Promise<Frame>,
+    copyingNow: () => Copying<Sample, Frame>,
     budget: FrameBudget,
-    bytes: number,
   ) {
     this.#source = source;
-    this.#copy = copy;
-    this.#share = budget.join(bytes, () => this.#fit());
+    this.#copyingNow = copyingNow;
+    this.#copying = copyingNow();
+    this.#share = budget.join(this.#copying.bytes, () => this.#fit());
   }
 
   /** Whether a frame had to wait for decoding from a key frame since this was last asked. */
@@ -232,6 +244,7 @@ export class ReverseReader<
     // Whoever takes steps forwards takes more of them, and each would decode from the key frame.
     const isStep = later > TIME_TOLERANCE && later < NEAR_SECONDS;
     this.#last = moment;
+    this.#copyAsAsked();
 
     while (round === this.#round) {
       const block = this.#blocks[0];
@@ -272,6 +285,18 @@ export class ReverseReader<
       if (isFirst) return undefined;
     }
     return undefined;
+  }
+
+  /** Copies as it is asked to from here on, and lets go of what it has where that will not do. */
+  #copyAsAsked(): void {
+    const copying = this.#copyingNow();
+    if (copying !== this.#copying) {
+      this.#copying = copying;
+      this.#share.expect(copying.bytes);
+      this.#wake?.();
+    }
+    const kept = [...this.#blocks.flatMap(({ frames }) => frames), ...this.#past];
+    if (!kept.every((frame) => copying.isGoodEnough(frame))) this.#clear();
   }
 
   /** How many frames that showed may stay. */
@@ -445,34 +470,40 @@ export class ReverseReader<
   }
 
   async #keep(block: Block<Frame>, sample: Sample): Promise<void> {
-    while (!block.stopped && this.#share.held >= this.#share.room) {
+    while (!block.stopped && this.#share.isFull) {
       // Its own first ones make room: the last one is what somebody waits for.
       if (block.wanted && (this.#forget() || this.#shorten(block))) continue;
       await new Promise<void>((resolve) => (this.#wake = resolve));
     }
     if (block.stopped) return;
-    this.#share.keep();
+    const copying = this.#copying;
+    // Its room is taken before there is any of it.
+    const { bytes } = this.#share;
+    this.#share.keep(bytes);
     let frame: Frame;
     try {
-      frame = await this.#copy(sample);
+      frame = await copying.copy(sample);
     } catch (error) {
-      this.#share.letGo();
+      this.#share.letGo(bytes);
       this.#wake?.();
       throw error;
     }
+    this.#share.letGo(bytes);
+    this.#share.keep(frame.bytes);
+    // The next ones are taken to be as large, where this one turned out larger than thought.
+    if (copying === this.#copying) this.#share.expect(Math.max(this.#share.bytes, frame.bytes));
     if (block.stopped) {
       this.#drop(frame);
       return;
     }
     block.frames.push(frame);
-    this.#share.growTo(frame.bytes);
     // There may be less room than when the copy began.
     this.#fit();
   }
 
   /** Lets go of what is too much since there is less room: what would show last goes first. */
   #fit(): void {
-    while (this.#share.held > this.#share.room) {
+    while (this.#share.isOver) {
       if (this.#forget()) continue;
       const block = this.#blocks.at(-1);
       // The frame that shows stays, whatever there is room for.
@@ -494,8 +525,8 @@ export class ReverseReader<
   }
 
   #drop(frame: Frame): void {
+    this.#share.letGo(frame.bytes);
     frame.close();
-    this.#share.letGo();
     this.#wake?.();
   }
 

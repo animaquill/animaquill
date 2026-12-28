@@ -1,6 +1,13 @@
 import { compileChannel, type Channel, type RenderLayer, type RenderPlan } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
-import { copyKeyOf, isLowered, keptCopyOf, leastScaleOf, sharpCopyOf } from "./copy-size.ts";
+import {
+  isGoodEnoughFor,
+  isLowered,
+  isSameCopy,
+  keptCopyOf,
+  leastScaleOf,
+  sharpCopyOf,
+} from "./copy-size.ts";
 import { PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 
 const VIDEO = { width: 1920, height: 1080 };
@@ -85,11 +92,6 @@ describe("the size of the frames that are kept", () => {
       keptCopyOf(clip, { ...VIDEO, longest }, plan, { ...sizes, full: VIDEO, limit });
     expect(kept(250, { still, moving: quarter })).toMatchObject({ ...small, quick: true });
     expect(kept(10, { still, moving: quarter })).toMatchObject({ ...whole, quick: false });
-    // Such copies are not for a picture that stands still, though they are as large.
-    const key = copyKeyOf({ ...small, quick: true });
-    expect(copyKeyOf({ ...small, quick: false })).not.toBe(key);
-    expect(copyKeyOf({ ...whole, quick: true })).not.toBe(key);
-    expect(copyKeyOf({ ...small, quick: true })).toBe(key);
     // The panel gets as small as it plays: the same size, for a picture that stands still as well.
     expect(kept(250, { still: quarter, moving: quarter })).toMatchObject({
       ...small,
@@ -110,6 +112,35 @@ describe("the size of the frames that are kept", () => {
     // A clip that is small on the export too has no need for all of that.
     const channels = { "transform.scale": { kind: "still", value: 0.3 } } as const;
     expect(most(layer("b", { channels }), { still: quarter, moving: quarter })).toBe(all / 4);
+  });
+});
+
+describe("a frame that was copied for another size", () => {
+  const quick = { ...small, quick: true, most: 0 };
+  const careful = { ...small, quick: false, most: 0 };
+  const frame = (displayWidth: number, rough?: boolean) => ({
+    displayWidth,
+    ...(rough !== undefined && { rough }),
+  });
+
+  it("will do where it is as large as they are now, or larger", () => {
+    expect(isGoodEnoughFor(frame(480), careful)).toBe(true);
+    // One of the decoder is as large as the video.
+    expect(isGoodEnoughFor(frame(1920), careful)).toBe(true);
+    expect(isGoodEnoughFor(frame(479), careful)).toBe(false);
+  });
+
+  it("will not do for a picture that stands still when it was shrunk quickly", () => {
+    expect(isGoodEnoughFor(frame(480, true), careful)).toBe(false);
+    expect(isGoodEnoughFor(frame(480, true), quick)).toBe(true);
+    expect(isGoodEnoughFor(frame(480, false), careful)).toBe(true);
+  });
+
+  it("is told from others by all that makes a difference", () => {
+    expect(isSameCopy(quick, { ...quick })).toBe(true);
+    for (const change of [{ width: 1 }, { height: 1 }, { quick: false }, { most: 1 }]) {
+      expect(isSameCopy(quick, { ...quick, ...change })).toBe(false);
+    }
   });
 });
 
