@@ -66,20 +66,40 @@ describe("a small copy of a frame", () => {
     expect(log).toEqual(["frame -> 480x270"]);
   });
 
-  it("is not made of a frame that is in memory already, however small it shows", async () => {
-    const { log, frame } = studio();
-    const sampleIn = (format: string | null) => {
+  describe("where a frame is in memory already", () => {
+    /** Some of 60 bytes, in a format that says where it is. */
+    const inMemory = (frame: VideoSample, format: string | null) => {
       const copyTo = () => Promise.reject(new Error("Copied as it is"));
-      const sample = { format, visibleRect: {}, allocationSize: () => 1, copyTo };
+      const sample = { format, visibleRect: {}, allocationSize: () => 60, copyTo };
       return { ...frame, ...sample } as unknown as VideoSample;
     };
-    const small = { width: 480, height: 270 };
-    await expect(previewCopyOf(sampleIn("I420"), small)).rejects.toThrow("as it is");
-    await expect(previewCopyOf(sampleIn("I420P10"), small, true)).rejects.toThrow("as it is");
-    expect(log).toEqual([]);
-    // On the graphics card, where it takes no time to make a picture.
-    await previewCopyOf(sampleIn("NV12"), small, true);
-    await previewCopyOf(sampleIn(null), small, true);
-    expect(log).toEqual(["frame -> 480x270", "frame -> 480x270"]);
+    const small = { width: 4, height: 3 };
+    const larger = { width: 5, height: 3 };
+    const [withCard, without] = [{ onCard: () => true }, { onCard: () => false }];
+
+    it("is not made without a graphics card, however small it shows", async () => {
+      const { log, frame } = studio();
+      const copyOf = (format: string) => previewCopyOf(inMemory(frame, format), small, without);
+      await expect(copyOf("I420")).rejects.toThrow("as it is");
+      await expect(copyOf("I422P10")).rejects.toThrow("as it is");
+      expect(log).toEqual([]);
+    });
+
+    it("is made with one, which takes no time, but where it would take more room", async () => {
+      const { log, frame } = studio();
+      await previewCopyOf(inMemory(frame, "I420"), small, { ...withCard, quick: true });
+      expect(log.splice(0)).toEqual(["frame -> 4x3"]);
+      await expect(previewCopyOf(inMemory(frame, "I420"), larger, withCard)).rejects.toThrow();
+      expect(log).toEqual([]);
+    });
+
+    it("is always made of one that is not, and nobody asks for the card", async () => {
+      const { log, frame } = studio();
+      const onCard = vi.fn(() => false);
+      await previewCopyOf(inMemory(frame, "NV12"), larger, { onCard, quick: true });
+      await previewCopyOf(inMemory(frame, null), larger, { onCard, quick: true });
+      expect(log).toEqual(["frame -> 5x3", "frame -> 5x3"]);
+      expect(onCard).not.toHaveBeenCalled();
+    });
   });
 });

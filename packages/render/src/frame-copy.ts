@@ -1,4 +1,5 @@
 import { VideoSample } from "mediabunny";
+import { drawsOnCard } from "./graphics-card.ts";
 import type { VideoSampleLike } from "./picture.ts";
 import type { KeptFrame } from "./reverse-reader.ts";
 import { halvingsOf, passing } from "./shrink.ts";
@@ -114,18 +115,29 @@ export function pictureCopyOf(
   };
 }
 
+export interface PreviewCopyOptions {
+  /** See `VideoPictureOptions`. */
+  readonly quick?: boolean;
+  readonly onCard?: () => boolean;
+}
+
 /**
- * Copies a frame for the preview, as a picture of this size, `quick` as for `videoPicture`. Frames of
- * decoders that work without a graphics card are in memory already, and those stay as they are,
- * however large that is and however small they show: to make a picture of one takes many times as long
- * as to copy it, which holds up the first one that shows after a jump. Most never show at all: those
- * that come too late, and all those before the one that somebody looks at.
+ * Copies a frame for the preview, as a picture of this size. Those that the processor decoded are in
+ * memory already, and stay as they are where that takes no more room.
+ *
+ * Without a graphics card they do however much room it takes: to make a picture of one takes many
+ * times as long there as to copy it, which holds up the first one that shows after a jump. Most never
+ * show at all: those that come too late, and all those before the one that somebody looks at. With a
+ * card it takes no longer, and more of them fit, so that fewer are decoded more than once.
  */
 export function previewCopyOf(
   sample: VideoSample,
   { width, height }: { readonly width: number; readonly height: number },
-  quick = false,
+  { quick = false, onCard = drawsOnCard }: PreviewCopyOptions = {},
 ): CopiedFrame | Promise<CopiedFrame> {
-  const isInMemory = sample.format?.startsWith("I4");
-  return isInMemory ? rawCopyOf(sample) : pictureCopyOf(sample, width, height, quick);
+  const isInMemory = sample.format?.startsWith("I4") ?? false;
+  const isNoLarger = () => sample.allocationSize() <= pictureBytesOf(width, height);
+  return isInMemory && (isNoLarger() || !onCard())
+    ? rawCopyOf(sample)
+    : pictureCopyOf(sample, width, height, quick);
 }

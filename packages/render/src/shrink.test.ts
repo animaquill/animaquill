@@ -177,6 +177,31 @@ describe("drawing a picture small", () => {
     expect(stripsOf(taken())).toEqual(STRIPS.slice(2));
   });
 
+  it("draws a photo that waits for nothing from what there is by now", async () => {
+    const { make, target, photo, taken } = studio();
+    const halves = new KeptHalves(photo(), make);
+    const drawn = (scale: number) => {
+      taken();
+      drawPart(target(scale), photo(), (count) => halves.soFar(count), all);
+      return taken();
+    };
+    const whole = "photo -> picture: 0 0 4000 2250 0 0 4000 2250";
+    expect(drawn(0.2)).toEqual([whole]);
+    // The memory, and the first two strips.
+    let turns = 3;
+    await halves.getReady(2, async () => (turns -= 1) >= 0);
+    expect(drawn(0.2)).toEqual([whole]);
+    await halves.getReady(1, async () => true);
+    const half = "sheet 1 kept -> picture: 0 0 2000 1125 0 0 4000 2250";
+    expect(drawn(0.2)).toEqual([half]);
+    expect(drawn(0.4)).toEqual([half]);
+    await halves.getReady(2, async () => true);
+    const [quarter] = drawn(0.2);
+    expect(quarter).toMatch(/^sheet \d+ kept -> picture: 0 0 1000 563 /);
+    expect(drawn(0.4)).toEqual([half]);
+    expect(drawn(0.6)).toEqual([whole]);
+  });
+
   it("stops getting halves ready when the photo goes away", async () => {
     const { make, photo, taken } = studio();
     const halves = new KeptHalves(photo(), make);

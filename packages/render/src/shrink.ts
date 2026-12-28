@@ -164,6 +164,11 @@ export class KeptHalves {
     return this.#made[halvings] as Drawable;
   }
 
+  /** The closest to it that there is by now, for a picture that waits for nothing. */
+  soFar(halvings: number): Drawable {
+    return this.#made[Math.min(halvings, this.#made.length - 1)] as Drawable;
+  }
+
   /**
    * Has them made by the time something is drawn from them. Each strip waits for its turn, and when
    * that says no, the rest is left for another time.

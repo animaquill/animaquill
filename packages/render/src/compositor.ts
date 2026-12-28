@@ -36,6 +36,7 @@ import {
   type KeptCopy,
 } from "./copy-size.ts";
 import { fileTimeOf, showsAt, type TimedFrame } from "./cursor.ts";
+import { hasKeyBetween } from "./key-frames.ts";
 import { EXPORT_FRAMES_BYTES, FrameBudget, PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 import {
   pictureBytesOf,
@@ -45,7 +46,7 @@ import {
   type CopiedFrame,
 } from "./frame-copy.ts";
 import { ReverseReader, type Copying, type ReverseSource } from "./reverse-reader.ts";
-import { REAL_KEYS, reverseSourceOf } from "./reverse-source.ts";
+import { reverseSourceOf } from "./reverse-source.ts";
 import { isTurned, standsStill, TurnedReader, type TwoWaySource } from "./turned-reader.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
 import { FrameLoop, type PendingFrame, type WhatCanWait } from "./frame-loop.ts";
@@ -103,6 +104,7 @@ import { ReadFailures } from "./read-failures.ts";
 import { parseCube, type Cube } from "@animaquill/core/cube";
 import { putOnFrame } from "./frame.ts";
 import { grayOf, placeText } from "./glimpse.ts";
+import { drawsOnCard } from "./graphics-card.ts";
 import { stillHears, stillSays } from "./ending.ts";
 import { GraphicsWatch, isCardToBlame } from "./graphics-watch.ts";
 import { whileItMoves } from "./encoding.ts";
@@ -410,10 +412,7 @@ async function openVideo(
       // What is wrong with the file shows where a frame of it is read.
       measured: (seconds) => (measuring ??= measure(seconds).catch(() => {})),
       samples: (seconds) => sink.samples(seconds),
-      keyframeBefore: async (seconds) => {
-        const key = await packets.getKeyPacket(seconds + start, REAL_KEYS);
-        return key ? key.timestamp - start : undefined;
-      },
+      hasKeyframeBetween: (after, until) => hasKeyBetween(packets, after + start, until + start),
     };
     return { source, input, width, height, standsFor };
   }
@@ -453,7 +452,7 @@ function previewReaderOf(id: string, source: VideoFrames) {
       pictureBytesOf(size.width, size.height),
       rawBytesOf(source.width, source.height),
     ),
-    copy: (sample) => previewCopyOf(sample, size, size.quick),
+    copy: (sample) => previewCopyOf(sample, size, size),
     isGoodEnough(frame) {
       if (isGoodEnoughFor(frame, size)) return true;
       // To read them again would stop the picture, which is worse than one that is less sharp.
@@ -615,7 +614,7 @@ async function pictureOf(
     const picture = await imagePictureOf(layer, source.file, file, frame.seconds);
     // Another file took the place of this one, see `videoLayerFrame`.
     if (files.get(source.file) !== file) frame.givenUp = true;
-    return picture;
+    return picture && photoNow(picture);
   }
   const startedAt = performance.now();
   const read = await videoLayerFrame(videoParts, layer, source.file, file, frame);
@@ -626,6 +625,18 @@ async function pictureOf(
   if (read.cold) frame.cold.push(coldClipOf(layer, read.video));
   const quick = isQuick(source.file);
   return read.sample && videoPicture(read.sample, { standsFor: read.video.standsFor, quick });
+}
+
+/**
+ * An image as the preview draws it. While it plays, a large photo that is not as small yet as it
+ * shows is drawn from what there is, and gets ready while it shows, see `getReady`. All of the rest
+ * at once stops the picture, for a second and more on a slow computer. Only a graphics card does that
+ * in no time.
+ */
+function photoNow(picture: Picture): Picture {
+  if (!playing || !picture.soFar || drawsOnCard()) return picture;
+  isLessSharp = true;
+  return picture.soFar;
 }
 
 /**
@@ -664,9 +675,10 @@ const videoParts: VideoLayerParts<VideoFile, VideoPictureFrame> = {
   },
 };
 
-/** Gets a clip that starts soon ready, see `FrameLoop`. */
+/** Gets a clip that starts soon ready, or the photo of one that shows already, see `FrameLoop`. */
 async function getReady(layer: RenderLayer, seconds: number): Promise<WhatCanWait | undefined> {
   const { source } = layer;
+  if (source.kind !== "image" && showsAt(layer, seconds)) return undefined;
   await readCubesOf(layer);
   if (source.kind === "color" || source.kind === "scene") return undefined;
   if (source.kind === "text") {
@@ -961,7 +973,7 @@ async function drawFrame(frame: PendingFrame): Promise<boolean> {
   if (!shown) return false;
   const { seconds } = frame;
   const showing = loop.showing(seconds);
-  const needed = [...showing, ...loop.upcoming(seconds)];
+  const needed = loop.needed(seconds);
   await closeCursorsExcept(needed);
   releaseFilesExcept(needed);
   const askedAt = performance.now();
@@ -1061,7 +1073,7 @@ function paintAll(
 
 /** Whether time goes on by itself, from what the editor says, see "play". */
 let playing = false;
-/** Frames showed that were copied for a smaller picture, until it stands still. */
+/** Something was drawn less sharp than it can be to be in time, until it stands still. */
 let isLessSharp = false;
 /** How the preview keeps up, which the editor hears of a second of the timeline at a time. */
 const health = new PlaybackHealth((second) => send({ type: "health", second }));

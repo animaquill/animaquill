@@ -106,14 +106,16 @@ const watchedIn = async (page: Page) => {
 
 /**
  * Has the clip at the start read once more, coming back from somewhere else. What there was before
- * can be larger than it has to be at another quality, and stays then.
+ * can be larger than it has to be at another quality, and stays then. Says how many frames a decoder
+ * had got when it came back: none of those is there any more.
  */
 const readAgain = async (page: Page, elsewhere: string) => {
   const { settled } = await watchedIn(page);
-  for (const time of [elsewhere, "0:00/00"]) {
-    await goTo(page, time);
-    await settled();
-  }
+  await goTo(page, elsewhere);
+  const { given } = await settled();
+  await goTo(page, "0:00/00");
+  await settled();
+  return given.length;
 };
 
 /** Frames that a decoder got again, of those it got since there were so many. */
@@ -345,7 +347,7 @@ test("another quality leaves what was decoded while it plays, and once it stops 
   await watch(page, { onCard: true });
   await openFarApart(page, 8);
   await chooseQuality(page, /^1\/2/u);
-  await readAgain(page, "0:07/20");
+  const gone = await readAgain(page, "0:07/20");
   const preview = content(page, "preview");
   const { read, settled } = await watchedIn(page);
   await expect.poll(() => softest(page)).toMatchObject({ width: 1920 });
@@ -359,7 +361,7 @@ test("another quality leaves what was decoded while it plays, and once it stops 
   // As soft as frames of half the size are, instead of a picture that stops until there are others.
   expect((await softest(page)).most).toBeGreaterThanOrEqual(2);
   const { given } = await read();
-  expect(repeatedSince(given, before.length)).toEqual([]);
+  expect(repeatedSince(given.slice(gone), before.length - gone)).toEqual([]);
   await preview.getByRole("button", { name: "暂停", exact: true }).click();
   await expect.poll(async () => (await softest(page)).most).toBeLessThan(2);
 });

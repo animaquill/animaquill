@@ -1,4 +1,4 @@
-import type { Download, Page } from "@playwright/test";
+import type { Download, Frame, Page } from "@playwright/test";
 import { openFile, replaceAll, save } from "./code-support.ts";
 import { encodeIn, hashOf } from "./proxy-support.ts";
 import { canCapture, goTo, openForScenes, openScene, sceneFrames } from "./scene-support.ts";
@@ -419,68 +419,130 @@ test("a page that nobody looks at does not count as one that cannot keep up", as
   expect(await quality.innerText()).toBe(before);
 });
 
-test("a large photo that comes up soon is made small before it shows, and not while it does", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
+test.describe("a large photo", () => {
   const [width, height] = [4000, 3000];
-  const jpeg = await page.evaluate(
-    async (size) => {
-      const canvas = new OffscreenCanvas(size.width, size.height);
-      const painter = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
-      for (let x = 0; x < size.width; x += 100) {
-        painter.fillStyle = `hsl(${x / 12} 80% 60%)`;
-        painter.fillRect(x, 0, 60, size.height);
-      }
-      const bytes = new Uint8Array(
-        await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer(),
-      );
-      return [...bytes];
-    },
-    { width, height },
-  );
-  const bytes = Buffer.from(jpeg);
-  const photo = {
-    name: "照片.jpg",
-    kind: "image",
-    path: "assets/photo.jpg",
-    storage: "git",
-    hash: hashOf(bytes),
-    info: { width, height },
-  };
-  const source = { kind: "image", media: { asset: "photo" } };
-  const clips = [{ id: "photo", start: "2", duration: "3", source }];
-  await openFolder(
-    page,
-    folderOf({ assets: { photo }, files: { "assets/photo.jpg": bytes }, clips, seconds: 5 }),
-  );
-  const picture = await compositor(page);
-  await picture.evaluate((wide) => {
-    const seen = Object.assign(window, { strips: 0, shown: 0 });
-    // What draws the photo itself: strips of it on small sheets, and the canvas that people see.
-    for (const painter of [OffscreenCanvasRenderingContext2D, CanvasRenderingContext2D]) {
-      const { drawImage } = painter.prototype;
-      painter.prototype.drawImage = function (this: CanvasRenderingContext2D, ...rest: unknown[]) {
+
+  /** Opens one that shows from the second second on, and notes what of it gets drawn. */
+  async function openPhoto(page: Page, fps = "30") {
+    const jpeg = await page.evaluate(
+      async (size) => {
+        const canvas = new OffscreenCanvas(size.width, size.height);
+        const painter = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+        for (let x = 0; x < size.width; x += 100) {
+          painter.fillStyle = `hsl(${x / 12} 80% 60%)`;
+          painter.fillRect(x, 0, 60, size.height);
+        }
+        const bytes = new Uint8Array(
+          await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer(),
+        );
+        return [...bytes];
+      },
+      { width, height },
+    );
+    const bytes = Buffer.from(jpeg);
+    const photo = {
+      name: "照片.jpg",
+      kind: "image",
+      path: "assets/photo.jpg",
+      storage: "git",
+      hash: hashOf(bytes),
+      info: { width, height },
+    };
+    const source = { kind: "image", media: { asset: "photo" } };
+    // So long that playing does not come to its end, which would draw it once more.
+    const clips = [{ id: "photo", start: "2", duration: "58", source }];
+    const files = { "assets/photo.jpg": bytes };
+    // More than the preview has pixels, so that it is as large while it plays as when it stands.
+    const format = { id: "wide", name: "横屏", width: 1920, height: 1080, fps };
+    await openFolder(page, folderOf({ assets: { photo }, files, clips, format, seconds: 60 }));
+    const picture = await compositor(page);
+    await picture.evaluate((wide) => {
+      const drawn: string[] = [];
+      Object.assign(window, { drawn });
+      // A strip of it, on a small sheet.
+      const sheet = OffscreenCanvasRenderingContext2D.prototype;
+      const { drawImage: drawOnSheet } = sheet;
+      sheet.drawImage = function (this: OffscreenCanvasRenderingContext2D, ...rest: unknown[]) {
         const [image] = rest;
+        if (image instanceof ImageBitmap && image.width === wide) drawn.push("strip");
+        return Reflect.apply(drawOnSheet, this, rest);
+      } as typeof drawOnSheet;
+      // On what people see: less than half as large, it leaves out pixels.
+      const screen = CanvasRenderingContext2D.prototype;
+      const { drawImage } = screen;
+      screen.drawImage = function (this: CanvasRenderingContext2D, ...rest: unknown[]) {
+        const [image, , , from, , , , to] = rest as [CanvasImageSource, ...number[]];
         if (image instanceof ImageBitmap) {
-          if (image.width === wide) seen.strips += 1;
-          else if (this.canvas instanceof HTMLCanvasElement) seen.shown += 1;
+          const scale = ((to ?? 0) * this.getTransform().a) / (from ?? 1);
+          drawn.push(scale < 0.49 ? "rough" : "even");
         }
         return Reflect.apply(drawImage, this, rest);
       } as typeof drawImage;
-    }
-  }, width);
-  const seen = () =>
-    picture.evaluate(() => {
-      const { strips, shown } = window as unknown as { strips: number; shown: number };
-      return { strips, shown };
-    });
+    }, width);
+    const drawn = () =>
+      picture.evaluate(() => [...(window as unknown as { drawn: string[] }).drawn]);
+    const strips = async () => (await drawn()).filter((each) => each === "strip").length;
+    return { picture, drawn, strips };
+  }
+
   // Three thousand rows, 524 at a time.
-  await goTo(page, "0:01/00");
-  await expect.poll(seen).toEqual({ strips: 6, shown: 0 });
-  await goTo(page, "0:03/00");
-  await expect.poll(async () => (await seen()).shown).toBeGreaterThan(0);
-  expect((await seen()).strips).toBe(6);
+  const STRIPS = 6;
+
+  test("is made small before it shows, and not while it does", async ({ page }) => {
+    test.setTimeout(120_000);
+    const { drawn, strips } = await openPhoto(page);
+    await goTo(page, "0:01/00");
+    await expect.poll(strips).toBe(STRIPS);
+    expect(new Set(await drawn())).toEqual(new Set(["strip"]));
+    await goTo(page, "0:03/00");
+    await expect.poll(async () => (await drawn()).at(-1)).toBe("even");
+    expect(await drawn()).not.toContain("rough");
+    expect(await strips()).toBe(STRIPS);
+  });
+
+  /** Plays from one moment, and lets the browser read the photo once the clock says another. */
+  async function playInto(page: Page, picture: Frame, from: string, until: RegExp) {
+    await picture.evaluate(() => {
+      const { createImageBitmap } = window;
+      const read = new Promise<void>((resolve) => Object.assign(window, { read: resolve }));
+      window.createImageBitmap = (async (...rest: unknown[]) => {
+        await read;
+        return Reflect.apply(createImageBitmap, window, rest);
+      }) as typeof createImageBitmap;
+    });
+    await goTo(page, from);
+    await page.keyboard.press("Space");
+    const clock = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+    await expect(clock).toHaveText(until);
+    await picture.evaluate(() => (window as unknown as { read(): void }).read());
+  }
+
+  for (const [name, from, until] of [
+    ["that comes too late to be made small", "0:01/00", /^0:02/u],
+    ["that playing starts in the middle of", "0:05/00", /^0:06/u],
+  ] as const) {
+    test(`${name} is drawn all the same, and gets even while it shows`, async ({ page }) => {
+      test.setTimeout(120_000);
+      const { picture, drawn, strips } = await openPhoto(page);
+      await playInto(page, picture, from, until);
+      await expect.poll(async () => (await drawn()).at(-1)).toBe("even");
+      expect((await drawn())[0]).toBe("rough");
+      expect(await strips()).toBe(STRIPS);
+    });
+  }
+
+  test("that is not small yet is so once playing stops", async ({ page }) => {
+    test.setTimeout(120_000);
+    // So few frames that it stops at the one it is at, which is no news to the picture.
+    const { picture, drawn, strips } = await openPhoto(page, "2");
+    // Each strip waits for a timer then, which takes long enough to stop in between.
+    await picture.evaluate(() => void (window.requestAnimationFrame = () => 0));
+    await playInto(page, picture, "0:01/00", /^0:02/u);
+    await expect.poll(drawn, { intervals: [20] }).toContain("rough");
+    await page.keyboard.press("Space");
+    await expect.poll(async () => (await drawn()).at(-1)).toBe("even");
+    expect(await strips()).toBe(STRIPS);
+  });
 });
 
 test.describe("on a dense screen, where the preview is larger than the export", () => {

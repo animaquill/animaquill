@@ -78,8 +78,9 @@ class FakeSource implements FrameSource<FakeFrame> {
   /** Keyframes this far apart, where the test has any. */
   apart: number | undefined;
 
-  keyframeBefore(seconds: number): Promise<number | undefined> {
-    return Promise.resolve(this.apart && Math.floor(seconds / this.apart) * this.apart);
+  hasKeyframeBetween(after: number, until: number): Promise<boolean> {
+    const { apart } = this;
+    return Promise.resolve(apart !== undefined && Math.floor(until / apart) * apart > after);
   }
 
   samples(seconds: number): AsyncGenerator<FakeFrame, void, unknown> {
@@ -143,6 +144,14 @@ describe("reading a video", () => {
     source.apart = 40;
     expect((await cursor.at(3.5))?.timestamp).toBe(3.5);
     expect(source.reads).toHaveLength(2);
+  });
+
+  it("reads on where nobody can tell whether there is a keyframe on the way", async () => {
+    const { source, cursor } = setup();
+    Object.assign(source, { hasKeyframeBetween: undefined });
+    await cursor.at(0);
+    expect((await cursor.at(1.5))?.timestamp).toBe(1.5);
+    expect(source.reads).toHaveLength(1);
   });
 
   it("holds on to two frames, and to none once closed", async () => {

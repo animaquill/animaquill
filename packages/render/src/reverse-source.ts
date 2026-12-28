@@ -2,6 +2,7 @@ import { TIME_TOLERANCE } from "@animaquill/core/view";
 import { FramesFromStart } from "@animaquill/media/from-start";
 import { EncodedPacketSink, type InputVideoTrack } from "mediabunny";
 import type { VideoSample } from "mediabunny";
+import { REAL_KEYS, TIMES_ONLY } from "./key-frames.ts";
 import type { ReverseSource, Stretch } from "./reverse-reader.ts";
 
 /** A block starts in one stretch and often ends in the one before, which comes next. */
@@ -9,16 +10,6 @@ const KEEP_STRETCHES = 4;
 
 /** Frames are further apart than this, whatever a file says about how exact it is. */
 const MOST_ROUNDING = 0.0005;
-
-/** Only when frames start and which ones the file calls key frames: nothing of the pictures gets read. */
-const TIMES_ONLY = { metadataOnly: true };
-
-/**
- * Key frames that a decoder can start at, by what is in them. A file may call others by that name: in
- * an H.264 video with open GOPs, Chrome can only start at the first of them, so to read a few frames
- * in front of any other one takes decoding everything up to there.
- */
-export const REAL_KEYS = { verifyKeyPackets: true };
 
 /** Frames that decode along with each other, and up to where that is known. */
 interface KnownStretch {

@@ -1,6 +1,6 @@
 import type { RenderLayer } from "@animaquill/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FrameSource, TimedFrame } from "./cursor.ts";
+import { showsAt, type FrameSource, type TimedFrame } from "./cursor.ts";
 import { FrameLoop } from "./frame-loop.ts";
 import type { FrameTiming } from "./index.ts";
 import { SETTLE_MS } from "./patience.ts";
@@ -174,8 +174,7 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
     async draw(frame) {
       const { seconds } = frame;
       const showing = loop.showing(seconds);
-      const needed = [...showing, ...loop.upcoming(seconds)];
-      await reads.closeExcept(new Set(needed.map(({ id }) => id)));
+      await reads.closeExcept(new Set(loop.needed(seconds).map(({ id }) => id)));
       await Promise.all(
         showing.map(async (layer) => {
           if (frame.jumped) frame.givenUp = true;
@@ -187,7 +186,7 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
       return !frame.givenUp;
     },
     async prepare(layer, seconds) {
-      await reads.prepare(layer, "file", video, seconds);
+      if (!showsAt(layer, seconds)) await reads.prepare(layer, "file", video, seconds);
       return undefined;
     },
     giveUpFor: (seconds) => reads.giveUpFor(layers, seconds),
@@ -426,6 +425,29 @@ describe("clips that come up soon", () => {
     expect(await went()).toEqual(["photo two 2"]);
     expect(await went()).toEqual(["photo 2"]);
     expect(await went()).toEqual([]);
+  });
+
+  it("go on with what can wait once they show, also for one that somebody jumped into", async () => {
+    const photos = [layerOf("photo", 1, 3, 0), layerOf("photo two", 9, 12, 0)];
+    const went = getting(photos);
+    expect(await went(0)).toEqual(["photo", "photo 1"]);
+    expect(await went(1.1)).toEqual([]);
+    expect(await went()).toEqual(["photo", "photo 2"]);
+    expect(await went()).toEqual(["photo 3"]);
+    expect(await went(10)).toEqual([]);
+    expect(await went()).toEqual(["photo two", "photo two 1"]);
+    expect(await went()).toEqual(["photo two 2"]);
+    // Not a frame longer than that.
+    expect(await went(12.1)).toEqual([]);
+    expect(await went()).toEqual([]);
+  });
+
+  it("wait for what can wait of a clip that shows, which is less even for as long as that takes", async () => {
+    const photos = [layerOf("photo", 1, 3, 0), layerOf("photo two", 0, 0.9, 0)];
+    const went = getting(photos, { strips: 2 });
+    expect(await went(0.5)).toEqual(["photo two", "photo", "photo two 1"]);
+    expect(await went()).toEqual(["photo two 2"]);
+    expect(await went()).toEqual(["photo 1"]);
   });
 
   it("each get what can wait done, one after the other", async () => {

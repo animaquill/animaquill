@@ -12,6 +12,8 @@ export interface Picture {
    * shows it. That is many small steps. Each waits for its `turn`, which may put off the rest.
    */
   getReady?(scale: number, turn: () => Promise<boolean>): Promise<void>;
+  /** The same, drawn from as much of that as there is by now: less even, and nothing waits for it. */
+  readonly soFar?: Picture;
   close(): void;
 }
 

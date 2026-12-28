@@ -52,7 +52,10 @@ export interface FrameLoopParts {
    * not: it waits for nothing more, and nothing of it reaches the screen.
    */
   draw(frame: PendingFrame): Promise<boolean>;
-  /** Gets a clip that comes up soon ready to show, with the playhead at a moment. */
+  /**
+   * Gets a clip that comes up soon ready to show, with the playhead at a moment. One that shows
+   * already may have come too soon for what can wait.
+   */
   prepare(layer: RenderLayer, seconds: number): Promise<WhatCanWait | undefined>;
   /** Gives up reads that do not lead to a moment, see `VideoReads`. Says which clips gave up. */
   giveUpFor(seconds: number): readonly string[];
@@ -86,7 +89,7 @@ export class FrameLoop {
   #busy = false;
   #again = false;
   #preparing = false;
-  /** The place of a frame, until the clips that come up after it got ready. */
+  /** The place of a frame, until the clips it needs got ready. */
   #toPrepare: number | undefined;
   /** Frames given up since the last one that was drawn. */
   #abandoned = 0;
@@ -122,9 +125,10 @@ export class FrameLoop {
     return this.#parts.layers().filter((layer) => showsAt(layer, seconds));
   }
 
-  /** The clips that come up soon after a moment. */
-  upcoming(seconds: number): RenderLayer[] {
-    return this.#parts.layers().filter((layer) => comesUpAfter(layer, seconds));
+  /** The clips a moment needs: those showing at it first, and then those that come up soon after. */
+  needed(seconds: number): RenderLayer[] {
+    const comeUp = this.#parts.layers().filter((layer) => comesUpAfter(layer, seconds));
+    return [...this.showing(seconds), ...comeUp];
   }
 
   /** Reading to a place the playhead left is what keeps it from getting to where it is now. */
@@ -209,7 +213,7 @@ export class FrameLoop {
         later.delete(id);
         const isWanted = async () => {
           await this.#prepareClips(later);
-          return this.upcoming(this.#wanted).some((layer) => layer.id === id);
+          return this.needed(this.#wanted).some((layer) => layer.id === id);
         };
         await rest(isWanted).catch(notReady);
         await this.#prepareClips(later);
@@ -220,14 +224,14 @@ export class FrameLoop {
   }
 
   /**
-   * Sees to the clips that come up, unless nothing was drawn since the last time. A frame can mean
-   * that others come up now, or that the file of one is there that was not.
+   * Sees to the clips there are now, unless nothing was drawn since the last time. A frame can mean
+   * that others come up, or that the file of one is there that was not.
    */
   async #prepareClips(later: Map<string, WhatCanWait>): Promise<void> {
     while (this.#toPrepare !== undefined) {
       const seconds = this.#toPrepare;
       this.#toPrepare = undefined;
-      for (const layer of this.upcoming(seconds)) {
+      for (const layer of this.needed(seconds)) {
         const rest = await this.#parts.prepare(layer, seconds).catch(notReady);
         if (rest) later.set(layer.id, rest);
       }

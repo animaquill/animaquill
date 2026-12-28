@@ -76,8 +76,8 @@ export interface FrameSource<Frame extends TimedFrame> {
    * Mediabunny does this, which an `async function*` would not.
    */
   samples(seconds: number): AsyncGenerator<Frame, void, unknown>;
-  /** When the last keyframe at or before a moment is, which decoding can start at. */
-  keyframeBefore?(seconds: number): Promise<number | undefined>;
+  /** Whether there is a keyframe after one moment and up to another that decoding can start at. */
+  hasKeyframeBetween?(after: number, until: number): Promise<boolean>;
 }
 
 /** What finds the frames of a clip in its file. */
@@ -228,8 +228,7 @@ export class VideoCursor<Frame extends TimedFrame> implements FrameReader<Frame>
     const next = this.#next?.timestamp;
     if (next === undefined || seconds - next <= LOOK_AHEAD_SECONDS) return false;
     if (seconds - next > MAX_WALK_SECONDS) return true;
-    const keyframe = await this.#source.keyframeBefore?.(seconds);
-    return keyframe !== undefined && keyframe > next + TIME_TOLERANCE;
+    return (await this.#source.hasKeyframeBetween?.(next, seconds)) ?? false;
   }
 
   async #release(): Promise<void> {

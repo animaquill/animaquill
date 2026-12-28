@@ -39,18 +39,18 @@ export function imagePicture(
   kept?: KeptHalves,
 ): Picture {
   const drawable = drawableOf(bitmap);
-  const halvesOf = (halvings: number) =>
-    kept ? kept.of(halvings) : passing.of(drawable, halvings);
-  return {
+  const pictureOf = (halvesOf: (halvings: number) => Drawable): Picture => ({
     width: bitmap.width,
     height: bitmap.height,
     draw: (target, x, y, width, height) =>
       drawPart(target, drawable, halvesOf, { x, y, width, height }),
-    ...(kept && {
-      getReady: (scale: number, turn: () => Promise<boolean>) =>
-        kept.getReady(halvingsOf(scale, drawable), turn),
-    }),
     close,
+  });
+  if (!kept) return pictureOf((halvings) => passing.of(drawable, halvings));
+  return {
+    ...pictureOf((halvings) => kept.of(halvings)),
+    getReady: (scale, turn) => kept.getReady(halvingsOf(scale, drawable), turn),
+    soFar: pictureOf((halvings) => kept.soFar(halvings)),
   };
 }
 
