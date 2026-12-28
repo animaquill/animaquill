@@ -5,10 +5,14 @@ import { GiveUpTimer, type Wait } from "./patience.ts";
 import type { LayerRead } from "./slow-videos.ts";
 
 /**
- * What is left to do for a clip that could show already, only not as evenly. It asks again and again
- * whether there is time: nothing else waits for it. When it gets another try, it goes on from there.
+ * What is left to do for a clip that could show already, only not as evenly. Before each step it asks
+ * whether it is still wanted, which takes as long as others have something more urgent to do. When it
+ * gets another try, it goes on from there.
  */
-export type WhatCanWait = (isTime: () => boolean) => Promise<void>;
+export type WhatCanWait = (isWanted: () => Promise<boolean>) => Promise<void>;
+
+/** One that fails keeps no other one from getting ready. What is wrong with it shows once it does. */
+const notReady = (error: unknown): void => console.warn("A clip could not get ready", error);
 
 /** A frame on its way to the screen. */
 export class PendingFrame {
@@ -82,6 +86,8 @@ export class FrameLoop {
   #busy = false;
   #again = false;
   #preparing = false;
+  /** The place of a frame, until the clips that come up after it got ready. */
+  #toPrepare: number | undefined;
   /** Frames given up since the last one that was drawn. */
   #abandoned = 0;
   /** The place the last frame showed. Drawing a place again is not another frame of it. */
@@ -160,7 +166,10 @@ export class FrameLoop {
       }
       this.#patience.drew();
       // Getting ready for a place the playhead left would only be in the way.
-      if (!this.#preparing && !frame.jumped) this.#prepare(frame.seconds);
+      if (!frame.jumped) {
+        this.#toPrepare = frame.seconds;
+        void this.#prepareAll();
+      }
       const newPlace = painted && frame.seconds !== this.#lastPainted;
       if (newPlace) this.#lastPainted = frame.seconds;
       this.#parts.drew(
@@ -188,25 +197,38 @@ export class FrameLoop {
    * Opening a file and decoding up to a first frame takes longer than a frame may, so a clip does
    * that before it shows, and playing goes straight from one clip into the next.
    */
-  #prepare(seconds: number): void {
+  async #prepareAll(): Promise<void> {
+    if (this.#preparing) return;
     this.#preparing = true;
-    void this.#prepareAll(seconds)
-      .catch((error: unknown) => console.warn("A clip could not get ready", error))
-      .finally(() => {
-        this.#preparing = false;
-      });
+    try {
+      const later = new Map<string, WhatCanWait>();
+      await this.#prepareClips(later);
+      // More can come while this is under way, and gets its turn as well.
+      for (const [id, rest] of later) {
+        const isWanted = async () => {
+          await this.#prepareClips(later);
+          return this.upcoming(this.#wanted).some((layer) => layer.id === id);
+        };
+        await rest(isWanted).catch(notReady);
+        await this.#prepareClips(later);
+      }
+    } finally {
+      this.#preparing = false;
+    }
   }
 
-  async #prepareAll(seconds: number): Promise<void> {
-    const ready = new Set<string>();
-    const later: WhatCanWait[] = [];
-    for (const layer of this.upcoming(seconds)) {
-      const rest = await this.#parts.prepare(layer, seconds);
-      ready.add(layer.id);
-      if (rest) later.push(rest);
+  /**
+   * Sees to the clips that come up, unless nothing was drawn since the last time. A frame can mean
+   * that others come up now, or that the file of one is there that was not.
+   */
+  async #prepareClips(later: Map<string, WhatCanWait>): Promise<void> {
+    while (this.#toPrepare !== undefined) {
+      const seconds = this.#toPrepare;
+      this.#toPrepare = undefined;
+      for (const layer of this.upcoming(seconds)) {
+        const rest = await this.#parts.prepare(layer, seconds).catch(notReady);
+        if (rest && !later.has(layer.id)) later.set(layer.id, rest);
+      }
     }
-    // Time went on, or the playhead moved: the next frame gets the clips ready that come up there.
-    const isTime = () => this.upcoming(this.#wanted).every(({ id }) => ready.has(id));
-    for (const rest of later) await rest(isTime);
   }
 }

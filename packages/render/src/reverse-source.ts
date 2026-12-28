@@ -10,21 +10,28 @@ const KEEP_STRETCHES = 4;
 /** Frames are further apart than this, whatever a file says about how exact it is. */
 const MOST_ROUNDING = 0.0005;
 
-/** Only when frames start and which ones are key frames: nothing of the pictures gets read. */
+/** Only when frames start and which ones the file calls key frames: nothing of the pictures gets read. */
 const TIMES_ONLY = { metadataOnly: true };
 
 /**
- * A video of a file that starts at `start` on its own clock, to read backwards, see `startOf`.
- * `found` hears how many frames each stretch has that it comes by.
+ * Key frames that a decoder can start at, by what is in them. A file may call others by that name: in
+ * an H.264 video with open GOPs, Chrome can only start at the first of them, so to read a few frames
+ * in front of any other one takes decoding everything up to there.
  */
-export function reverseSourceOf(
-  track: InputVideoTrack,
-  start: number,
-  found?: (frames: number) => void,
-): ReverseSource<VideoSample> {
+const REAL_KEYS = { verifyKeyPackets: true };
+
+/** Frames that decode along with each other, and up to where that is known. */
+interface KnownStretch {
+  readonly from: number;
+  readonly to: number;
+  readonly times: Stretch;
+}
+
+/** A video of a file that starts at `start` on its own clock, to read backwards, see `startOf`. */
+export function reverseSourceOf(track: InputVideoTrack, start: number): ReverseSource<VideoSample> {
   const packets = new EncodedPacketSink(track);
   const sink = new FramesFromStart(track, start);
-  const stretches = new Map<number, Stretch>();
+  let known: readonly KnownStretch[] = [];
   let first: Promise<number | undefined> | undefined;
   return {
     async rounding() {
@@ -33,36 +40,34 @@ export function reverseSourceOf(
     },
     first() {
       first ??= packets
-        .getFirstKeyPacket(TIMES_ONLY)
+        .getFirstKeyPacket(REAL_KEYS)
         .then((packet) => (packet ? packet.timestamp - start : undefined));
       return first;
     },
     async stretchBefore(seconds) {
-      const key = await packets.getKeyPacket(seconds + start - 2 * TIME_TOLERANCE, TIMES_ONLY);
+      const moment = seconds + start - 2 * TIME_TOLERANCE;
+      const there = known.find(({ from, to }) => from <= moment && moment < to);
+      if (there) return there.times;
+      const key = await packets.getKeyPacket(moment, REAL_KEYS);
       if (!key) return undefined;
-      const known = stretches.get(key.timestamp);
-      if (known) return known;
+      const from = key.timestamp;
+      let to = Number.POSITIVE_INFINITY;
       const times: number[] = [];
-      let next: number | undefined;
       const following = packets.packets(key, undefined, TIMES_ONLY);
       try {
         for await (const { timestamp, type } of following) {
-          if (next !== undefined && timestamp >= next) break;
-          if (type === "key" && timestamp > key.timestamp) next = timestamp;
+          if (timestamp >= to) break;
+          // None of those before the moment is a real one. Whether this one is nobody has to know.
+          if (type === "key" && timestamp > moment) to = timestamp;
           // Frames after a key frame that show before it belong to the stretch before.
-          else if (timestamp >= key.timestamp) times.push(timestamp);
+          else if (timestamp >= from) times.push(timestamp);
         }
       } finally {
         await following.return();
       }
-      times.sort((a, b) => a - b);
-      const stretch = times.map((time) => time - start);
-      stretches.set(key.timestamp, stretch);
-      found?.(stretch.length);
-      for (const old of stretches.keys()) {
-        if (stretches.size <= KEEP_STRETCHES) break;
-        stretches.delete(old);
-      }
+      const stretch = times.toSorted((a, b) => a - b).map((time) => time - start);
+      const others = known.filter((other) => other.from !== from).slice(0, KEEP_STRETCHES - 1);
+      known = [{ from, to, times: stretch }, ...others];
       return stretch;
     },
     // Not `samples(from, to)`, which only stops once a frame after the end is there: that is ten or so

@@ -194,8 +194,10 @@ type Size = Pick<RenderPlan, "width" | "height">;
 /** The frames of a video, for reading both ways. */
 interface VideoFrames extends TwoWaySource<VideoSample> {
   readonly backwards: () => ReverseSource<VideoSample>;
-  /** The most frames that were seen from one key frame up to the next, so far. */
+  /** The most frames there are from one key frame up to the next, once `measured` looked at that. */
   readonly longest: number;
+  /** Looks how far apart key frames are, once: around the first place that somebody asks for. */
+  measured(seconds: number): Promise<void>;
   /** As they are in the file, which for a smaller copy that stands in is less than what shows. */
   readonly width: number;
   readonly height: number;
@@ -384,19 +386,27 @@ async function openVideo(
     const start = await startOf(input);
     const sink = new FramesFromStart(track, start);
     const packets = new EncodedPacketSink(track);
-    let backwards: ReverseSource<VideoSample> | undefined;
+    let reversed: ReverseSource<VideoSample> | undefined;
+    const backwards = () => (reversed ??= reverseSourceOf(track, start));
     let longest = 0;
+    let measuring: Promise<void> | undefined;
+    const measure = async (seconds: number) => {
+      const here = await backwards().stretchBefore(seconds);
+      // The last one of a file is often cut short, so the one before it counts as well.
+      const [from] = here ?? [];
+      const before = from === undefined ? undefined : await backwards().stretchBefore(from);
+      longest = Math.max(here?.length ?? 0, before?.length ?? 0);
+    };
     const source: VideoFrames = {
       width,
       height,
       standsFor,
-      backwards: () =>
-        (backwards ??= reverseSourceOf(track, start, (frames) => {
-          longest = Math.max(longest, frames);
-        })),
+      backwards,
       get longest() {
         return longest;
       },
+      // What is wrong with the file shows where a frame of it is read.
+      measured: (seconds) => (measuring ??= measure(seconds).catch(() => {})),
       samples: (seconds) => sink.samples(seconds),
       keyframeBefore: async (seconds) => {
         const key = await packets.getKeyPacket(seconds + start, { metadataOnly: true });
@@ -603,19 +613,16 @@ async function pictureOf(
 
 /**
  * How far apart the key frames of a video are has to be known before the first of its frames is read
- * backwards: how large those are kept goes by it, see `keptCopyOf`.
+ * backwards: how large those are kept goes by it, see `keptCopyOf`. It stays at that, whatever comes
+ * later in the file: another size starts the reading over, in the middle of playing.
  */
 async function measureKeyFrames(
   layer: RenderLayer,
   source: VideoFrames,
   seconds: number,
 ): Promise<void> {
-  if (source.longest > 0 || loop.exporting || !isTurned(layer) || standsStill(layer)) return;
-  // What is wrong with the file shows where the frame is read.
-  await source
-    .backwards()
-    .stretchBefore(fileTimeOf(layer, seconds))
-    .catch(() => {});
+  if (loop.exporting || !isTurned(layer) || standsStill(layer)) return;
+  await source.measured(fileTimeOf(layer, seconds));
 }
 
 /**
@@ -655,7 +662,7 @@ async function getReady(layer: RenderLayer, seconds: number): Promise<WhatCanWai
   if (source.kind === "image") {
     const picture = await imagePictureOf(layer, source.file, file, seconds);
     picture?.close();
-    return picture?.getReady && ((isTime) => shrinkAhead(layer, picture, isTime));
+    return picture?.getReady && ((isWanted) => shrinkAhead(layer, picture, isWanted));
   }
   const video = await videoOf(source.file, file);
   if (!video) return undefined;
@@ -668,14 +675,14 @@ async function getReady(layer: RenderLayer, seconds: number): Promise<WhatCanWai
 async function shrinkAhead(
   layer: RenderLayer,
   photo: Picture,
-  isTime: () => boolean,
+  isWanted: () => Promise<boolean>,
 ): Promise<void> {
   if (!plan) return;
   const { still, moving } = sizesOf(plan);
   const scale = leastScaleOf(layer, photo, plan, [still, moving]);
   await photo.getReady?.(scale, async () => {
     await refreshed();
-    return isTime();
+    return isWanted();
   });
 }
 

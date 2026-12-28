@@ -38,8 +38,11 @@ const MOST_PAST = 8;
 /** and never more than this part of the room, because the blocks get smaller by them. */
 const PAST_PART = 1 / 16;
 
-/** Who stays at a place may play from there. Where less than this is left to show, more gets read, */
-const SECONDS_TO_GO_ON = 0.5;
+/**
+ * Who stays at a place may play from there. Where less than this is left to show, more gets read:
+ * decoding a stretch can take that long, as from one key frame to the next it often is ten seconds,
+ */
+const SECONDS_TO_GO_ON = 2;
 /** but only once they stayed for so long: the frame that was asked for comes first. */
 const CALM_MS = 150;
 /** So many frames are read ahead in one go, even where key frames are closer to each other. */
@@ -63,6 +66,8 @@ interface Block<Frame> {
   readonly frames: Frame[];
   /** Nothing comes before it in the file. */
   first: boolean;
+  /** Its first frames had to make room, so they have to be read again for whoever gets there. */
+  cut: boolean;
   done: boolean;
   stopped: boolean;
   /** Somebody waits for its last frame, which matters more than keeping its first ones. */
@@ -80,8 +85,11 @@ interface Reach {
   readonly after?: number;
 }
 
-const bottomOf = <Frame extends TimedFrame>({ frames, from }: Block<Frame>) =>
-  frames[0]?.timestamp ?? from;
+/** Down to where nothing is left to read. What never came out of the decoder would not come later. */
+const bottomOf = <Frame extends TimedFrame>({ frames, from, to, cut }: Block<Frame>) =>
+  cut ? (frames[0]?.timestamp ?? to) : from;
+
+const isAtStart = ({ first, cut }: Block<unknown>) => first && !cut;
 
 /**
  * Reads a video backwards. What shows at a moment is the last frame that starts *before* it, not at
@@ -256,9 +264,9 @@ export class ReverseReader<
         return frame;
       }
       // All of it is used up. Frames that were in the plan and never came are not waited for again.
-      if (block.first && block.frames.length === 0) return undefined;
+      const isFirst = isAtStart(block);
+      if (isFirst && block.frames.length === 0) return undefined;
       moment = Math.min(moment, bottomOf(block));
-      const { first: isFirst } = block;
       this.#passBy(block, 0);
       this.#stop(block);
       if (isFirst) return undefined;
@@ -309,9 +317,7 @@ export class ReverseReader<
       return;
     }
     const [block, another] = this.#blocks;
-    if (!block || another) return;
-    const isShort = block.frames.length <= SPARE || block.to - bottomOf(block) < SECONDS_TO_GO_ON;
-    if (!isShort) return;
+    if (!block || another || block.to - bottomOf(block) >= SECONDS_TO_GO_ON) return;
     this.#calm ??= setTimeout(() => {
       this.#calm = undefined;
       this.#readBefore();
@@ -326,7 +332,7 @@ export class ReverseReader<
   /** Starts on the block before the ones there are. */
   #readBefore(): void {
     const last = this.#blocks.at(-1);
-    if (!last?.done || last.first) return;
+    if (!last?.done || isAtStart(last)) return;
     const to = bottomOf(last);
     if (to === this.#failedAhead) return;
     this.#read(to, { most: Math.max(this.#share.held, LEAST_AHEAD) });
@@ -338,6 +344,7 @@ export class ReverseReader<
       from: Number.NEGATIVE_INFINITY,
       frames: [],
       first: false,
+      cut: false,
       done: false,
       stopped: false,
       wanted: false,
@@ -401,11 +408,14 @@ export class ReverseReader<
     block.first = first !== undefined && block.from <= first + TIME_TOLERANCE;
     const samples = this.#source.samples(plan.times);
     let last = Number.NEGATIVE_INFINITY;
+    /** How many are still to come. */
+    let left = plan.times.length;
     block.end = () => void samples.return();
     try {
       for (;;) {
         const { value: sample, done } = await samples.next();
         if (done) break;
+        left -= 1;
         if (!sample) continue;
         try {
           const { timestamp } = sample;
@@ -413,6 +423,13 @@ export class ReverseReader<
           const isNew = timestamp > last + TIME_TOLERANCE;
           if (!isNew || timestamp < block.from - TIME_TOLERANCE) continue;
           last = timestamp;
+          // There is less room than when it was planned, as where copies turn out larger than thought.
+          // This one would have to go again before the last one is there, so it does not even get one.
+          if (left >= Math.max(this.#share.room - SPARE, 1)) {
+            block.cut = true;
+            while (this.#shorten(block));
+            continue;
+          }
           await this.#keep(block, sample);
         } finally {
           sample.close();
@@ -429,11 +446,9 @@ export class ReverseReader<
 
   async #keep(block: Block<Frame>, sample: Sample): Promise<void> {
     while (!block.stopped && this.#share.held >= this.#share.room) {
-      if (block.wanted && this.#forget()) continue;
-      const lowest = block.wanted ? block.frames.shift() : undefined;
       // Its own first ones make room: the last one is what somebody waits for.
-      if (lowest) this.#drop(lowest, block);
-      else await new Promise<void>((resolve) => (this.#wake = resolve));
+      if (block.wanted && (this.#forget() || this.#shorten(block))) continue;
+      await new Promise<void>((resolve) => (this.#wake = resolve));
     }
     if (block.stopped) return;
     this.#share.keep();
@@ -442,6 +457,7 @@ export class ReverseReader<
       frame = await this.#copy(sample);
     } catch (error) {
       this.#share.letGo();
+      this.#wake?.();
       throw error;
     }
     if (block.stopped) {
@@ -461,19 +477,25 @@ export class ReverseReader<
       const block = this.#blocks.at(-1);
       // The frame that shows stays, whatever there is room for.
       if (!block || (block === this.#blocks[0] && block.frames.length <= 1)) break;
-      const lowest = block.frames.shift();
-      if (lowest) this.#drop(lowest, block);
+      this.#shorten(block);
       // Without any it would pass for one that is used up, and its frames would never show.
       if (block.frames.length === 0) this.#stop(block);
     }
     this.#wake?.();
   }
 
-  #drop(frame: Frame, from?: Block<Frame>): void {
+  /** Lets go of the first frame of a block. Says whether there was one. */
+  #shorten(block: Block<Frame>): boolean {
+    const frame = block.frames.shift();
+    if (!frame) return false;
+    block.cut = true;
+    this.#drop(frame);
+    return true;
+  }
+
+  #drop(frame: Frame): void {
     frame.close();
     this.#share.letGo();
-    // It has to be read again, so its block does not reach the start of the file any more.
-    if (from) from.first = false;
     this.#wake?.();
   }
 

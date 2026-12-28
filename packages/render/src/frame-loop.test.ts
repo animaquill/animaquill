@@ -334,7 +334,8 @@ describe("a computer that takes longer over a frame than it lasts", () => {
 });
 
 describe("clips that come up soon", () => {
-  function getting(layers: readonly RenderLayer[]) {
+  /** Photos have so many strips to do that can wait, and one that is broken never gets ready. */
+  function getting(layers: readonly RenderLayer[], strips = 100) {
     const did: string[] = [];
     let step: () => void = () => {};
     const loop = new FrameLoop({
@@ -342,9 +343,10 @@ describe("clips that come up soon", () => {
       draw: async () => true,
       async prepare({ id }) {
         did.push(id);
+        if (id === "broken") throw new Error("Broken");
         if (!id.startsWith("photo")) return undefined;
-        return async (isTime) => {
-          for (let strip = 1; isTime(); strip += 1) {
+        return async (isWanted) => {
+          for (let strip = 1; strip <= strips && (await isWanted()); strip += 1) {
             did.push(`${id} ${strip}`);
             await new Promise<void>((resolve) => (step = resolve));
           }
@@ -379,12 +381,43 @@ describe("clips that come up soon", () => {
   it("come before what can wait, also when they come up while it gets done", async () => {
     const went = getting([layerOf("photo", 1, 3, 0), layerOf("video", 2, 3, 0)]);
     expect(await went(0)).toEqual(["photo", "photo 1"]);
+    // Seen to again, as the file of one may only be there by now.
     expect(await went(0.4)).toEqual([]);
-    expect(await went()).toEqual(["photo 2"]);
-    // The video comes up. What is under way stops at its next step, and the next frame sees to both.
+    expect(await went()).toEqual(["photo", "photo 2"]);
     expect(await went(0.6)).toEqual([]);
+    expect(await went()).toEqual(["photo", "video", "photo 3"]);
+    expect(await went()).toEqual(["photo 4"]);
+  });
+
+  it("get ready where somebody jumps to, without another frame, whatever was under way", async () => {
+    for (const strips of [100, 1]) {
+      const went = getting([layerOf("photo", 1, 3, 0), layerOf("video", 9, 3, 0)], strips);
+      expect(await went(0)).toEqual(["photo", "photo 1"]);
+      expect(await went(8)).toEqual([]);
+      expect(await went()).toEqual(["video"]);
+      // Nobody waits for the photo any more.
+      expect(await went()).toEqual([]);
+      expect(await went(0.2)).toEqual(["photo", "photo 1"]);
+    }
+  });
+
+  it("each get what can wait done, one after the other", async () => {
+    const photos = [layerOf("photo", 1, 3, 0), layerOf("photo two", 1.6, 3, 0)];
+    const went = getting(photos, 1);
+    expect(await went(0)).toEqual(["photo", "photo 1"]);
+    expect(await went(0.2)).toEqual([]);
+    expect(await went()).toEqual(["photo", "photo two", "photo two 1"]);
     expect(await went()).toEqual([]);
-    expect(await went(0.63)).toEqual(["photo", "video", "photo 1"]);
+  });
+
+  it("get ready also after one that cannot", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const layers = ["broken", "photo", "video"].map((id) => layerOf(id, 1, 3, 0));
+    const went = getting(layers);
+    expect(await went(0)).toEqual(["broken", "photo", "video", "photo 1"]);
+    expect(await went()).toEqual(["photo 2"]);
+    expect(warned).toHaveBeenCalledTimes(1);
+    warned.mockRestore();
   });
 });
 

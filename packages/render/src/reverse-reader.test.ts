@@ -53,6 +53,7 @@ class FakeVideo implements ReverseSource<Handle> {
   mostCopies = 0;
   decoded = 0;
   reads = 0;
+  copies = 0;
   failing: Error | undefined;
   off = 0;
 
@@ -89,6 +90,8 @@ class FakeVideo implements ReverseSource<Handle> {
     let out: number | undefined;
     let ended = false;
     this.reads += 1;
+    // Otherwise a test about a question that never gets its answer would not end either.
+    if (this.reads > 5000) throw new Error("It reads without end");
     this.decoders += 1;
     this.mostDecoders = Math.max(this.mostDecoders, this.decoders);
     const end = () => {
@@ -126,6 +129,7 @@ class FakeVideo implements ReverseSource<Handle> {
     const { timestamp } = sample;
     await Promise.resolve();
     if (sample.closed) throw new Error("Copied a closed frame");
+    this.copies += 1;
     const copy = new Copy(timestamp, this.copiesOpen, this.bytes(this.times.indexOf(timestamp)));
     this.mostCopies = Math.max(this.mostCopies, this.copiesOpen.size);
     return copy;
@@ -247,6 +251,26 @@ describe("reading a video backwards", () => {
     expect(await reader.at(1 / FPS)).toBeUndefined();
     await reader.close();
     expect(video.open).toBe(0);
+  });
+
+  it("goes on where the frame of a small step the other way never comes", async () => {
+    for (const gop of [30, 60, 250]) {
+      for (const room of [1, 5, 20, 32, 129, 500]) {
+        const lost = 2 * gop;
+        for (const missing of [new Set([lost]), new Set([lost - 1, lost, lost + 1])]) {
+          const video = new FakeVideo({ gop, missing });
+          const reader = readerOf(video, new FrameBudget(room * SIZE));
+          expect((await reader.at((lost - 5) / FPS))?.timestamp).toBe((lost - 6) / FPS);
+          const frame = await reader.at((lost + 0.5) / FPS);
+          expect(frame?.timestamp, `every ${gop}, room for ${room}`).toBe(
+            (lost - (missing.size > 1 ? 2 : 1)) / FPS,
+          );
+          expect(video.reads).toBeLessThan(6);
+          await reader.close();
+          expect(video.open).toBe(0);
+        }
+      }
+    }
   });
 
   it("finds its place when it jumps and turns around, and gives everything back", async () => {
@@ -404,30 +428,36 @@ describe("how much of a video is read at a time", () => {
     ] as const) {
       const { video, reader } = read(gop);
       await reader.at(715 / FPS);
-      await looks();
+      await vi.advanceTimersByTimeAsync(100);
       expect([gop, video.decoded]).toEqual([gop, own]);
       await reader.close();
     }
   });
 
-  it("gets more where little is left, once somebody stays", async () => {
-    for (const [gop, left] of [
-      [1, 1],
-      [15, 1],
-      [30, 1],
-      [30, 10],
+  it("gets more where little is left to go on with, once somebody stays", async () => {
+    for (const [gop, left, more] of [
+      [1, 1, 30],
+      [15, 1, 30],
+      [30, 1, 30],
+      [30, 29, 30],
+      // One stretch, or two where they are as many as there are already.
+      [60, 59, 60],
+      [250, 59, 250],
+      // This takes longer to play than the next one takes to decode.
+      [250, 61, 0],
     ] as const) {
       const { video, reader } = read(gop);
-      // A key frame starts at 690.
-      await reader.at((690 + left) / FPS);
+      const key = 750 - (750 % gop);
+      await reader.at((key + left) / FPS);
       await vi.advanceTimersByTimeAsync(100);
-      expect([gop, video.decoded]).toEqual([gop, left]);
+      expect([gop, left, video.decoded]).toEqual([gop, left, left]);
       await looks();
-      expect([gop, video.decoded, video.reads]).toEqual([gop, left + 30, 2]);
+      expect([gop, left, video.decoded]).toEqual([gop, left, left + more]);
+      expect(video.reads).toBe(more > 0 ? 2 : 1);
       expect(reader.takeCold()).toBe(true);
-      for (let index = 689 + left; index > 0; index -= 1) await reader.at(index / FPS);
+      for (let index = key + left - 1; index > 0; index -= 1) await reader.at(index / FPS);
       expect(reader.takeCold()).toBe(false);
-      expect([gop, video.decoded]).toEqual([gop, 690 + left]);
+      expect([gop, left, video.decoded]).toEqual([gop, left, key + left]);
       await reader.close();
     }
   });
@@ -560,6 +590,47 @@ describe("the memory of frames that are kept", () => {
     }
     await reader.close();
     expect(video.open).toBe(0);
+  });
+
+  it("copies no frame that has no room anyway, where they are larger than thought", async () => {
+    for (const [room, times] of [
+      [500, 5],
+      [100, 4],
+      [40, 30],
+      [40, 100],
+    ] as const) {
+      const video = new FakeVideo({ gop: 250, bytes: () => times * SIZE });
+      const budget = new FrameBudget(room * SIZE);
+      const reader = readerOf(video, budget);
+      const fits = Math.max(Math.floor(room / times), 1);
+      expect((await reader.at(495 / FPS))?.timestamp).toBe(494 / FPS);
+      // One to see how large they are.
+      expect(video.copies).toBeLessThanOrEqual(fits + 1);
+      expect(video.decoded).toBe(245);
+      // And none is left out, down to the first one of the file.
+      for (let index = 494; index > 0; index -= 1) {
+        expect((await reader.at(index / FPS))?.timestamp).toBe((index - 1) / FPS);
+        expect(budget.held).toBeLessThanOrEqual(Math.max(budget.limit, times * SIZE));
+      }
+      await reader.close();
+      expect(video.open).toBe(0);
+    }
+  });
+
+  it("reads the start of the file again where that had to make room", async () => {
+    for (const larger of [1, 5]) {
+      const video = new FakeVideo({ gop: 100, count: 100, bytes: () => larger * SIZE });
+      const budget = new FrameBudget(200 * SIZE);
+      const reader = readerOf(video, budget);
+      expect((await reader.at(100 / FPS))?.timestamp).toBe(99 / FPS);
+      const shares = [1, 2, 3].map(() => budget.join(SIZE, () => {}));
+      for (let index = 99; index > 0; index -= 1) {
+        expect((await reader.at(index / FPS))?.timestamp).toBe((index - 1) / FPS);
+      }
+      for (const share of shares) share.leave();
+      await reader.close();
+      expect(video.open).toBe(0);
+    }
   });
 
   it("holds one frame where not even that fits", async () => {
