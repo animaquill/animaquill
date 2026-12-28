@@ -197,6 +197,14 @@ export const BARS = Array.from(
 export const numberOf = (bars: readonly number[] | undefined) =>
   !bars ? -1 : bars.reduce((sum, level, bit) => sum + (level > 128 ? 1 << bit : 0), 0);
 
+/** The same for the files in `fixtures/numbered`: nine bars, the first one the highest. */
+export const FIXTURE_BARS = Array.from(
+  { length: 9 },
+  (_, bit) => [Math.round(((bit + 0.5) * 640) / 9), 180] as const,
+);
+export const fixtureNumber = (bars: readonly number[]) =>
+  bars.reduce((sum, level) => sum * 2 + (level > 127 ? 1 : 0), 0);
+
 /** How bright the preview is at these places of a picture of 640 × 360, if there is one yet. */
 export const levelsInPreview = async (page: Page, places: readonly (readonly [number, number])[]) =>
   (await compositor(page)).evaluate((wanted) => {

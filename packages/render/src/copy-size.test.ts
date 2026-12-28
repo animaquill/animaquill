@@ -118,16 +118,20 @@ describe("the size of the frames that are kept", () => {
 describe("a frame that was copied for another size", () => {
   const quick = { ...small, quick: true, most: 0 };
   const careful = { ...small, quick: false, most: 0 };
-  const frame = (displayWidth: number, rough?: boolean) => ({
+  const frame = (displayWidth: number, rough = false) => ({
     displayWidth,
-    ...(rough !== undefined && { rough }),
+    rough,
+    standsFor: VIDEO,
   });
 
   it("will do where it is as large as they are now, or larger", () => {
     expect(isGoodEnoughFor(frame(480), careful)).toBe(true);
-    // One of the decoder is as large as the video.
-    expect(isGoodEnoughFor(frame(1920), careful)).toBe(true);
+    expect(isGoodEnoughFor(frame(960), careful)).toBe(true);
     expect(isGoodEnoughFor(frame(479), careful)).toBe(false);
+  });
+
+  it("will do as the decoder gave it, though some of a file can be smaller than it says", () => {
+    expect(isGoodEnoughFor({ displayWidth: 320 }, careful)).toBe(true);
   });
 
   it("will not do for a picture that stands still when it was shrunk quickly", () => {

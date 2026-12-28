@@ -104,12 +104,13 @@ export const isSameCopy = (a: KeptCopy, b: KeptCopy): boolean =>
 
 /**
  * Whether a frame that was copied for another size will do where they are kept like this now. One that
- * was shrunk quickly is not for a picture that stands still, though it is as large.
+ * was shrunk quickly is not for a picture that stands still, though it is as large. And of one that
+ * stayed as the decoder gave it there is none better, also where it is smaller than the file says.
  */
 export const isGoodEnoughFor = (
-  { displayWidth, rough }: Pick<CopiedFrame, "displayWidth" | "rough">,
-  { width, quick }: KeptCopy,
-): boolean => displayWidth >= width && (quick || !rough);
+  { displayWidth, rough, standsFor }: Pick<CopiedFrame, "displayWidth" | "rough" | "standsFor">,
+  { width, quick }: Pick<KeptCopy, "width" | "quick">,
+): boolean => !standsFor || (displayWidth >= width && (quick || !rough));
 
 /** How many clips that play backwards may be read while this one is, along with it. */
 function readAlongWith(layer: RenderLayer, plan: RenderPlan): number {

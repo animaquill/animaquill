@@ -145,6 +145,9 @@ export class ReverseReader<
   /** Reads ahead for somebody who stays. */
   #calm: ReturnType<typeof setTimeout> | undefined;
   #last: number | undefined;
+  /** When the first frame of the file starts, and how far its times may be off, once it said so. */
+  #first = Number.NEGATIVE_INFINITY;
+  #rounding = 0;
   /** How often in a row it went a little further back. */
   #steps = 0;
   #cold = false;
@@ -201,10 +204,11 @@ export class ReverseReader<
   giveUpUnlessLeadsTo(seconds: number | undefined): boolean {
     if (this.#asked === 0) return false;
     if (seconds !== undefined) {
+      const [moment, aim] = [this.#momentOf(seconds), this.#momentOf(this.#aim)];
       const block = this.#blocks.at(-1);
-      const to = block?.to ?? this.#aim;
-      const from = block && Number.isFinite(block.from) ? block.from : this.#aim - NEAR_SECONDS;
-      if (seconds > from + TIME_TOLERANCE && seconds <= to + TIME_TOLERANCE) return false;
+      const to = block?.to ?? aim;
+      const from = block && Number.isFinite(block.from) ? block.from : aim - NEAR_SECONDS;
+      if (moment > from + TIME_TOLERANCE && moment <= to + TIME_TOLERANCE) return false;
     }
     this.#giveUp();
     return true;
@@ -229,12 +233,21 @@ export class ReverseReader<
     if (block && !block.done) this.#stop(block);
   }
 
+  /**
+   * The moment that the frame for this one is the last before. One that starts a hair before this one,
+   * where the file rounded it down, is the one at it. And before the first there is nothing to show
+   * but that one.
+   */
+  #momentOf(seconds: number): number {
+    return Math.max(seconds - this.#rounding, this.#first + 2 * TIME_TOLERANCE);
+  }
+
   async #moveTo(seconds: number, round: number): Promise<Frame | undefined> {
     const first = await this.#source.first();
     if (first === undefined) return undefined;
-    // Before the first frame there is nothing to show but that one.
-    // One that starts a hair before the moment, where the file rounded it down, is the one at it.
-    let moment = Math.max(seconds - (await this.#source.rounding()), first + 2 * TIME_TOLERANCE);
+    this.#first = first;
+    this.#rounding = await this.#source.rounding();
+    let moment = this.#momentOf(seconds);
     const further = this.#last !== undefined && moment < this.#last - TIME_TOLERANCE;
     if (further) this.#steps += 1;
     else if (moment !== this.#last) this.#steps = 0;

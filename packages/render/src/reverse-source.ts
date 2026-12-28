@@ -18,7 +18,7 @@ const TIMES_ONLY = { metadataOnly: true };
  * an H.264 video with open GOPs, Chrome can only start at the first of them, so to read a few frames
  * in front of any other one takes decoding everything up to there.
  */
-const REAL_KEYS = { verifyKeyPackets: true };
+export const REAL_KEYS = { verifyKeyPackets: true };
 
 /** Frames that decode along with each other, and up to where that is known. */
 interface KnownStretch {

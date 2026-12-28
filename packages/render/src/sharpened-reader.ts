@@ -9,7 +9,7 @@ export interface Sharpening<Sample extends TimedFrame, Frame extends TimedFrame>
    * frame would take a decoder from those that show.
    */
   isSeen(): boolean;
-  /** How large it has to be now, by a name, or nothing where the one it has is as large as it shows. */
+  /** How large it has to be now, by a name, or nothing where the one it has is as sharp as that. */
   wanted(frame: Frame): string | undefined;
   readonly source: Pick<ReverseSource<Sample>, "samples">;
   copy(sample: Sample): Frame | Promise<Frame>;

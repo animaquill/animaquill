@@ -335,8 +335,9 @@ describe("a computer that takes longer over a frame than it lasts", () => {
 
 describe("clips that come up soon", () => {
   /** Photos have so many strips to do that can wait, and one that is broken never gets ready. */
-  function getting(layers: readonly RenderLayer[], strips = 100) {
+  function getting(layers: readonly RenderLayer[], needs = { strips: 100 }) {
     const did: string[] = [];
+    const made = new Map<string, number>();
     let step: () => void = () => {};
     const loop = new FrameLoop({
       layers: () => layers,
@@ -345,9 +346,12 @@ describe("clips that come up soon", () => {
         did.push(id);
         if (id === "broken") throw new Error("Broken");
         if (!id.startsWith("photo")) return undefined;
+        const { strips } = needs;
         return async (isWanted) => {
-          for (let strip = 1; strip <= strips && (await isWanted()); strip += 1) {
-            did.push(`${id} ${strip}`);
+          const count = () => made.get(id) ?? 0;
+          while (count() < strips && (await isWanted())) {
+            made.set(id, count() + 1);
+            did.push(`${id} ${count()}`);
             await new Promise<void>((resolve) => (step = resolve));
           }
         };
@@ -391,19 +395,42 @@ describe("clips that come up soon", () => {
 
   it("get ready where somebody jumps to, without another frame, whatever was under way", async () => {
     for (const strips of [100, 1]) {
-      const went = getting([layerOf("photo", 1, 3, 0), layerOf("video", 9, 3, 0)], strips);
+      const went = getting([layerOf("photo", 1, 3, 0), layerOf("video", 9, 3, 0)], { strips });
       expect(await went(0)).toEqual(["photo", "photo 1"]);
       expect(await went(8)).toEqual([]);
       expect(await went()).toEqual(["video"]);
       // Nobody waits for the photo any more.
       expect(await went()).toEqual([]);
-      expect(await went(0.2)).toEqual(["photo", "photo 1"]);
+      expect(await went(0.2)).toEqual(["photo", ...(strips > 1 ? ["photo 2"] : [])]);
     }
+  });
+
+  it("go on with what can wait where they come up again while others are at it", async () => {
+    const went = getting([layerOf("photo", 1, 3, 0), layerOf("photo two", 9, 3, 0)]);
+    expect(await went(0)).toEqual(["photo", "photo 1"]);
+    expect(await went(8)).toEqual([]);
+    expect(await went()).toEqual(["photo two", "photo two 1"]);
+    expect(await went(0.2)).toEqual([]);
+    expect(await went()).toEqual(["photo", "photo 2"]);
+    expect(await went()).toEqual(["photo 3"]);
+  });
+
+  it("get done what they need by then, as with a panel that got smaller", async () => {
+    const needs = { strips: 1 };
+    const went = getting([layerOf("photo", 1, 3, 0), layerOf("photo two", 1.2, 3, 0)], needs);
+    expect(await went(0)).toEqual(["photo", "photo two", "photo 1"]);
+    needs.strips = 2;
+    expect(await went(0.1)).toEqual([]);
+    // The one that waits for its turn, and the one that had it.
+    expect(await went()).toEqual(["photo", "photo two", "photo two 1"]);
+    expect(await went()).toEqual(["photo two 2"]);
+    expect(await went()).toEqual(["photo 2"]);
+    expect(await went()).toEqual([]);
   });
 
   it("each get what can wait done, one after the other", async () => {
     const photos = [layerOf("photo", 1, 3, 0), layerOf("photo two", 1.6, 3, 0)];
-    const went = getting(photos, 1);
+    const went = getting(photos, { strips: 1 });
     expect(await went(0)).toEqual(["photo", "photo 1"]);
     expect(await went(0.2)).toEqual([]);
     expect(await went()).toEqual(["photo", "photo two", "photo two 1"]);

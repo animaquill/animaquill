@@ -205,6 +205,8 @@ export class FrameLoop {
       await this.#prepareClips(later);
       // More can come while this is under way, and gets its turn as well.
       for (const [id, rest] of later) {
+        // Asked for again from here on, it gets another turn: its picture can be another one by then.
+        later.delete(id);
         const isWanted = async () => {
           await this.#prepareClips(later);
           return this.upcoming(this.#wanted).some((layer) => layer.id === id);
@@ -227,7 +229,7 @@ export class FrameLoop {
       this.#toPrepare = undefined;
       for (const layer of this.upcoming(seconds)) {
         const rest = await this.#parts.prepare(layer, seconds).catch(notReady);
-        if (rest && !later.has(layer.id)) later.set(layer.id, rest);
+        if (rest) later.set(layer.id, rest);
       }
     }
   }

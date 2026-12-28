@@ -408,6 +408,32 @@ describe("reading a video backwards", () => {
     expect(await reader.at(1)).toBeUndefined();
   });
 
+  it("goes on with a read that leads there, also where the file rounds its times", async () => {
+    // As when somebody put the playhead there, and the frame takes longer than the hand that rests.
+    for (const [seconds, frame] of [
+      [9, 269],
+      [0, 0],
+    ] as const) {
+      const video = new FakeVideo({ gop: 30, count: 300 });
+      video.off = 0.001;
+      let finish = () => {};
+      const slow = new Promise<void>((resolve) => (finish = resolve));
+      const copying = copiesOf(video, SIZE, async (sample) => {
+        await slow;
+        return video.copy(sample);
+      });
+      const reader = new ReverseReader(video, () => copying, new FrameBudget(100 * SIZE));
+      const asked = reader.at(seconds);
+      await expect.poll(() => video.samplesOpen.size).toBe(1);
+      expect(reader.giveUpUnlessLeadsTo(seconds)).toBe(false);
+      finish();
+      expect((await asked)?.timestamp).toBe(frame / FPS);
+      expect(video.reads).toBe(1);
+      await reader.close();
+      expect(video.open).toBe(0);
+    }
+  });
+
   it("says what went wrong, and starts over", async () => {
     const video = new FakeVideo({ gop: 30 });
     const reader = readerOf(video, new FrameBudget(42 * SIZE));

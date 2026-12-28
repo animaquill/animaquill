@@ -1,16 +1,18 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { encodeIn, hashOf } from "./proxy-support.ts";
-import { field } from "./property-helpers.ts";
+import { field, typeInto } from "./property-helpers.ts";
 import { canCapture, clickFirstClip, compositor, expect, goTo, test } from "./scene-support.ts";
 import { content, previewAtFullSize, showTab } from "./support.ts";
 import {
   BARS,
+  FIXTURE_BARS,
   MOVING,
   SHAPE,
   brightness,
   clapAndTone,
   exported,
+  fixtureNumber,
   folderOf,
   levelsInPreview,
   numberInPreview,
@@ -25,13 +27,6 @@ import {
 test.use({ withProject: false });
 
 const FIXTURES = new URL("./fixtures/numbered/", import.meta.url);
-/** Their frames have nine bars, the first one the highest. */
-const FIXTURE_BARS = Array.from(
-  { length: 9 },
-  (_, bit) => [Math.round(((bit + 0.5) * 640) / 9), 180] as const,
-);
-const fixtureNumber = (bars: readonly number[]) =>
-  bars.reduce((sum, level) => sum * 2 + (level > 127 ? 1 : 0), 0);
 
 const film = (bytes: Buffer, duration: string, shape = SHAPE) => ({
   assets: {
@@ -151,12 +146,13 @@ const chooseQuality = async (page: Page, name: RegExp) => {
 };
 
 /** Opens a film that fills the picture, whose key frames are further apart than there is room for. */
-const openFarApart = async (page: Page) => {
+const openFarApart = async (page: Page, seconds: number) => {
   const shape = { width: 1920, height: 1080, fps: 30 };
   // The encoder puts in key frames of its own for such bars: the most from one to the next are 64.
   // As large as they are in the file there is room for half of those.
-  const bytes = await encodeIn(page, shape, 120, { codec: "avc1.640028", keyEvery: 120 });
-  const made = { ...film(bytes, "4", shape), clips: [clip("film", "0", "4")] };
+  const frames = seconds * shape.fps;
+  const bytes = await encodeIn(page, shape, frames, { codec: "avc1.640028", keyEvery: frames });
+  const made = { ...film(bytes, `${seconds}`, shape), clips: [clip("film", "0", `${seconds}`)] };
   const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
   await open(page, folderOf({ ...made, format: large, commands: [reverse("film")] }));
   await previewAtFullSize(page);
@@ -268,22 +264,30 @@ test("a jump into a clip that plays backwards waits for no more than leads there
   await open(page, folderOf({ ...film(bytes, "10", shape), clips, commands: [reverse("film")] }));
   const shown = async () => fixtureNumber((await levelsInPreview(page, FIXTURE_BARS)) ?? []);
   const { settled } = await watchedIn(page);
-  /** Frames that depend on later ones have the decoder get a few more. */
-  const spare = 8;
-  await expect.poll(shown).toBe(269);
-  expect((await settled()).given.length).toBeLessThanOrEqual(30 + spare);
-  for (const [time, frame, most] of [
-    ["0:04/10", 139, 20 + spare],
-    ["0:01/10", 229, 20 + spare],
-    // Two frames are not enough to start playing with: 30 more come once the picture is there.
-    ["0:03/28", 151, 2 + 30 + 2 * spare],
-  ] as const) {
-    const before = (await settled()).given.length;
-    await goTo(page, time);
+  let seen = 0;
+  /** Checks that a frame came after no more than so many, and what else was decoded by the time. */
+  const check = async (frame: number, most: number) => {
     await expect.poll(shown).toBe(frame);
-    const decoded = (await settled()).given.length - before;
-    expect(decoded, time).toBeLessThanOrEqual(most);
-    expect(decoded, time).toBeGreaterThan(0);
+    const { given } = await settled();
+    const since = given.slice(seen);
+    seen = given.length;
+    // Frames that depend on later ones have the decoder get a few more.
+    const spare = 8;
+    const place = since.findIndex((at) => Math.abs(at - (frame / 30) * 1e6) < 1000);
+    expect(place, `where ${frame} is`).toBeGreaterThanOrEqual(0);
+    expect(place, `what came before ${frame}`).toBeLessThan(most + spare);
+    // To start playing with, 30 more come once the picture is there.
+    expect(since.length, `all with ${frame}`).toBeLessThanOrEqual(most + 30 + 2 * spare);
+    expect(repeatedSince(since, 0), `twice with ${frame}`).toEqual([]);
+  };
+  await check(269, 30);
+  for (const [time, frame, most] of [
+    ["0:04/10", 139, 20],
+    ["0:01/10", 229, 20],
+    ["0:03/28", 151, 2],
+  ] as const) {
+    await goTo(page, time);
+    await check(frame, most);
   }
 });
 
@@ -317,7 +321,7 @@ test("far apart key frames are decoded once at a low quality, and the one it sto
 }) => {
   test.setTimeout(150_000);
   await watch(page, { onCard: true });
-  await openFarApart(page);
+  await openFarApart(page, 4);
   await chooseQuality(page, /^1\/4/u);
   const preview = content(page, "preview");
   const { read, settled } = await watchedIn(page);
@@ -339,9 +343,9 @@ test("another quality leaves what was decoded while it plays, and once it stops 
 }) => {
   test.setTimeout(150_000);
   await watch(page, { onCard: true });
-  await openFarApart(page);
+  await openFarApart(page, 8);
   await chooseQuality(page, /^1\/2/u);
-  await readAgain(page, "0:03/20");
+  await readAgain(page, "0:07/20");
   const preview = content(page, "preview");
   const { read, settled } = await watchedIn(page);
   await expect.poll(() => softest(page)).toMatchObject({ width: 1920 });
@@ -412,6 +416,12 @@ test("a clip that has no room for the frames of one key frame gets the one it st
   // As large as that also where it goes on from there.
   await goTo(page, "0:09/10");
   expect((await sizes())("960x540")).toBe(1);
+  // The kept ones are made small in one go for a picture that moves. When the clip gets smaller they
+  // are large enough for one that stands still, and the one it stands on still gets made with care.
+  await typeInto(scale, "100");
+  expect((await sizes())("480x270")).toBeGreaterThan(1);
+  await typeInto(scale, "25");
+  expect((await sizes())("480x270")).toBe(1);
 });
 
 test("a picture that moves shows each frame for as long backwards", async ({ page }) => {

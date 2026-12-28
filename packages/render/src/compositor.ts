@@ -45,7 +45,7 @@ import {
   type CopiedFrame,
 } from "./frame-copy.ts";
 import { ReverseReader, type Copying, type ReverseSource } from "./reverse-reader.ts";
-import { reverseSourceOf } from "./reverse-source.ts";
+import { REAL_KEYS, reverseSourceOf } from "./reverse-source.ts";
 import { isTurned, standsStill, TurnedReader, type TwoWaySource } from "./turned-reader.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
 import { FrameLoop, type PendingFrame, type WhatCanWait } from "./frame-loop.ts";
@@ -411,7 +411,7 @@ async function openVideo(
       measured: (seconds) => (measuring ??= measure(seconds).catch(() => {})),
       samples: (seconds) => sink.samples(seconds),
       keyframeBefore: async (seconds) => {
-        const key = await packets.getKeyPacket(seconds + start, { metadataOnly: true });
+        const key = await packets.getKeyPacket(seconds + start, REAL_KEYS);
         return key ? key.timestamp - start : undefined;
       },
     };
@@ -475,25 +475,25 @@ function previewReaderOf(id: string, source: VideoFrames) {
     return copying;
   };
   const reader = new ReverseReader(source.backwards(), copyingNow, budgetOf());
-  /** How large the frame it stops at has to be, where that is larger than one that it has. */
-  const sharperThan = (has: number): Size | undefined => {
+  /** How large the frame it stops at has to be, where the ones that are kept may not do. */
+  const sharpNow = (): Size | undefined => {
     const layer = current();
     if (!plan || !layer || stillSize || !movingSize) return undefined;
-    const sharp = sharpCopyOf(layer, source, plan, plan);
-    return sharp.width > has ? sharp : undefined;
+    return sharpCopyOf(layer, source, plan, plan);
   };
   return new SharpenedReader<VideoSample, CopiedFrame>(reader, {
     isSeen() {
       const layer = current();
       return layer !== undefined && showsAt(layer, loop.wanted);
     },
-    wanted({ displayWidth }) {
-      const sharper = sharperThan(displayWidth);
-      return sharper && `${sharper.width}x${sharper.height}`;
+    wanted(frame) {
+      const sharp = sharpNow();
+      if (!sharp || isGoodEnoughFor(frame, { width: sharp.width, quick: false })) return undefined;
+      return `${sharp.width}x${sharp.height}`;
     },
     source: source.backwards(),
     copy(sample) {
-      const { width, height } = sharperThan(size.width) ?? size;
+      const { width, height } = sharpNow() ?? size;
       return previewCopyOf(sample, width, height);
     },
     ready: refresh,

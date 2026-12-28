@@ -1,10 +1,7 @@
 /**
- * How much the preview decodes while it stands still on a video: once the frame is there, nothing
- * more, also when the picture gets drawn again, as a scene, a plan or a file has it drawn. A clip at
- * the start of a file that starts a little late, as phones record them, coming up next is what
- * used to start a decoder for each drawing.
+ * How much the preview decodes: no more than leads to the frame that somebody asks for.
  */
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
@@ -20,7 +17,9 @@ import {
   Mp4OutputFormat,
   Output,
 } from "mediabunny";
+import { goTo } from "./property-helpers.ts";
 import { encodeIn, hashOf, openProject } from "./proxy-support.ts";
+import { FIXTURE_BARS, fixtureNumber, folderOf, levelsInPreview } from "./speed-support.ts";
 import { compositor, content, expect, test } from "./support.ts";
 
 test.use({
@@ -123,6 +122,11 @@ const decodingIn = (frame: Frame) =>
     () => (window as unknown as { aqDecoding: { decoders: number; frames: number } }).aqDecoding,
   );
 
+/**
+ * Once the frame is there, nothing more, also when the picture gets drawn again, as a scene, a plan or
+ * a file has it drawn. A clip at the start of a file that starts a little late, as phones record them,
+ * coming up next is what used to start a decoder for each drawing.
+ */
 test("standing still on a video decodes nothing more, also when drawn again", async ({ page }) => {
   const video = await startingLate(await encodeIn(page, SHAPE, 90), 2 / SHAPE.fps);
   await countDecoding(page);
@@ -161,4 +165,31 @@ test("standing still on a video decodes nothing more, also when drawn again", as
   const after = await decodingIn(frame);
   expect(after.decoders - before.decoders).toBe(0);
   expect(after.frames - before.frames).toBeLessThanOrEqual(2);
+});
+
+test("a short jump forwards reads on, also in a file that calls more frames key frames than there are", async ({
+  page,
+}) => {
+  // It does so with every 30th of its 300 frames, and Chrome can only start at the first of all.
+  const video = readFileSync(new URL("./fixtures/numbered/h264-open-300.mp4", import.meta.url));
+  const info = { width: 144, height: 80, fps: "30", duration: "10" };
+  const path = "assets/film.mp4";
+  const film = { name: "数字.mp4", kind: "video", path, storage: "git", hash: hashOf(video), info };
+  const source = { kind: "video", media: { asset: "film" } };
+  const clips = [{ id: "film", start: "0", duration: "10", source }];
+  await countDecoding(page);
+  await page.reload();
+  await openProject(page, folderOf({ assets: { film }, files: { [path]: video }, clips }));
+  const frame = await compositor(page);
+  const shown = async () => fixtureNumber((await levelsInPreview(page, FIXTURE_BARS)) ?? []);
+  await goTo(page, "0:06/00");
+  await expect.poll(shown).toBe(180);
+  await page.waitForTimeout(1000);
+  const { frames, decoders } = await decodingIn(frame);
+  await goTo(page, "0:07/00");
+  await expect.poll(shown).toBe(210);
+  const after = await decodingIn(frame);
+  expect(after.decoders).toBe(decoders);
+  // Those in between, and a few that the decoder has ready.
+  expect(after.frames - frames).toBeLessThanOrEqual(30 + 15);
 });
