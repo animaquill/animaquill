@@ -91,16 +91,10 @@ export const isLowered = ({ still, moving, full }: PictureSizes): boolean =>
 export interface KeptCopy extends Size {
   /** See `VideoPictureOptions`: for those that only ever show while the picture moves. */
   readonly quick: boolean;
-  /**
-   * What one may take that stays as the decoder gave it, see `previewCopyOf`: as much as a picture for
-   * the export would, however small it shows here. To make one smaller takes as long as to show it,
-   * and many never show: those that come too late, and all before the one that somebody looks at.
-   */
-  readonly most: number;
 }
 
 export const isSameCopy = (a: KeptCopy, b: KeptCopy): boolean =>
-  a.width === b.width && a.height === b.height && a.quick === b.quick && a.most === b.most;
+  a.width === b.width && a.height === b.height && a.quick === b.quick;
 
 /**
  * Whether a frame that was copied for another size will do where they are kept like this now. One that
@@ -124,10 +118,11 @@ function readAlongWith(layer: RenderLayer, plan: RenderPlan): number {
 }
 
 /**
- * How large the frames are that are kept of a clip that plays backwards. As large as the picture
- * needs once it stands still, so that to stop and to go on keeps them. But where that leaves no room
- * for the frames between two key frames, playing decodes them over and over: then only as large as
- * the picture needs while it moves, and `SharpenedReader` gets the one it stops at.
+ * How large the frames are that are kept of a clip that plays backwards, where they become pictures,
+ * see `previewCopyOf`. As large as the picture needs once it stands still, so that to stop and to go
+ * on keeps them. But where that leaves no room for the frames between two key frames, playing decodes
+ * them over and over: then only as large as the picture needs while it moves, and `SharpenedReader`
+ * gets the one it stops at.
  */
 export function keptCopyOf(
   layer: RenderLayer,
@@ -138,14 +133,12 @@ export function keptCopyOf(
   plan: RenderPlan,
   { limit, ...sizes }: PictureSizes & { readonly limit: number },
 ): KeptCopy {
-  const { still, moving, full } = sizes;
-  const whole = sharpCopyOf(layer, video, plan, full);
-  const most = pictureBytesOf(whole.width, whole.height);
-  const sharp = { ...sharpCopyOf(layer, video, plan, still), quick: false, most };
+  const { still, moving } = sizes;
+  const sharp = { ...sharpCopyOf(layer, video, plan, still), quick: false };
   if (still.width === moving.width && still.height === moving.height) return sharp;
   const part = limit / readAlongWith(layer, plan);
   const room = Math.floor(part / pictureBytesOf(sharp.width, sharp.height));
   if (video.longest <= framesThatWait(room)) return sharp;
   const small = sharpCopyOf(layer, video, plan, moving);
-  return { ...small, quick: small.width < sharp.width && isLowered(sizes), most };
+  return { ...small, quick: small.width < sharp.width && isLowered(sizes) };
 }

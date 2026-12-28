@@ -6,7 +6,7 @@ import { halvingsOf, passing } from "./shrink.ts";
 /** A copy of a frame that draws like the frame did, see `videoPicture`. */
 export type CopiedFrame = KeptFrame &
   VideoSampleLike & {
-    /** It was shrunk a lot in one go, see `quick` in `PreviewCopyOptions`. */
+    /** It was shrunk a lot in one go, see `quick` in `VideoPictureOptions`. */
     readonly rough?: boolean;
   };
 
@@ -114,26 +114,18 @@ export function pictureCopyOf(
   };
 }
 
-export interface PreviewCopyOptions {
-  /** As for `videoPicture`. */
-  readonly quick?: boolean;
-  /** What a frame that stays as it is may take, where that is more than the picture would. */
-  readonly most?: number;
-}
-
 /**
- * Copies a frame for the preview, as a picture of this size. Frames of decoders that work without a
- * graphics card are in memory already: those stay as they are where that does not take too much,
- * because to make a picture of one takes many times as long as to copy it.
+ * Copies a frame for the preview, as a picture of this size, `quick` as for `videoPicture`. Frames of
+ * decoders that work without a graphics card are in memory already, and those stay as they are,
+ * however large that is and however small they show: to make a picture of one takes many times as long
+ * as to copy it, which holds up the first one that shows after a jump. Most never show at all: those
+ * that come too late, and all those before the one that somebody looks at.
  */
 export function previewCopyOf(
   sample: VideoSample,
-  width: number,
-  height: number,
-  { quick = false, most = 0 }: PreviewCopyOptions = {},
+  { width, height }: { readonly width: number; readonly height: number },
+  quick = false,
 ): CopiedFrame | Promise<CopiedFrame> {
   const isInMemory = sample.format?.startsWith("I4");
-  return isInMemory && sample.allocationSize() <= Math.max(pictureBytesOf(width, height), most)
-    ? rawCopyOf(sample)
-    : pictureCopyOf(sample, width, height, quick);
+  return isInMemory ? rawCopyOf(sample) : pictureCopyOf(sample, width, height, quick);
 }

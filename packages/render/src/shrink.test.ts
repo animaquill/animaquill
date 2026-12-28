@@ -218,6 +218,73 @@ describe("drawing a picture small", () => {
     ]);
   });
 
+  describe("a frame that is drawn again, as when something on it is dragged", () => {
+    /** Says what gets halved when some frames are asked for, one after the other. */
+    function halving() {
+      const { make, photo, taken } = studio();
+      const halves = new PassingHalves(make);
+      const frames = new Map<string, object>();
+      const frameOf = (name: string, size = { width: 3840, height: 2160 }): Drawable => {
+        const frame = frames.get(name) ?? {};
+        frames.set(name, frame);
+        return { ...photo(name, size), frame };
+      };
+      const drew = (name: string, halvings: number, size?: { width: number; height: number }) => {
+        halves.of(frameOf(name, size), halvings);
+        return taken().map(what);
+      };
+      return { halves, frameOf, drew };
+    }
+
+    it("is not halved again, and goes on from the halves there are", () => {
+      const { drew } = halving();
+      expect(drew("one", 2)).toEqual(["one -> sheet 1", "sheet 1 -> sheet 2"]);
+      expect(drew("one", 2)).toEqual([]);
+      expect(drew("one", 1)).toEqual([]);
+      // Smaller than before, as at a lower quality.
+      expect(drew("one", 3)).toEqual(["sheet 2 -> sheet 3"]);
+      expect(drew("two", 1)).toEqual(["two -> sheet 1"]);
+      // Its second half is still there, and the first one is not.
+      expect(drew("one", 2)).toEqual(["one -> sheet 1"]);
+      expect(drew("two", 2)).toEqual(["two -> sheet 1", "sheet 1 -> sheet 2"]);
+    });
+
+    it("is halved again where something else took one of its sheets", () => {
+      const { drew } = halving();
+      drew("one", 2);
+      // As large as a half of the other.
+      expect(drew("small", 1, { width: 1920, height: 1080 })).toEqual(["small -> sheet 2"]);
+      expect(drew("one", 2)).toEqual(["sheet 1 -> sheet 2"]);
+    });
+
+    it("tells whether the first half is there", () => {
+      const { halves, frameOf, drew } = halving();
+      expect(halves.has(frameOf("one"))).toBe(false);
+      drew("one", 2);
+      expect(halves.has(frameOf("one"))).toBe(true);
+      expect(halves.has(frameOf("two"))).toBe(false);
+      drew("two", 1);
+      expect(halves.has(frameOf("one"))).toBe(false);
+      // Of something that may look different the next time there never is one.
+      const { frame: _, ...changing } = frameOf("one");
+      halves.of(changing, 1);
+      expect(halves.has(changing)).toBe(false);
+    });
+
+    it("counts for nothing where drawing it failed", () => {
+      const { halves, frameOf, drew } = halving();
+      const one = frameOf("one");
+      drew("one", 1);
+      const fail = () => {
+        throw new Error("Closed");
+      };
+      expect(() => halves.of({ ...frameOf("two"), draw: fail }, 1)).toThrow("Closed");
+      expect(halves.has(one)).toBe(false);
+      expect(halves.has(frameOf("two"))).toBe(false);
+      expect(drew("one", 1)).toEqual(["one -> sheet 1"]);
+    });
+  });
+
   it("makes no sheet anew for the next frame, however many sizes one takes", () => {
     let made = 0;
     const halves = new PassingHalves((width, height) => {

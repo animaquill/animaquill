@@ -97,16 +97,17 @@ export function readerOf(track: InputVideoTrack, { kind, limit, room }: ReaderOp
   const budget = new FrameBudget(
     limit ?? (kind === "raw" ? EXPORT_FRAMES_BYTES : PREVIEW_FRAMES_BYTES),
   );
+  const copies = {
+    raw: rawCopyOf,
+    picture: (sample: VideoSample) => pictureCopyOf(sample, size.width, size.height),
+    preview: (sample: VideoSample) => previewCopyOf(sample, size),
+  };
   const copying: Copying<VideoSample, CopiedFrame> = {
     bytes:
       kind === "raw"
         ? rawBytesOf(track.codedWidth, track.codedHeight)
         : pictureBytesOf(size.width, size.height),
-    copy:
-      kind === "raw"
-        ? rawCopyOf
-        : (sample) =>
-            (kind === "picture" ? pictureCopyOf : previewCopyOf)(sample, size.width, size.height),
+    copy: copies[kind],
     isGoodEnough: () => true,
   };
   const reader = new ReverseReader(reverseSourceOf(track, 0), () => copying, budget);

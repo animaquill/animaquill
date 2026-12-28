@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Context2D } from "./compose.ts";
 import { videoPicture, type VideoSampleLike } from "./picture.ts";
+import type { PassingHalves } from "./shrink.ts";
 
 /** A frame of a video that says how it gets drawn. */
 function sample(width: number, height: number, rotation = 0, scale = 1) {
@@ -56,5 +57,23 @@ describe("a frame of a video", () => {
     const picture = videoPicture(frame, { standsFor: { width: 2160, height: 3840 } });
     picture.draw(target, 0, 0, 2160, 3840);
     expect(drawn).toEqual([["sample", 0, 0, 540, 960, 0, 0, 2160, 3840]]);
+  });
+
+  it("goes on the picture in one go where that has to be quick, but for halves that are there", () => {
+    const { frame, target, drawn } = sample(1920, 1080, 0, 0.2);
+    let isThere = false;
+    const half = { width: 960, height: 540, draw: () => void drawn.push(["half"]) };
+    const halves = {
+      has: ({ frame: which }: { frame?: object }) => isThere && which === frame,
+      of: () => half,
+    } as unknown as PassingHalves;
+    const draw = (quick: boolean) => {
+      videoPicture(frame, { quick, halves }).draw(target, 0, 0, 1920, 1080);
+      return drawn.splice(0).map(([what]) => what);
+    };
+    expect(draw(false)).toEqual(["half"]);
+    expect(draw(true)).toEqual(["image"]);
+    isThere = true;
+    expect(draw(true)).toEqual(["half"]);
   });
 });

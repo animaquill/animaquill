@@ -1,6 +1,6 @@
 import type { VideoSample } from "mediabunny";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pictureCopyOf, previewCopyOf, rawBytesOf } from "./frame-copy.ts";
+import { pictureCopyOf, previewCopyOf } from "./frame-copy.ts";
 import { passing } from "./shrink.ts";
 
 /** Notes what is drawn on what, by size. */
@@ -66,24 +66,20 @@ describe("a small copy of a frame", () => {
     expect(log).toEqual(["frame -> 480x270"]);
   });
 
-  it("is not made of a frame that is in memory already, where that may stay as it is", async () => {
+  it("is not made of a frame that is in memory already, however small it shows", async () => {
     const { log, frame } = studio();
-    const bytes = rawBytesOf(3840, 2160);
-    const inMemory = (format: string) => {
-      const copied = vi.fn(() => Promise.reject(new Error("Copied as it is")));
-      const sample = { format, visibleRect: {}, allocationSize: () => bytes, copyTo: copied };
-      return { copied, sample: { ...frame, ...sample } as unknown as VideoSample };
+    const sampleIn = (format: string | null) => {
+      const copyTo = () => Promise.reject(new Error("Copied as it is"));
+      const sample = { format, visibleRect: {}, allocationSize: () => 1, copyTo };
+      return { ...frame, ...sample } as unknown as VideoSample;
     };
-    const { copied, sample } = inMemory("I420");
-    // Quicker than any picture, and as sharp as can be.
-    await expect(previewCopyOf(sample, 480, 270, { most: bytes })).rejects.toThrow("as it is");
-    await expect(previewCopyOf(sample, 3840, 2160)).rejects.toThrow("as it is");
+    const small = { width: 480, height: 270 };
+    await expect(previewCopyOf(sampleIn("I420"), small)).rejects.toThrow("as it is");
+    await expect(previewCopyOf(sampleIn("I420P10"), small, true)).rejects.toThrow("as it is");
     expect(log).toEqual([]);
-    expect(copied).toHaveBeenCalledTimes(2);
-    // Too large, or on the graphics card, where it takes no time to make a picture.
-    await previewCopyOf(sample, 480, 270, { most: bytes - 1, quick: true });
-    await previewCopyOf(inMemory("NV12").sample, 480, 270, { most: bytes, quick: true });
+    // On the graphics card, where it takes no time to make a picture.
+    await previewCopyOf(sampleIn("NV12"), small, true);
+    await previewCopyOf(sampleIn(null), small, true);
     expect(log).toEqual(["frame -> 480x270", "frame -> 480x270"]);
-    expect(copied).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,5 +1,6 @@
 /**
- * How much the preview decodes: no more than leads to the frame that somebody asks for.
+ * How much the preview works on frames of videos: it decodes no more than leads to the one that
+ * somebody asks for, and one that stands still stays as it is.
  */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -61,7 +62,7 @@ async function startingLate(video: Buffer, seconds: number): Promise<Buffer> {
 }
 
 /** Two clips of one video: the middle of it, then its start, which comes up while on the first. */
-function projectWith(video: Buffer): string {
+function projectWith(video: Buffer, shape = SHAPE): string {
   const files = writeProject(
     createProject({ name: "解码", format: { id: "small", name: "小屏", ...SHAPE, fps: "30" } }),
   );
@@ -83,7 +84,7 @@ function projectWith(video: Buffer): string {
     path: "assets/手机.mp4",
     hash: hashOf(video),
     size: video.length,
-    info: { width: SHAPE.width, height: SHAPE.height, fps: "30", duration: "3" },
+    info: { ...shape, fps: "30", duration: "3" },
   };
   files.set("assets.json", JSON.stringify({ assets: { video: asset } }));
   const disk = join(mkdtempSync(join(tmpdir(), "animaquill-decoding-")), "解码");
@@ -96,12 +97,27 @@ function projectWith(video: Buffer): string {
   return disk;
 }
 
+interface Decoding {
+  /** Decoders that were made, and frames that came out of them. */
+  decoders: number;
+  frames: number;
+  /** How often a frame of a decoder was drawn, on the picture or on something on the way there. */
+  drawn: number;
+}
+
 /** Counts what the decoders of every frame do, from before any code of the frame runs. */
 const countDecoding = (page: Page) =>
   page.addInitScript(() => {
     if (typeof VideoDecoder === "undefined") return;
-    const counts = { decoders: 0, frames: 0 };
+    const counts: Decoding = { decoders: 0, frames: 0, drawn: 0 };
     Object.assign(window, { aqDecoding: counts });
+    for (const { prototype } of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
+      const { drawImage } = prototype;
+      prototype.drawImage = function (this: unknown, ...all: unknown[]) {
+        if (all[0] instanceof VideoFrame) counts.drawn += 1;
+        return Reflect.apply(drawImage, this, all);
+      };
+    }
     const Real = VideoDecoder;
     window.VideoDecoder = class extends Real {
       constructor(init: VideoDecoderInit) {
@@ -118,37 +134,30 @@ const countDecoding = (page: Page) =>
   });
 
 const decodingIn = (frame: Frame) =>
-  frame.evaluate(
-    () => (window as unknown as { aqDecoding: { decoders: number; frames: number } }).aqDecoding,
-  );
+  frame.evaluate(() => (window as unknown as { aqDecoding: Decoding }).aqDecoding);
 
 /**
- * Once the frame is there, nothing more, also when the picture gets drawn again, as a scene, a plan or
- * a file has it drawn. A clip at the start of a file that starts a little late, as phones record them,
- * coming up next is what used to start a decoder for each drawing.
+ * Opens the project half a second into its first clip, with the start of the video coming up next,
+ * and waits until the frame is there and the next clip is ready: nothing gets decoded for a while.
  */
-test("standing still on a video decodes nothing more, also when drawn again", async ({ page }) => {
-  const video = await startingLate(await encodeIn(page, SHAPE, 90), 2 / SHAPE.fps);
+async function standStill(page: Page, project: string) {
   await countDecoding(page);
   await page.reload();
-  await openProject(page, projectWith(video));
+  await openProject(page, project);
   const frame = await compositor(page);
   const picture = content(page, "preview").locator("iframe");
-  // Half a second into the first clip, with the start of the video coming up next.
-  const seconds = 0.5;
-  const drawAgain = (jump: boolean) =>
+  const drawAgain = (jump = false) =>
     picture.evaluate(
       (element: HTMLIFrameElement, message) => element.contentWindow?.postMessage(message, "*"),
-      { type: "seek", seconds, jump },
+      { type: "seek", seconds: 0.5, jump },
     );
   await drawAgain(true);
-  // Until the frame is there and the next clip is ready: nothing gets decoded for a while. What
-  // comes next is looked at while drawing, so it draws again, also where the files came in late.
+  // What comes next is looked at while drawing, so it draws again, also where the files came in late.
   let last = await decodingIn(frame);
   await expect
     .poll(
       async () => {
-        await drawAgain(false);
+        await drawAgain();
         const now = await decodingIn(frame);
         const still = now.frames > 0 && now.frames === last.frames;
         last = now;
@@ -157,14 +166,40 @@ test("standing still on a video decodes nothing more, also when drawn again", as
       { intervals: [1000] },
     )
     .toBe(true);
-  const before = await decodingIn(frame);
+  return { read: () => decodingIn(frame), drawAgain };
+}
+
+/**
+ * Once the frame is there, nothing more, also when the picture gets drawn again, as a scene, a plan or
+ * a file has it drawn. A clip at the start of a file that starts a little late, as phones record them,
+ * coming up next is what used to start a decoder for each drawing.
+ */
+test("standing still on a video decodes nothing more, also when drawn again", async ({ page }) => {
+  const video = await startingLate(await encodeIn(page, SHAPE, 90), 2 / SHAPE.fps);
+  const { read, drawAgain } = await standStill(page, projectWith(video));
+  const before = await read();
   for (let time = 0; time < 10; time += 1) {
-    await drawAgain(false);
+    await drawAgain();
     await page.waitForTimeout(300);
   }
-  const after = await decodingIn(frame);
+  const after = await read();
   expect(after.decoders - before.decoders).toBe(0);
   expect(after.frames - before.frames).toBeLessThanOrEqual(2);
+});
+
+test("a large frame that stands still is made small once, as while something on it is dragged", async ({
+  page,
+}) => {
+  const shape = { width: 1920, height: 1080, fps: 30 };
+  const video = await encodeIn(page, shape, 90, { codec: "avc1.640028" });
+  const { read, drawAgain } = await standStill(page, projectWith(video, shape));
+  const before = await read();
+  expect(before.drawn).toBeGreaterThan(0);
+  for (let time = 0; time < 10; time += 1) {
+    await drawAgain();
+    await page.waitForTimeout(100);
+  }
+  expect((await read()).drawn - before.drawn).toBe(0);
 });
 
 test("a short jump forwards reads on, also in a file that calls more frames key frames than there are", async ({

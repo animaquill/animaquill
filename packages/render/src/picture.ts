@@ -43,7 +43,8 @@ export interface VideoPictureOptions {
   /**
    * Drawn small in one go, without halving it first: for a picture that moves at a lowered quality,
    * and for a video that decodes too slowly while it plays, see `isQuick` of the compositor. Halving
-   * a frame of 4K takes longer than drawing it, for every frame anew.
+   * a frame of 4K takes longer than drawing it, for every frame anew. Of one that stands still while
+   * something else moves, the halves are there already, and to draw those takes the least.
    */
   readonly quick?: boolean;
   readonly halves?: PassingHalves;
@@ -69,6 +70,7 @@ export function videoPicture(
   const frame: Drawable = {
     width: sample.displayWidth,
     height: sample.displayHeight,
+    frame: sample,
     draw(target, ...where) {
       if (sample.rotation !== 0 || sample.flip) sample.draw(target, ...where);
       else target.drawImage(sample.toCanvasImageSource(), ...where);
@@ -79,7 +81,8 @@ export function videoPicture(
     height,
     draw(target, x, y, partWidth, partHeight) {
       const part = { x, y, width: partWidth, height: partHeight };
-      const halvesOf = (halvings: number) => (quick ? frame : halves.of(frame, halvings));
+      const halvesOf = (halvings: number) =>
+        quick && !halves.has(frame) ? frame : halves.of(frame, halvings);
       drawPart(target, frame, halvesOf, part, unit);
     },
     close() {},

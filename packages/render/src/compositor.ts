@@ -453,7 +453,7 @@ function previewReaderOf(id: string, source: VideoFrames) {
       pictureBytesOf(size.width, size.height),
       rawBytesOf(source.width, source.height),
     ),
-    copy: (sample) => previewCopyOf(sample, size.width, size.height, size),
+    copy: (sample) => previewCopyOf(sample, size, size.quick),
     isGoodEnough(frame) {
       if (isGoodEnoughFor(frame, size)) return true;
       // To read them again would stop the picture, which is worse than one that is less sharp.
@@ -461,7 +461,7 @@ function previewReaderOf(id: string, source: VideoFrames) {
       return playing;
     },
   });
-  let size: KeptCopy = { width: source.width, height: source.height, quick: false, most: 0 };
+  let size: KeptCopy = { width: source.width, height: source.height, quick: false };
   let copying = copyingAt(size);
   /** Another quality or a panel of another size changes how large they have to be. */
   const copyingNow = () => {
@@ -492,10 +492,7 @@ function previewReaderOf(id: string, source: VideoFrames) {
       return `${sharp.width}x${sharp.height}`;
     },
     source: source.backwards(),
-    copy(sample) {
-      const { width, height } = sharpNow() ?? size;
-      return previewCopyOf(sample, width, height);
-    },
+    copy: (sample) => previewCopyOf(sample, sharpNow() ?? size),
     ready: refresh,
   });
 }

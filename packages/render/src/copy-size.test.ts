@@ -98,26 +98,11 @@ describe("the size of the frames that are kept", () => {
       quick: false,
     });
   });
-
-  it("lets those of the decoder stay as long as a picture for the export would take as much", () => {
-    const most = (clip: RenderLayer, sizes: { still: typeof still; moving: typeof still }) =>
-      keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), { ...sizes, full: VIDEO, limit })
-        .most;
-    // On a small screen, on a large one, and at a lower quality.
-    const filling = layer("a");
-    const all = 1920 * 1080 * 4;
-    expect(most(filling, { still: quarter, moving: quarter })).toBe(all);
-    expect(most(filling, { still: { width: 3840, height: 2160 }, moving: VIDEO })).toBe(all);
-    expect(most(filling, { still, moving: quarter })).toBe(all);
-    // A clip that is small on the export too has no need for all of that.
-    const channels = { "transform.scale": { kind: "still", value: 0.3 } } as const;
-    expect(most(layer("b", { channels }), { still: quarter, moving: quarter })).toBe(all / 4);
-  });
 });
 
 describe("a frame that was copied for another size", () => {
-  const quick = { ...small, quick: true, most: 0 };
-  const careful = { ...small, quick: false, most: 0 };
+  const quick = { ...small, quick: true };
+  const careful = { ...small, quick: false };
   const frame = (displayWidth: number, rough = false) => ({
     displayWidth,
     rough,
@@ -142,7 +127,7 @@ describe("a frame that was copied for another size", () => {
 
   it("is told from others by all that makes a difference", () => {
     expect(isSameCopy(quick, { ...quick })).toBe(true);
-    for (const change of [{ width: 1 }, { height: 1 }, { quick: false }, { most: 1 }]) {
+    for (const change of [{ width: 1 }, { height: 1 }, { quick: false }]) {
       expect(isSameCopy(quick, { ...quick, ...change })).toBe(false);
     }
   });

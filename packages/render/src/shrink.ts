@@ -4,6 +4,11 @@ import type { Context2D } from "./compose.ts";
 export interface Drawable {
   readonly width: number;
   readonly height: number;
+  /**
+   * What it draws, where the same one always looks the same, such as a frame of a video. One that
+   * stands still gets drawn again and again, as when something on it is dragged.
+   */
+  readonly frame?: object;
   draw(
     target: Context2D,
     sx: number,
@@ -59,15 +64,25 @@ function halve(from: Drawable, sheet: Sheet): void {
   from.draw(sheet, 0, 0, from.width, from.height, 0, 0, width, height);
 }
 
+/** One that is used again and again. */
+interface UsedSheet {
+  readonly sheet: Sheet;
+  /** The frame of the picture that took it last. */
+  usedFor: number;
+  /** What there is a half of on it, see `Drawable`. */
+  holds?: object | undefined;
+}
+
+const sizeOf = (width: number, height: number) => `${width}x${height}`;
+
 /**
- * Halves pictures that are there for one frame, such as those of a video: every time anew, on sheets
- * that are used again. What a frame of the picture took stays for the next one and the one after,
- * however much that is: to make a sheet takes longer than to draw on it.
+ * Halves pictures that are there for one frame, such as those of a video, on sheets that are used
+ * again. What a frame of the picture took stays for the next one and the one after, however much that
+ * is: to make a sheet takes longer than to draw on it. What a sheet has already is not drawn again.
  */
 export class PassingHalves {
   readonly #make: MakeSheet;
-  /** By their size, with the frame each was last used for. */
-  readonly #sheets = new Map<string, { readonly sheet: Sheet; usedFor: number }>();
+  readonly #sheets = new Map<string, UsedSheet>();
   #frame = 0;
 
   constructor(make: MakeSheet = makeSheet) {
@@ -78,11 +93,22 @@ export class PassingHalves {
   of(from: Drawable, halvings: number): Drawable {
     let made = from;
     for (let left = halvings; left > 0; left -= 1) {
-      const sheet = this.#sheet(half(made.width), half(made.height));
-      halve(made, sheet);
+      const used = this.#sheet(half(made.width), half(made.height));
+      const { sheet } = used;
+      if (!from.frame || used.holds !== from.frame) {
+        used.holds = undefined;
+        halve(made, sheet);
+        used.holds = from.frame;
+      }
       made = drawableOf(sheet.canvas, sheet.canvas.width, sheet.canvas.height);
     }
     return made;
+  }
+
+  /** Whether the first half of it is still there, which is most of the work. */
+  has({ width, height, frame }: Drawable): boolean {
+    const used = this.#sheets.get(sizeOf(half(width), half(height)));
+    return frame !== undefined && used?.holds === frame;
   }
 
   /** How many sheets there are. */
@@ -98,12 +124,12 @@ export class PassingHalves {
     this.#frame += 1;
   }
 
-  #sheet(width: number, height: number): Sheet {
-    const key = `${width}x${height}`;
+  #sheet(width: number, height: number): UsedSheet {
+    const key = sizeOf(width, height);
     const known = this.#sheets.get(key) ?? { sheet: this.#make(width, height), usedFor: 0 };
     known.usedFor = this.#frame;
     this.#sheets.set(key, known);
-    return known.sheet;
+    return known;
   }
 }
 
