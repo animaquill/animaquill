@@ -83,15 +83,33 @@ describe("the size of the frames that are kept", () => {
     const plan = planOf(clip);
     const kept = (longest: number, sizes: { still: typeof still; moving: typeof still }) =>
       keptCopyOf(clip, { ...VIDEO, longest }, plan, { ...sizes, full: VIDEO, limit });
-    expect(kept(250, { still, moving: quarter })).toEqual({ ...small, quick: true });
-    expect(kept(10, { still, moving: quarter })).toEqual({ ...whole, quick: false });
+    expect(kept(250, { still, moving: quarter })).toMatchObject({ ...small, quick: true });
+    expect(kept(10, { still, moving: quarter })).toMatchObject({ ...whole, quick: false });
     // Such copies are not for a picture that stands still, though they are as large.
     const key = copyKeyOf({ ...small, quick: true });
     expect(copyKeyOf({ ...small, quick: false })).not.toBe(key);
     expect(copyKeyOf({ ...whole, quick: true })).not.toBe(key);
     expect(copyKeyOf({ ...small, quick: true })).toBe(key);
     // The panel gets as small as it plays: the same size, for a picture that stands still as well.
-    expect(kept(250, { still: quarter, moving: quarter })).toEqual({ ...small, quick: false });
+    expect(kept(250, { still: quarter, moving: quarter })).toMatchObject({
+      ...small,
+      quick: false,
+    });
+  });
+
+  it("lets those of the decoder stay as long as a picture for the export would take as much", () => {
+    const most = (clip: RenderLayer, sizes: { still: typeof still; moving: typeof still }) =>
+      keptCopyOf(clip, { ...VIDEO, longest: 250 }, planOf(clip), { ...sizes, full: VIDEO, limit })
+        .most;
+    // On a small screen, on a large one, and at a lower quality.
+    const filling = layer("a");
+    const all = 1920 * 1080 * 4;
+    expect(most(filling, { still: quarter, moving: quarter })).toBe(all);
+    expect(most(filling, { still: { width: 3840, height: 2160 }, moving: VIDEO })).toBe(all);
+    expect(most(filling, { still, moving: quarter })).toBe(all);
+    // A clip that is small on the export too has no need for all of that.
+    const channels = { "transform.scale": { kind: "still", value: 0.3 } } as const;
+    expect(most(layer("b", { channels }), { still: quarter, moving: quarter })).toBe(all / 4);
   });
 });
 

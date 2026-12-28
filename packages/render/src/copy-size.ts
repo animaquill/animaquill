@@ -91,13 +91,19 @@ export const isLowered = ({ still, moving, full }: PictureSizes): boolean =>
 export interface KeptCopy extends Size {
   /** See `VideoPictureOptions`: for those that only ever show while the picture moves. */
   readonly quick: boolean;
+  /**
+   * What one may take that stays as the decoder gave it, see `previewCopyOf`: as much as a picture for
+   * the export would, however small it shows here. To make one smaller takes as long as to show it,
+   * and many never show: those that come too late, and all before the one that somebody looks at.
+   */
+  readonly most: number;
 }
 
 /**
  * Tells copies from others that cannot stand in for them. Those that were shrunk quickly are not for a
  * picture that stands still, though they are as large.
  */
-export const copyKeyOf = ({ width, height, quick }: KeptCopy): string =>
+export const copyKeyOf = ({ width, height, quick }: Omit<KeptCopy, "most">): string =>
   `${width}x${height}${quick ? " quick" : ""}`;
 
 /** How many clips that play backwards may be read while this one is, along with it. */
@@ -126,12 +132,14 @@ export function keptCopyOf(
   plan: RenderPlan,
   { limit, ...sizes }: PictureSizes & { readonly limit: number },
 ): KeptCopy {
-  const { still, moving } = sizes;
-  const sharp = { ...sharpCopyOf(layer, video, plan, still), quick: false };
+  const { still, moving, full } = sizes;
+  const whole = sharpCopyOf(layer, video, plan, full);
+  const most = pictureBytesOf(whole.width, whole.height);
+  const sharp = { ...sharpCopyOf(layer, video, plan, still), quick: false, most };
   if (still.width === moving.width && still.height === moving.height) return sharp;
   const part = limit / readAlongWith(layer, plan);
   const room = Math.floor(part / pictureBytesOf(sharp.width, sharp.height));
   if (video.longest <= framesThatWait(room)) return sharp;
   const small = sharpCopyOf(layer, video, plan, moving);
-  return { ...small, quick: small.width < sharp.width && isLowered(sizes) };
+  return { ...small, quick: small.width < sharp.width && isLowered(sizes), most };
 }

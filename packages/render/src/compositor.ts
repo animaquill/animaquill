@@ -423,34 +423,34 @@ const sizesOf = (shown: RenderPlan) => ({
 });
 
 /** What a clip that plays backwards gets its frames from in the preview. */
-function previewReaderOf(id: string, source: VideoFrames, { width, height, quick }: KeptCopy) {
+function previewReaderOf(id: string, source: VideoFrames, { width, height, ...how }: KeptCopy) {
   const reader = new ReverseReader(
     source.backwards(),
-    (sample: VideoSample) => previewCopyOf(sample, width, height, quick),
+    (sample: VideoSample) => previewCopyOf(sample, width, height, how),
     budgetOf(),
     Math.min(pictureBytesOf(width, height), rawBytesOf(source.width, source.height)),
   );
   /** The clip as it is now: it can get larger while the same frames are kept. */
   const current = () => plan && layerById(plan.layers, id);
-  /** How large the frame it stops at has to be, where that is larger than the ones it keeps. */
-  const sharp = (): Size | undefined => {
+  /** How large the frame it stops at has to be, where that is larger than one that it has. */
+  const sharperThan = (has: number): Size | undefined => {
     const layer = current();
     if (!plan || !layer || stillSize || !movingSize) return undefined;
     const size = sharpCopyOf(layer, source, plan, plan);
-    return size.width > width ? size : undefined;
+    return size.width > has ? size : undefined;
   };
   return new SharpenedReader<VideoSample, CopiedFrame>(reader, {
     isSeen() {
       const layer = current();
       return layer !== undefined && showsAt(layer, loop.wanted);
     },
-    wanted() {
-      const size = sharp();
+    wanted({ displayWidth }) {
+      const size = sharperThan(displayWidth);
       return size && `${size.width}x${size.height}`;
     },
     source: source.backwards(),
     copy(sample) {
-      const size = sharp() ?? { width, height };
+      const size = sharperThan(width) ?? { width, height };
       return previewCopyOf(sample, size.width, size.height);
     },
     ready: refresh,
@@ -467,7 +467,7 @@ function readerOf(
   // An export has the frames as the decoder gave them, a preview as large as they show.
   const size: KeptCopy =
     loop.exporting || still || !plan
-      ? { width: source.width, height: source.height, quick: false }
+      ? { width: source.width, height: source.height, quick: false, most: 0 }
       : keptCopyOf(layer, source, plan, { ...sizesOf(plan), limit: PREVIEW_FRAMES_BYTES });
   const { width, height } = size;
   return {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TimedFrame } from "./cursor.ts";
 import { FrameBudget } from "./frame-budget.ts";
 import { ReverseReader, type KeptFrame, type ReverseSource } from "./reverse-reader.ts";
@@ -381,6 +381,91 @@ describe("reading a video backwards", () => {
     expect((await reader.at(10))?.timestamp).toBe(299 / FPS);
     await reader.close();
     expect(video.open).toBe(0);
+  });
+});
+
+describe("how much of a video is read at a time", () => {
+  /** With room for so many, as small copies have it. */
+  const read = (gop: number, room = 500) => {
+    const video = new FakeVideo({ gop });
+    return { video, reader: readerOf(video, new FrameBudget(room * SIZE)) };
+  };
+  /** Somebody looks at what there is, and all that goes on in the background comes to its end. */
+  const looks = () => vi.advanceTimersByTimeAsync(1000);
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("is no more than leads to a new place, however much there is room for", async () => {
+    for (const [gop, own] of [
+      [30, 25],
+      [60, 55],
+      [250, 215],
+    ] as const) {
+      const { video, reader } = read(gop);
+      await reader.at(715 / FPS);
+      await looks();
+      expect([gop, video.decoded]).toEqual([gop, own]);
+      await reader.close();
+    }
+  });
+
+  it("gets more where little is left, once somebody stays", async () => {
+    for (const [gop, left] of [
+      [1, 1],
+      [15, 1],
+      [30, 1],
+      [30, 10],
+    ] as const) {
+      const { video, reader } = read(gop);
+      // A key frame starts at 690.
+      await reader.at((690 + left) / FPS);
+      await vi.advanceTimersByTimeAsync(100);
+      expect([gop, video.decoded]).toEqual([gop, left]);
+      await looks();
+      expect([gop, video.decoded, video.reads]).toEqual([gop, left + 30, 2]);
+      expect(reader.takeCold()).toBe(true);
+      for (let index = 689 + left; index > 0; index -= 1) await reader.at(index / FPS);
+      expect(reader.takeCold()).toBe(false);
+      expect([gop, video.decoded]).toEqual([gop, 690 + left]);
+      await reader.close();
+    }
+  });
+
+  it("gets more for a clip that starts soon, though it is asked for its first place all the time", async () => {
+    const { video, reader } = read(30);
+    for (let index = 0; index < 10; index += 1) {
+      await reader.at(691 / FPS);
+      await vi.advanceTimersByTimeAsync(33);
+    }
+    expect([video.decoded, video.reads]).toEqual([1 + 30, 2]);
+    await reader.close();
+  });
+
+  it("gets nothing more at places that somebody only comes by, or that are closed", async () => {
+    const { video, reader } = read(30);
+    for (const index of [691, 451, 871, 211]) {
+      await reader.at(index / FPS);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(video.decoded).toBe(4);
+    await reader.close();
+    await looks();
+    expect(video.decoded).toBe(4);
+    expect(video.open).toBe(0);
+  });
+
+  it("fills the room while it plays, without a new decoder for every few frames", async () => {
+    for (const gop of [1, 15, 30]) {
+      const { video, reader } = read(gop, 300);
+      for (let index = 899; index > 880; index -= 1) await reader.at(index / FPS);
+      await looks();
+      expect(video.copiesOpen.size).toBeGreaterThan(290);
+      for (let index = 880; index > 0; index -= 1) await reader.at(index / FPS);
+      expect(video.reads).toBeLessThan(15);
+      expect(video.decoded).toBe(899);
+      await reader.close();
+    }
   });
 });
 

@@ -9,8 +9,8 @@ export interface Sharpening<Sample extends TimedFrame, Frame extends TimedFrame>
    * frame would take a decoder from those that show.
    */
   isSeen(): boolean;
-  /** How large it has to be now, by a name, or nothing where the copies are as large as it shows. */
-  wanted(): string | undefined;
+  /** How large it has to be now, by a name, or nothing where the one it has is as large as it shows. */
+  wanted(frame: Frame): string | undefined;
   readonly source: Pick<ReverseSource<Sample>, "samples">;
   copy(sample: Sample): Frame | Promise<Frame>;
   /** A sharp one is there now for the frame that was handed out last. */
@@ -55,7 +55,7 @@ export class SharpenedReader<
     if (!frame || this.#closed) return frame;
     const { timestamp } = frame;
     const isSeen = this.#parts.isSeen();
-    const size = isSeen ? this.#parts.wanted() : undefined;
+    const size = isSeen ? this.#parts.wanted(frame) : undefined;
     if (this.#next) {
       this.#sharp?.frame.close();
       this.#sharp = this.#next;

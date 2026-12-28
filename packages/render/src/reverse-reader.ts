@@ -38,6 +38,13 @@ const MOST_PAST = 8;
 /** and never more than this part of the room, because the blocks get smaller by them. */
 const PAST_PART = 1 / 16;
 
+/** Who stays at a place may play from there. Where less than this is left to show, more gets read, */
+const SECONDS_TO_GO_ON = 0.5;
+/** but only once they stayed for so long: the frame that was asked for comes first. */
+const CALM_MS = 150;
+/** So many frames are read ahead in one go, even where key frames are closer to each other. */
+const LEAST_AHEAD = 30;
+
 /** How many frames that showed may stay, with room for so many in all. */
 const pastOf = (room: number): number => Math.min(Math.floor(room * PAST_PART), MOST_PAST);
 
@@ -65,6 +72,14 @@ interface Block<Frame> {
   reading: Promise<void>;
 }
 
+/** What a block has apart from the frames between its end and the key frame before that. */
+interface Reach {
+  /** Goes on to earlier key frames as long as it has no more frames than this in all. */
+  readonly most?: number;
+  /** So many frames after its end, as far as they decode along with the others. */
+  readonly after?: number;
+}
+
 const bottomOf = <Frame extends TimedFrame>({ frames, from }: Block<Frame>) =>
   frames[0]?.timestamp ?? from;
 
@@ -75,8 +90,12 @@ const bottomOf = <Frame extends TimedFrame>({ frames, from }: Block<Frame>) =>
  * Frames only decode forwards from a key frame, so they come in blocks: from the key frame on, the
  * last ones kept and handed out from the end. As many as the budget has room for, and beginning at a
  * key frame wherever one is in reach, so that nothing decodes twice that does not have to. While a
- * block is used up, the one before it decodes: into the room that the used frames leave, frame by
- * frame, so the two together never take more than one.
+ * block is used up, the ones before it decode: into the room that there is and that the used frames
+ * leave, frame by frame, so all of them together never take more.
+ *
+ * The last frame of a block is the last to decode, and the first that somebody waits for. So the block
+ * for a new place has no more than it takes to get there, and one that is read ahead has about as many
+ * frames as there are to show in the meantime.
  *
  * Frames that are kept are copies. A decoder has only a few frames to write to, and stops for good
  * when they are all kept.
@@ -103,6 +122,8 @@ export class ReverseReader<
   #wake: (() => void) | undefined;
   /** Where reading ahead failed. Trying again for every frame would not make it better. */
   #failedAhead: number | undefined;
+  /** Reads ahead for somebody who stays. */
+  #calm: ReturnType<typeof setTimeout> | undefined;
   #last: number | undefined;
   /** How often in a row it went a little further back. */
   #steps = 0;
@@ -173,6 +194,7 @@ export class ReverseReader<
   async close(): Promise<void> {
     if (!this.#closed) {
       this.#closed = true;
+      this.#noLongerCalm();
       this.#giveUp();
     }
     await this.#queue;
@@ -196,6 +218,8 @@ export class ReverseReader<
     const further = this.#last !== undefined && moment < this.#last - TIME_TOLERANCE;
     if (further) this.#steps += 1;
     else if (moment !== this.#last) this.#steps = 0;
+    // A clip that gets ready is asked for its first place again and again.
+    if (moment !== this.#last) this.#noLongerCalm();
     const later = moment - (this.#last ?? moment);
     // Whoever takes steps forwards takes more of them, and each would decode from the key frame.
     const isStep = later > TIME_TOLERANCE && later < NEAR_SECONDS;
@@ -208,7 +232,7 @@ export class ReverseReader<
         this.#clear();
         this.#cold = true;
         // As many as there is room for now: it can have become less while an earlier one was read.
-        this.#read(moment, isStep ? this.#pastRoom : 0);
+        this.#read(moment, { after: isStep ? this.#pastRoom : 0 });
         continue;
       }
       if (!block.done) {
@@ -277,18 +301,38 @@ export class ReverseReader<
     }
   }
 
-  /** Starts on the block before the ones there are, while people play. */
+  /** Sees to the frames before the ones there are, while people play or could start to. */
   #readAhead(): void {
     if (this.#closed) return;
-    const last = this.#blocks.at(-1);
-    if (!last?.done || last.first) return;
-    const almostUsedUp = this.#blocks.length === 1 && last.frames.length <= SPARE;
-    if (this.#steps < STEPS_TO_READ_AHEAD && !almostUsedUp) return;
-    const to = bottomOf(last);
-    if (to !== this.#failedAhead) this.#read(to);
+    if (this.#steps >= STEPS_TO_READ_AHEAD) {
+      this.#readBefore();
+      return;
+    }
+    const [block, another] = this.#blocks;
+    if (!block || another) return;
+    const isShort = block.frames.length <= SPARE || block.to - bottomOf(block) < SECONDS_TO_GO_ON;
+    if (!isShort) return;
+    this.#calm ??= setTimeout(() => {
+      this.#calm = undefined;
+      this.#readBefore();
+    }, CALM_MS);
   }
 
-  #read(to: number, ahead = 0): void {
+  #noLongerCalm(): void {
+    clearTimeout(this.#calm);
+    this.#calm = undefined;
+  }
+
+  /** Starts on the block before the ones there are. */
+  #readBefore(): void {
+    const last = this.#blocks.at(-1);
+    if (!last?.done || last.first) return;
+    const to = bottomOf(last);
+    if (to === this.#failedAhead) return;
+    this.#read(to, { most: Math.max(this.#share.held, LEAST_AHEAD) });
+  }
+
+  #read(to: number, reach: Reach): void {
     const block: Block<Frame> = {
       to,
       from: Number.NEGATIVE_INFINITY,
@@ -301,7 +345,7 @@ export class ReverseReader<
       reading: Promise.resolve(),
     };
     this.#blocks.push(block);
-    const reading = this.#fill(block, ahead)
+    const reading = this.#fill(block, reach)
       .catch((error: unknown) => {
         if (block.stopped) return;
         this.#stop(block);
@@ -317,11 +361,8 @@ export class ReverseReader<
     reading.catch(() => {});
   }
 
-  /**
-   * When the frames of a block that ends here start, and until when the last of them shows. `ahead`
-   * says how many frames after the end to have too, as far as they decode along with the others.
-   */
-  async #plan(to: number, ahead: number) {
+  /** When the frames of a block that ends here start, and until when the last of them shows. */
+  async #plan(to: number, { most = 0, after: ahead = 0 }: Reach) {
     const count = framesThatWait(this.#share.room);
     const last = to - TIME_TOLERANCE;
     const stretch = (await this.#source.stretchBefore(to)) ?? [];
@@ -334,21 +375,21 @@ export class ReverseReader<
     const after = stretch.slice(own.length, next);
     if (own.length >= count) return { times: [...own.slice(-count), ...after], until };
     let times = own;
+    const enough = Math.min(count, most);
     // More of them only as a whole: a part would decode everything before it, for nothing.
-    for (;;) {
+    while (times.length < enough) {
       const from = times[0] as number;
       const before = (await this.#source.stretchBefore(from)) ?? [];
       const isBefore = before.length > 0 && (before[0] as number) < from;
-      if (!isBefore || times.length + before.length > count) {
-        return { times: [...times, ...after], until };
-      }
+      if (!isBefore || times.length + before.length > enough) break;
       times = [...before, ...times];
     }
+    return { times: [...times, ...after], until };
   }
 
-  async #fill(block: Block<Frame>, ahead: number): Promise<void> {
+  async #fill(block: Block<Frame>, reach: Reach): Promise<void> {
     const first = await this.#source.first();
-    const plan = await this.#plan(block.to, ahead);
+    const plan = await this.#plan(block.to, reach);
     if (block.stopped) return;
     if (!plan) {
       block.first = true;

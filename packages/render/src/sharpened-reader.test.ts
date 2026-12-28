@@ -59,7 +59,7 @@ function setup() {
   const ready = vi.fn();
   const reader = new SharpenedReader<Frame, Frame>(inner, {
     isSeen: () => state.seen,
-    wanted: () => state.wanted,
+    wanted: ({ size }) => (size === state.wanted ? undefined : state.wanted),
     source: {
       samples([time = 0]) {
         log.push(`decodes ${time}`);
@@ -115,6 +115,16 @@ describe("a frame that is larger than the ones that are kept", () => {
     expect(open).toEqual(new Set(["1 small"]));
     await reader.close();
     expect(open.size).toBe(0);
+  });
+
+  it("is not read where the one that is there is as large", async () => {
+    const { log, state, reader, sizeAt } = setup();
+    // As with frames that stay as the decoder gave them.
+    state.wanted = "small";
+    expect(await sizeAt(2)).toBe("small");
+    expect(await sizeAt(2)).toBe("small");
+    expect(log).toEqual([]);
+    await reader.close();
   });
 
   it("is given up for the next one, and closed whenever that is", async () => {

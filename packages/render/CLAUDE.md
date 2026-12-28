@@ -21,7 +21,8 @@
 - SVG 每帧按图形画（`src/images.ts`），不要先栅格化，否则放大就糊。画之前经过 `media/src/svg.ts` 去掉脚本和动画；用 `data:` 地址载入：`blob:` 的带 `foreignObject` 时会污染画布，导出就读不出来。
 - AI 看画面时的标注、总览的拼图和对比的差异都在合成器里画（`src/look.ts`、合成器的 `look` 消息），出来的只有编码后的图。看出毛病的时刻过 0.2 秒再看一次，把还在动的去掉；没能再看的标成 `unsettled`，不能说成没有问题。看不清的字再看片段后半段，轮到它时会亮起来的（颜色或透明度变了）也去掉。
 - 倒着读视频用 `src/reverse-reader.ts` 的 `ReverseReader`（问法和 `VideoCursor` 一样，时刻往前走时仍用 `VideoCursor`）：取的是开始时刻**早于**这一刻的最后一帧，不是正好在这一刻的那帧。留着等着显示的帧都是复制品（`frame-copy.ts`：导出留解码器的原格式，预览用 `previewCopyOf`，多半是画面大小的图，用 `standsFor` 带着原来的尺寸，“固定大小”的片段才不会跟着变小），不许留着解码器给的帧，硬件解码器会停住；要留帧的都从 `frame-budget.ts` 领份额，上限是硬的。刚放过的几帧也留着（算在份额里），小步来回不用重解。声音倒着读是 `audio/src/time/resample.ts` 的 `retimed`，它要求从哪里开始读样本的位置都一样：Vorbis 和按毫秒记时间的容器（MKV、WebM）靠 `audio/src/engine/place.ts` 校正，读文件的声音都走 `readSamples`。改这些要跑 `packages/ui/e2e/reverse.spec.ts`（`e2e/fixtures/numbered` 里的视频每帧画着自己的帧号）。
-- 倒放的视频留多大的帧由 `src/copy-size.ts` 的 `keptCopyOf` 定：两个关键帧之间的一整段放得下，就按停住时的大小（`plan` 消息的 `still`），播放、暂停都不重新解码；放不下就按动着时的大小（`moving`），停住的那一帧由 `SharpenedReader` 单独再解一张清楚的。清楚的那张多大按片段现在的样子算，不按打开时的；没露面、只在准备的不补，手里已有的同一帧留着，走出去一步再回来不用重解。
+- 倒放的视频留多大的帧由 `src/copy-size.ts` 的 `keptCopyOf` 定：两个关键帧之间的一整段放得下，就按停住时的大小（`plan` 消息的 `still`），播放、暂停都不重新解码；放不下就按动着时的大小（`moving`），停住的那一帧由 `SharpenedReader` 单独再解一张清楚的。清楚的那张多大按片段现在的样子算，不按打开时的；没露面、只在准备的不补，手里已有的同一帧留着，走出去一步再回来不用重解。没有显卡时，解码器给的帧已经在内存里，占得不比成片大小的图多（`KeptCopy.most`）就原样留着：缩一张的时间是复制一张的好几倍，而且多半的帧根本轮不到显示。
+- `ReverseReader` 里一段的最后一帧最先显示、最后解出来：新到一个地方只解到得了那里的一段，不按放得下多少来解；再往前的等停住 0.15 秒或者播放起来才读，读多少跟着手里已有的走。
 - 视频缩到一半以下要先减半，但画面在动而且画质降过（`copy-size.ts` 的 `isLowered`，预览比成片大不算）、或者播放中解码跟不上时不减半（`compositor.ts` 的 `isQuick`）：没有显卡时减半比画还慢。
 - 照片减半的图由 `src/shrink.ts` 的 `KeptHalves` 留着：片段快出现时 `getReady` 一条一条提前做，屏幕每刷新一次做一条（合成器的 `refreshed`；一条接一条做会让每一帧都晚一点，自动画质跟着降）。还没做好就要画的，由 `of` 当场接着做完。两边走同一段代码（`#next`），像素才不随早晚变；不要换成 `createImageBitmap` 的缩放，它缩出来的和画出来的不一样。
 - 倒放的片段（`isTurned`）由 `VideoReads` 交给 `turned-reader.ts`：平时用 `ReverseReader`，整条时间轴倒着播时换成 `VideoCursor`，定格只用 `VideoCursor`；三种情况取的都是同一帧。

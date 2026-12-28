@@ -197,20 +197,19 @@ export const BARS = Array.from(
 export const numberOf = (bars: readonly number[] | undefined) =>
   !bars ? -1 : bars.reduce((sum, level, bit) => sum + (level > 128 ? 1 << bit : 0), 0);
 
+/** How bright the preview is at these places of a picture of 640 × 360, if there is one yet. */
+export const levelsInPreview = async (page: Page, places: readonly (readonly [number, number])[]) =>
+  (await compositor(page)).evaluate((wanted) => {
+    const canvas = document.querySelector("canvas");
+    if (!canvas) return undefined;
+    const small = new OffscreenCanvas(640, 360);
+    const context = small.getContext("2d") as OffscreenCanvasRenderingContext2D;
+    context.drawImage(canvas, 0, 0, 640, 360);
+    return wanted.map(([x = 0, y = 0]) => context.getImageData(x, y, 1, 1).data[0] ?? 0);
+  }, places);
+
 /** The number of the frame that the preview shows, −1 while there is no picture yet. */
-export const numberInPreview = async (page: Page) =>
-  numberOf(
-    await (
-      await compositor(page)
-    ).evaluate(async (places) => {
-      const canvas = document.querySelector("canvas");
-      if (!canvas) return undefined;
-      const small = new OffscreenCanvas(640, 360);
-      const context = small.getContext("2d") as OffscreenCanvasRenderingContext2D;
-      context.drawImage(canvas, 0, 0, 640, 360);
-      return places.map(([x = 0, y = 0]) => context.getImageData(x, y, 1, 1).data[0] ?? 0);
-    }, BARS),
-  );
+export const numberInPreview = async (page: Page) => numberOf(await levelsInPreview(page, BARS));
 
 /** Silence, a clap of 0.1 seconds at 1 second, and a tone of 1 kHz from 2 seconds on: 48 kHz mono. */
 export function clapAndTone(): Buffer {

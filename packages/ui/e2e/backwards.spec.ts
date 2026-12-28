@@ -12,6 +12,7 @@ import {
   clapAndTone,
   exported,
   folderOf,
+  levelsInPreview,
   numberInPreview,
   middlesOf,
   numberOf,
@@ -53,6 +54,60 @@ const reverse = (...clips: string[]) => ({
   type: "clip.setSpeed",
   params: { clips, reverse: true },
 });
+
+/** What the page of the preview did, see `watch`. */
+interface Watched {
+  /** The start of each frame that a decoder got, in the order it got them. */
+  given: number[];
+  /** The size of each picture that was made of a frame. */
+  made: string[];
+  /** What decoded frames say about their format. */
+  formats: Set<string | null>;
+}
+
+/** Notes what is decoded and copied. `onCard` has frames say as little as those of a graphics card. */
+const watch = (page: Page, { onCard = false } = {}) =>
+  page.context().addInitScript((hidden) => {
+    const watched: Watched = { given: [], made: [], formats: new Set() };
+    Object.assign(window, { watched });
+    const { decode } = VideoDecoder.prototype;
+    VideoDecoder.prototype.decode = function (chunk) {
+      watched.given.push(chunk.timestamp);
+      return decode.call(this, chunk);
+    };
+    const { transferToImageBitmap } = OffscreenCanvas.prototype;
+    OffscreenCanvas.prototype.transferToImageBitmap = function (this: OffscreenCanvas) {
+      watched.made.push(`${this.width}x${this.height}`);
+      return transferToImageBitmap.call(this);
+    };
+    const format = Object.getOwnPropertyDescriptor(VideoFrame.prototype, "format")?.get;
+    Object.defineProperty(VideoFrame.prototype, "format", {
+      get(this: VideoFrame) {
+        const told: string | null = hidden ? null : format?.call(this);
+        watched.formats.add(told);
+        return told;
+      },
+    });
+  }, onCard);
+
+const watchedIn = async (page: Page) => {
+  const picture = await compositor(page);
+  const read = () =>
+    picture.evaluate(() => {
+      const { given, made, formats } = (window as unknown as { watched: Watched }).watched;
+      return { given, made, formats: [...formats] };
+    });
+  /** What there is once nothing more happens. */
+  const settled = async () => {
+    for (let before = -1; ;) {
+      const now = await read();
+      if (now.given.length + now.made.length === before) return now;
+      before = now.given.length + now.made.length;
+      await page.waitForTimeout(1000);
+    }
+  };
+  return { read, settled };
+};
 
 /** The number each frame of the exported file shows. */
 const numbersIn = async (page: Page, file: Buffer, isFixture = false) =>
@@ -148,18 +203,67 @@ test("a large video of a fixed size is as large backwards, in the preview and in
   expect(isThere(lit), String(lit)).toBe(true);
 });
 
+test("a jump into a clip that plays backwards waits for no more than leads there", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await watch(page);
+  // Small, so that there is room for all 300 frames, with a key frame every 30.
+  const bytes = readFileSync(new URL("h264-30.mp4", FIXTURES));
+  const shape = { width: 144, height: 80, fps: 30 };
+  const clips = [clip("film", "0", "8", { offset: "1" })];
+  await open(page, folderOf({ ...film(bytes, "10", shape), clips, commands: [reverse("film")] }));
+  const shown = async () => fixtureNumber((await levelsInPreview(page, FIXTURE_BARS)) ?? []);
+  const { settled } = await watchedIn(page);
+  /** Frames that depend on later ones have the decoder get a few more. */
+  const spare = 8;
+  await expect.poll(shown).toBe(269);
+  expect((await settled()).given.length).toBeLessThanOrEqual(30 + spare);
+  for (const [time, frame, most] of [
+    ["0:04/10", 139, 20 + spare],
+    ["0:01/10", 229, 20 + spare],
+    // Two frames are not enough to start playing with: 30 more come once the picture is there.
+    ["0:03/28", 151, 2 + 30 + 2 * spare],
+  ] as const) {
+    const before = (await settled()).given.length;
+    await goTo(page, time);
+    await expect.poll(shown).toBe(frame);
+    const decoded = (await settled()).given.length - before;
+    expect(decoded, time).toBeLessThanOrEqual(most);
+    expect(decoded, time).toBeGreaterThan(0);
+  }
+});
+
+test("frames that are in memory already stay as they are, however small they show", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await watch(page);
+  const shape = { width: 1920, height: 1080, fps: 30 };
+  const bytes = await encodeIn(page, shape, 60, { codec: "avc1.640028", keyEvery: 30 });
+  const large = { id: "large", name: "大屏", width: 1920, height: 1080, fps: "30" };
+  const made = { ...film(bytes, "2", shape), clips: [clip("film", "0", "2")], format: large };
+  await open(page, folderOf({ ...made, commands: [reverse("film")] }));
+  const { settled } = await watchedIn(page);
+  for (const [time, frame] of [
+    ["0:00/00", 59],
+    ["0:01/10", 19],
+    ["0:00/10", 49],
+  ] as const) {
+    await goTo(page, time);
+    await expect.poll(() => numberInPreview(page)).toBe(frame);
+  }
+  const { given, made: pictures, formats } = await settled();
+  test.skip(!formats.includes("I420"), "The graphics card decodes");
+  expect(given.length).toBeGreaterThan(0);
+  expect(pictures).toEqual([]);
+});
+
 test("far apart key frames are decoded once at a low quality, and the one it stops at is sharp", async ({
   page,
 }) => {
   test.setTimeout(150_000);
-  await page.context().addInitScript(() => {
-    const counted = Object.assign(window, { decoded: 0 });
-    const { decode } = VideoDecoder.prototype;
-    VideoDecoder.prototype.decode = function (chunk) {
-      counted.decoded += 1;
-      return decode.call(this, chunk);
-    };
-  });
+  await watch(page, { onCard: true });
   const shape = { width: 1920, height: 1080, fps: 30 };
   // The encoder puts in key frames of its own for such bars: the most from one to the next are 64.
   // As large as they are in the file there is room for half of those.
@@ -173,15 +277,7 @@ test("far apart key frames are decoded once at a low quality, and the one it sto
   await page.getByRole("radio", { name: /^1\/4/u }).click();
   await page.keyboard.press("Escape");
   const picture = await compositor(page);
-  const decoded = () => picture.evaluate(() => (window as unknown as { decoded: number }).decoded);
-  const settled = async () => {
-    for (let before = -1; ;) {
-      const now = await decoded();
-      if (now === before) return now;
-      before = now;
-      await page.waitForTimeout(1000);
-    }
-  };
+  const { read, settled } = await watchedIn(page);
   /** How many pixels in a row are neither black nor white, at the edge of a bar where it is most. */
   const softest = () =>
     picture.evaluate(() => {
@@ -199,14 +295,16 @@ test("far apart key frames are decoded once at a low quality, and the one it sto
       return { width: canvas.width, most };
     });
   await expect.poll(softest).toMatchObject({ width: 1920 });
-  const before = await settled();
-  expect(before).toBeGreaterThan(0);
+  const { given: before } = await settled();
+  expect(before.length).toBeGreaterThan(0);
   await preview.getByRole("button", { name: "播放", exact: true }).click();
   await expect.poll(async () => (await softest()).width).toBe(480);
   await page.waitForTimeout(2000);
-  const after = await decoded();
+  const { given } = await read();
   await preview.getByRole("button", { name: "暂停", exact: true }).click();
-  expect(after - before).toBe(0);
+  // None of those that led to the first picture again, and none of the others twice.
+  const after = given.slice(before.length);
+  expect(after.filter((at, index) => before.includes(at) || after.indexOf(at) < index)).toEqual([]);
   await expect.poll(async () => (await softest()).width).toBe(1920);
   await expect.poll(async () => (await softest()).most).toBeLessThanOrEqual(2);
 });
@@ -215,20 +313,7 @@ test("a clip that has no room for the frames of one key frame gets the one it st
   page,
 }) => {
   test.setTimeout(150_000);
-  await page.context().addInitScript(() => {
-    const made: string[] = [];
-    const counted = Object.assign(window, { made, decoded: 0 });
-    const { transferToImageBitmap } = OffscreenCanvas.prototype;
-    OffscreenCanvas.prototype.transferToImageBitmap = function (this: OffscreenCanvas) {
-      made.push(`${this.width}x${this.height}`);
-      return transferToImageBitmap.call(this);
-    };
-    const { decode } = VideoDecoder.prototype;
-    VideoDecoder.prototype.decode = function (chunk) {
-      counted.decoded += 1;
-      return decode.call(this, chunk);
-    };
-  });
+  await watch(page, { onCard: true });
   const shape = { width: 1920, height: 1080, fps: 30 };
   // One key frame for all of it: of a single colour, the encoder puts in none of its own.
   const look = { colour: "#808080" };
@@ -245,27 +330,20 @@ test("a clip that has no room for the frames of one key frame gets the one it st
   await page.keyboard.press("Escape");
   await clickFirstClip(page);
   await showTab(page, "properties");
-  const picture = await compositor(page);
-  type Counted = { made: string[]; decoded: number };
-  const decoded = () => picture.evaluate(() => (window as unknown as Counted).decoded);
+  const { read, settled } = await watchedIn(page);
   /** Once no more is made: how many copies there were of each size since the last time. */
+  let seen = 0;
   const sizes = async () => {
-    for (let before = -1; ;) {
-      const now =
-        (await decoded()) +
-        (await picture.evaluate(() => (window as unknown as Counted).made.length));
-      if (now === before) break;
-      before = now;
-      await page.waitForTimeout(1000);
-    }
-    const all = await picture.evaluate(() => (window as unknown as Counted).made.splice(0));
-    return (size: string) => all.filter((one) => one === size).length;
+    const { made: all } = await settled();
+    const since = all.slice(seen);
+    seen = all.length;
+    return (size: string) => since.filter((one) => one === size).length;
   };
   await sizes();
-  const before = await decoded();
+  const before = (await read()).given.length;
   await preview.getByRole("button", { name: "播放", exact: true }).click();
   await page.waitForTimeout(2000);
-  const after = await decoded();
+  const after = (await read()).given.length;
   await preview.getByRole("button", { name: "暂停", exact: true }).click();
   expect(after - before).toBe(0);
   await sizes();

@@ -109,19 +109,26 @@ export function pictureCopyOf(
   };
 }
 
+export interface PreviewCopyOptions {
+  /** As for `videoPicture`. */
+  readonly quick?: boolean;
+  /** What a frame that stays as it is may take, where that is more than the picture would. */
+  readonly most?: number;
+}
+
 /**
  * Copies a frame for the preview, as a picture of this size. Frames of decoders that work without a
- * graphics card are in memory already: those stay as they are where that takes no more room, because
- * to make a picture of one takes many times as long as to copy it.
+ * graphics card are in memory already: those stay as they are where that does not take too much,
+ * because to make a picture of one takes many times as long as to copy it.
  */
 export function previewCopyOf(
   sample: VideoSample,
   width: number,
   height: number,
-  quick = false,
+  { quick = false, most = 0 }: PreviewCopyOptions = {},
 ): CopiedFrame | Promise<CopiedFrame> {
   const isInMemory = sample.format?.startsWith("I4");
-  return isInMemory && sample.allocationSize() <= pictureBytesOf(width, height)
+  return isInMemory && sample.allocationSize() <= Math.max(pictureBytesOf(width, height), most)
     ? rawCopyOf(sample)
     : pictureCopyOf(sample, width, height, quick);
 }
