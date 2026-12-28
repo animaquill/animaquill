@@ -26,7 +26,14 @@ import {
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
-import { copyKeyOf, isLowered, keptCopyOf, sharpCopyOf, type KeptCopy } from "./copy-size.ts";
+import {
+  copyKeyOf,
+  isLowered,
+  keptCopyOf,
+  leastScaleOf,
+  sharpCopyOf,
+  type KeptCopy,
+} from "./copy-size.ts";
 import { fileTimeOf, showsAt, type TimedFrame } from "./cursor.ts";
 import { EXPORT_FRAMES_BYTES, FrameBudget, PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 import {
@@ -40,7 +47,7 @@ import { ReverseReader, type ReverseSource } from "./reverse-reader.ts";
 import { reverseSourceOf } from "./reverse-source.ts";
 import { isTurned, standsStill, TurnedReader, type TwoWaySource } from "./turned-reader.ts";
 import { imagePicture, openImage, type OpenedImage } from "./images.ts";
-import { FrameLoop, type PendingFrame } from "./frame-loop.ts";
+import { FrameLoop, type PendingFrame, type WhatCanWait } from "./frame-loop.ts";
 import { LastPicture } from "./last-picture.ts";
 import { PlaybackHealth } from "./health.ts";
 import type { Corners } from "./transitions/code.ts";
@@ -635,24 +642,41 @@ const videoParts: VideoLayerParts<VideoFile, VideoPictureFrame> = {
 };
 
 /** Gets a clip that starts soon ready, see `FrameLoop`. */
-async function getReady(layer: RenderLayer, seconds: number): Promise<void> {
+async function getReady(layer: RenderLayer, seconds: number): Promise<WhatCanWait | undefined> {
   const { source } = layer;
   await readCubesOf(layer);
-  if (source.kind === "color" || source.kind === "scene") return;
+  if (source.kind === "color" || source.kind === "scene") return undefined;
   if (source.kind === "text") {
     askForFonts(layer);
-    return;
+    return undefined;
   }
   const file = fileOf(source.file);
-  if (!file) return;
+  if (!file) return undefined;
   if (source.kind === "image") {
-    (await imagePictureOf(layer, source.file, file, seconds))?.close();
-    return;
+    const picture = await imagePictureOf(layer, source.file, file, seconds);
+    picture?.close();
+    return picture?.getReady && ((isTime) => shrinkAhead(layer, picture, isTime));
   }
   const video = await videoOf(source.file, file);
-  if (!video) return;
+  if (!video) return undefined;
   await measureKeyFrames(layer, video.source, seconds);
   await reads.prepare(layer, source.file, video.source, seconds);
+  return undefined;
+}
+
+/** Has a photo as small as its clip needs it, for the picture that stands and for the one that moves. */
+async function shrinkAhead(
+  layer: RenderLayer,
+  photo: Picture,
+  isTime: () => boolean,
+): Promise<void> {
+  if (!plan) return;
+  const { still, moving } = sizesOf(plan);
+  const scale = leastScaleOf(layer, photo, plan, [still, moving]);
+  await photo.getReady?.(scale, async () => {
+    await refreshed();
+    return isTime();
+  });
 }
 
 /** When each file was last needed, for letting go of the ones that have not been for longest. */
@@ -1067,6 +1091,23 @@ const heard = () =>
   new Promise<void>((resolve) => {
     waiting.push(resolve);
     queue.port2.postMessage(null);
+  });
+
+/** Longer than a screen takes to be drawn again, unless nobody looks at this page. */
+const REFRESHED_AFTER_MS = 100;
+/**
+ * Right after the screen was drawn again. The next frame is furthest away then, so a little work
+ * fits in and makes none of them late.
+ */
+const refreshed = () =>
+  new Promise<void>((resolve) => {
+    const go = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      void heard().then(resolve);
+    };
+    const frame = requestAnimationFrame(go);
+    const timer = setTimeout(go, REFRESHED_AFTER_MS);
   });
 
 /** One frame at a time, see `FrameLoop`. */

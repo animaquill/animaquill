@@ -4,6 +4,12 @@ import type { ColdClip, FrameTiming } from "./index.ts";
 import { GiveUpTimer, type Wait } from "./patience.ts";
 import type { LayerRead } from "./slow-videos.ts";
 
+/**
+ * What is left to do for a clip that could show already, only not as evenly. It asks again and again
+ * whether there is time: nothing else waits for it. When it gets another try, it goes on from there.
+ */
+export type WhatCanWait = (isTime: () => boolean) => Promise<void>;
+
 /** A frame on its way to the screen. */
 export class PendingFrame {
   readonly seconds: number;
@@ -43,7 +49,7 @@ export interface FrameLoopParts {
    */
   draw(frame: PendingFrame): Promise<boolean>;
   /** Gets a clip that comes up soon ready to show, with the playhead at a moment. */
-  prepare(layer: RenderLayer, seconds: number): Promise<void>;
+  prepare(layer: RenderLayer, seconds: number): Promise<WhatCanWait | undefined>;
   /** Gives up reads that do not lead to a moment, see `VideoReads`. Says which clips gave up. */
   giveUpFor(seconds: number): readonly string[];
   /** After each frame that was not given up, and whether it showed a new place. */
@@ -192,6 +198,15 @@ export class FrameLoop {
   }
 
   async #prepareAll(seconds: number): Promise<void> {
-    for (const layer of this.upcoming(seconds)) await this.#parts.prepare(layer, seconds);
+    const ready = new Set<string>();
+    const later: WhatCanWait[] = [];
+    for (const layer of this.upcoming(seconds)) {
+      const rest = await this.#parts.prepare(layer, seconds);
+      ready.add(layer.id);
+      if (rest) later.push(rest);
+    }
+    // Time went on, or the playhead moved: the next frame gets the clips ready that come up there.
+    const isTime = () => this.upcoming(this.#wanted).every(({ id }) => ready.has(id));
+    for (const rest of later) await rest(isTime);
   }
 }

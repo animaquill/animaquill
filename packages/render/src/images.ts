@@ -8,7 +8,7 @@ import {
 } from "@animaquill/media/pictures";
 import { FrameCache } from "./frame-cache.ts";
 import type { Picture } from "./picture.ts";
-import { drawPart, KeptHalves, passing, type Drawable } from "./shrink.ts";
+import { drawPart, halvingsOf, KeptHalves, passing, type Drawable } from "./shrink.ts";
 
 /** An image file, opened. */
 export interface OpenedImage {
@@ -46,6 +46,10 @@ export function imagePicture(
     height: bitmap.height,
     draw: (target, x, y, width, height) =>
       drawPart(target, drawable, halvesOf, { x, y, width, height }),
+    ...(kept && {
+      getReady: (scale: number, turn: () => Promise<boolean>) =>
+        kept.getReady(halvingsOf(scale, drawable), turn),
+    }),
     close,
   };
 }

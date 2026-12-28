@@ -419,6 +419,70 @@ test("a page that nobody looks at does not count as one that cannot keep up", as
   expect(await quality.innerText()).toBe(before);
 });
 
+test("a large photo that comes up soon is made small before it shows, and not while it does", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const [width, height] = [4000, 3000];
+  const jpeg = await page.evaluate(
+    async (size) => {
+      const canvas = new OffscreenCanvas(size.width, size.height);
+      const painter = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+      for (let x = 0; x < size.width; x += 100) {
+        painter.fillStyle = `hsl(${x / 12} 80% 60%)`;
+        painter.fillRect(x, 0, 60, size.height);
+      }
+      const bytes = new Uint8Array(
+        await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer(),
+      );
+      return [...bytes];
+    },
+    { width, height },
+  );
+  const bytes = Buffer.from(jpeg);
+  const photo = {
+    name: "照片.jpg",
+    kind: "image",
+    path: "assets/photo.jpg",
+    storage: "git",
+    hash: hashOf(bytes),
+    info: { width, height },
+  };
+  const source = { kind: "image", media: { asset: "photo" } };
+  const clips = [{ id: "photo", start: "2", duration: "3", source }];
+  await openFolder(
+    page,
+    folderOf({ assets: { photo }, files: { "assets/photo.jpg": bytes }, clips, seconds: 5 }),
+  );
+  const picture = await compositor(page);
+  await picture.evaluate((wide) => {
+    const seen = Object.assign(window, { strips: 0, shown: 0 });
+    // What draws the photo itself: strips of it on small sheets, and the canvas that people see.
+    for (const painter of [OffscreenCanvasRenderingContext2D, CanvasRenderingContext2D]) {
+      const { drawImage } = painter.prototype;
+      painter.prototype.drawImage = function (this: CanvasRenderingContext2D, ...rest: unknown[]) {
+        const [image] = rest;
+        if (image instanceof ImageBitmap) {
+          if (image.width === wide) seen.strips += 1;
+          else if (this.canvas instanceof HTMLCanvasElement) seen.shown += 1;
+        }
+        return Reflect.apply(drawImage, this, rest);
+      } as typeof drawImage;
+    }
+  }, width);
+  const seen = () =>
+    picture.evaluate(() => {
+      const { strips, shown } = window as unknown as { strips: number; shown: number };
+      return { strips, shown };
+    });
+  // Three thousand rows, 524 at a time.
+  await goTo(page, "0:01/00");
+  await expect.poll(seen).toEqual({ strips: 6, shown: 0 });
+  await goTo(page, "0:03/00");
+  await expect.poll(async () => (await seen()).shown).toBeGreaterThan(0);
+  expect((await seen()).strips).toBe(6);
+});
+
 test.describe("on a dense screen, where the preview is larger than the export", () => {
   test.use({ deviceScaleFactor: 2, viewport: { width: 2000, height: 1300 } });
 

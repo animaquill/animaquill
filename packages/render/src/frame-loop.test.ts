@@ -186,7 +186,10 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
       );
       return !frame.givenUp;
     },
-    prepare: (layer, seconds) => reads.prepare(layer, "file", video, seconds),
+    async prepare(layer, seconds) {
+      await reads.prepare(layer, "file", video, seconds);
+      return undefined;
+    },
     giveUpFor: (seconds) => reads.giveUpFor(layers, seconds),
     drew: (timing) => drawn.push({ ...timing, at: Date.now() }),
     heard: async () => {},
@@ -311,7 +314,7 @@ describe("a computer that takes longer over a frame than it lasts", () => {
         tell();
         return true;
       },
-      prepare: async () => {},
+      prepare: async () => undefined,
       giveUpFor: () => [],
       drew: () => {},
       heard: () => new Promise((resolve) => tasks.push(resolve)),
@@ -327,6 +330,61 @@ describe("a computer that takes longer over a frame than it lasts", () => {
     expect(drawn.at(-1)).toBeCloseTo(99 / TIMELINE_FPS);
     // Every moment getting a frame would take 4 seconds for 3.3 seconds of the timeline.
     expect(now).toBeLessThan(3500);
+  });
+});
+
+describe("clips that come up soon", () => {
+  function getting(layers: readonly RenderLayer[]) {
+    const did: string[] = [];
+    let step: () => void = () => {};
+    const loop = new FrameLoop({
+      layers: () => layers,
+      draw: async () => true,
+      async prepare({ id }) {
+        did.push(id);
+        if (!id.startsWith("photo")) return undefined;
+        return async (isTime) => {
+          for (let strip = 1; isTime(); strip += 1) {
+            did.push(`${id} ${strip}`);
+            await new Promise<void>((resolve) => (step = resolve));
+          }
+        };
+      },
+      giveUpFor: () => [],
+      drew: () => {},
+      heard: async () => {},
+      wait: () => () => {},
+      now: () => 0,
+    });
+    /** What it did for a frame at this second, or without one until the next strip. */
+    const went = async (seconds?: number) => {
+      did.length = 0;
+      if (seconds === undefined) step();
+      else {
+        loop.seek(seconds, false);
+        await loop.refresh();
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      return [...did];
+    };
+    return went;
+  }
+
+  it("are all ready before what can wait gets done", async () => {
+    const went = getting([layerOf("photo", 1, 3, 0), layerOf("video", 1.2, 3, 0)]);
+    expect(await went(0)).toEqual(["photo", "video", "photo 1"]);
+    expect(await went()).toEqual(["photo 2"]);
+  });
+
+  it("come before what can wait, also when they come up while it gets done", async () => {
+    const went = getting([layerOf("photo", 1, 3, 0), layerOf("video", 2, 3, 0)]);
+    expect(await went(0)).toEqual(["photo", "photo 1"]);
+    expect(await went(0.4)).toEqual([]);
+    expect(await went()).toEqual(["photo 2"]);
+    // The video comes up. What is under way stops at its next step, and the next frame sees to both.
+    expect(await went(0.6)).toEqual([]);
+    expect(await went()).toEqual([]);
+    expect(await went(0.63)).toEqual(["photo", "video", "photo 1"]);
   });
 });
 

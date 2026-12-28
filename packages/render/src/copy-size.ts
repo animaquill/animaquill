@@ -1,5 +1,6 @@
 import type { RenderLayer, RenderPlan } from "@animaquill/core";
 import { boxOf, fitIn, layerMatrix, multiply, rangeOf, viewMatrix } from "@animaquill/core/view";
+import { effectInputSize } from "./effects/size.ts";
 import { pictureBytesOf, previewSizeOf } from "./frame-copy.ts";
 import { framesThatWait } from "./reverse-reader.ts";
 import { isTurned, standsStill } from "./turned-reader.ts";
@@ -21,6 +22,21 @@ export interface CopiedVideo extends Size {
   readonly standsFor?: Size | undefined;
 }
 
+/** How something of this size goes on such a picture in a clip, at a few moments over the clip. */
+function looksAt(layer: RenderLayer, natural: Size, plan: RenderPlan, picture: Size) {
+  const shown = { ...plan, width: picture.width, height: picture.height };
+  const { start, end } = rangeOf(layer);
+  return Array.from({ length: SIZE_LOOKS + 1 }, (_, index) => {
+    const seconds = start + ((end - start) * index) / SIZE_LOOKS;
+    const box = boxOf(layer, seconds, natural, shown.stage);
+    const toPicture = multiply(viewMatrix(shown, seconds), layerMatrix(layer, seconds, box));
+    const [a, b, c, d] = multiply(toPicture, fitIn(layer.fit, natural, box).matrix);
+    /** One is pixel for pixel. */
+    const scale = Math.max(Math.hypot(a, b), Math.hypot(c, d));
+    return { box, toPicture, scale };
+  });
+}
+
 /** How large copies of the frames of a clip have to be to be as sharp as ever on such a picture. */
 export function sharpCopyOf(
   layer: RenderLayer,
@@ -28,20 +44,32 @@ export function sharpCopyOf(
   plan: RenderPlan,
   picture: Size,
 ): Size {
-  const shown = { ...plan, width: picture.width, height: picture.height };
   const asVideo = standsFor ?? { width, height };
-  const { start, end } = rangeOf(layer);
-  let most = 0;
-  for (let index = 0; index <= SIZE_LOOKS; index += 1) {
-    const seconds = start + ((end - start) * index) / SIZE_LOOKS;
-    const box = boxOf(layer, seconds, asVideo, shown.stage);
-    const toPicture = multiply(viewMatrix(shown, seconds), layerMatrix(layer, seconds, box));
-    const [a, b, c, d] = multiply(toPicture, fitIn(layer.fit, asVideo, box).matrix);
-    const scale = Math.max(Math.hypot(a, b), Math.hypot(c, d)) * (asVideo.width / width);
-    if (Number.isFinite(scale)) most = Math.max(most, scale);
-  }
+  const scales = looksAt(layer, asVideo, plan, picture).map(({ scale }) => scale);
+  const most = Math.max(0, ...scales.filter(Number.isFinite)) * (asVideo.width / width);
   const scale = COPY_SIZES.find((size) => size >= most) ?? 1;
   return previewSizeOf({ width, height }, { width: width * scale, height: height * scale });
+}
+
+/**
+ * How small a picture gets in a clip on any of these, apart from where there is none of it, such as
+ * before it grows from nothing. `Infinity` where there never is any.
+ */
+export function leastScaleOf(
+  layer: RenderLayer,
+  natural: Size,
+  plan: RenderPlan,
+  pictures: readonly Size[],
+): number {
+  const scales = pictures.flatMap((picture) =>
+    looksAt(layer, natural, plan, picture).map(({ box, toPicture, scale }) => {
+      if (!layer.effects?.length) return scale;
+      // Effects get a picture of the box to work on, with fewer pixels where the box is very large.
+      const input = effectInputSize(toPicture, box, picture).width / box.width;
+      return scale * Math.min(input / Math.hypot(toPicture[0], toPicture[1]), 1);
+    }),
+  );
+  return Math.min(...scales.filter((scale) => scale > 0));
 }
 
 /** How large a picture is: once it stands still, while it moves, and as it would be exported. */

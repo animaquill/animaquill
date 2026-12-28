@@ -7,6 +7,11 @@ export interface Picture {
   readonly height: number;
   /** Draws a part of it, in its pixels, on the same pixels of whatever the matrix says. */
   draw(target: Context2D, x: number, y: number, width: number, height: number): void;
+  /**
+   * For one that stays: has what it takes to draw it this much smaller ahead of the first frame that
+   * shows it. That is many small steps. Each waits for its `turn`, which may put off the rest.
+   */
+  getReady?(scale: number, turn: () => Promise<boolean>): Promise<void>;
   close(): void;
 }
 

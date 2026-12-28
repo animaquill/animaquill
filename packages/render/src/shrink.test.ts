@@ -12,6 +12,7 @@ function studio() {
   const contextOf = (name: string, canvas: object, scale = 1) => ({
     canvas,
     getTransform: () => ({ a: scale, b: 0, c: 0, d: scale }),
+    clearRect: () => {},
     drawImage: (image: { name: string }, ...where: number[]) =>
       void log.push(`${image.name} -> ${name}: ${where.join(" ")}`),
   });
@@ -76,16 +77,44 @@ describe("drawing a picture small", () => {
     expect(taken()).toEqual(["photo -> picture: 10 20 300 200 10 20 300 200"]);
   });
 
+  /** Where a line of the log says that something was drawn, or that it went away. */
+  const what = (line: string) => line.split(":")[0];
+
   it("draws the same part of the half that fits", () => {
     const { make, target, photo, taken } = studio();
-    const halves = new KeptHalves(photo(), make);
-    const part = { x: 400, y: 200, width: 2000, height: 1000 };
-    drawPart(target(0.2), photo(), (count) => halves.of(count), part);
+    const halves = new KeptHalves(photo("photo", { width: 1000, height: 750 }), make);
+    const part = { x: 200, y: 100, width: 500, height: 300 };
+    drawPart(
+      target(0.2),
+      photo("photo", { width: 1000, height: 750 }),
+      (count) => halves.of(count),
+      part,
+    );
     expect(taken()).toEqual([
-      "photo -> sheet 1: 0 0 4000 2250 0 0 2000 1125",
-      "sheet 1 kept -> sheet 2: 0 0 2000 1125 0 0 1000 563",
-      `sheet 2 kept -> picture: 100 ${200 * (563 / 2250)} 500 ${1000 * (563 / 2250)} 400 200 2000 1000`,
+      "photo -> sheet 2: 0 0 1000 750 0 0 500 375",
+      "sheet 2 kept -> sheet 1: 0 0",
+      "close sheet 2",
+      "sheet 1 kept -> sheet 4: 0 0 500 375 0 0 250 188",
+      "sheet 4 kept -> sheet 3: 0 0",
+      "close sheet 4",
+      `sheet 3 kept -> picture: 50 ${100 * (188 / 750)} 125 ${300 * (188 / 750)} 200 100 500 300`,
     ]);
+  });
+
+  it("halves an odd number of rows evenly, wherever the strips end", () => {
+    const { make, photo, taken } = studio();
+    new KeptHalves(photo("photo", { width: 4000, height: 2251 }), make).of(1);
+    const strips = taken()
+      .filter((line) => line.startsWith("photo"))
+      .map((line) => (line.split(": ")[1] as string).split(" ").map(Number));
+    expect(strips).toHaveLength(5);
+    let row = 0;
+    for (const [, y, , height, , , , rows] of strips as number[][]) {
+      expect(y).toBeCloseTo((row * 2251) / 1126);
+      expect(height).toBeCloseTo(((rows as number) * 2251) / 1126);
+      row += rows as number;
+    }
+    expect(row).toBe(1126);
   });
 
   it("makes the halves of a photo once, and lets go of them with it", () => {
@@ -97,12 +126,79 @@ describe("drawing a picture small", () => {
     taken();
     draw(0.19);
     draw(0.4);
-    expect(taken().map((line) => line.split(":")[0])).toEqual([
-      "sheet 2 kept -> picture",
+    const drawn = taken().map(what);
+    expect(drawn).toEqual([
+      expect.stringMatching(/^sheet \d+ kept -> picture$/),
       "sheet 1 kept -> picture",
     ]);
     halves.close();
-    expect(taken()).toEqual(["close sheet 1", "close sheet 2"]);
+    expect(taken()).toEqual([
+      "close sheet 1",
+      drawn[0]?.replace(/ kept.*/, "").replace(/^/, "close "),
+    ]);
+  });
+
+  /** The rows of the photo that went into its half, by where each strip starts. */
+  const stripsOf = (log: readonly string[]) =>
+    log
+      .filter((line) => line.startsWith("photo -> sheet"))
+      .map((line) => Number(line.split(": ")[1]?.split(" ")[1]));
+  const STRIPS = [0, 524, 1048, 1572, 2096];
+
+  it("has the halves of a photo ready ahead, a strip whenever it is its turn", async () => {
+    const { make, target, photo, taken } = studio();
+    const halves = new KeptHalves(photo(), make);
+    const turns: string[][] = [];
+    await halves.getReady(2, async () => turns.push(taken()) > 0);
+    // Nothing before the first turn.
+    expect(turns.shift()).toEqual([]);
+    turns.push(taken());
+    expect(stripsOf(turns.flat())).toEqual(STRIPS);
+    // One strip, and where it goes.
+    const sheets = turns.map((turn) => turn.filter((line) => line.includes("-> sheet")).length);
+    expect(Math.max(...sheets)).toBe(2);
+    drawPart(target(0.2), photo(), (count) => halves.of(count), all);
+    expect(taken().map(what)).toEqual([expect.stringMatching(/kept -> picture$/)]);
+    await halves.getReady(2, () => Promise.reject(new Error("There is nothing to do")));
+    expect(taken()).toEqual([]);
+  });
+
+  it("goes on from the strips there are when a frame needs a half before it is ready", async () => {
+    const { make, photo, taken } = studio();
+    const halves = new KeptHalves(photo(), make);
+    const before: number[] = [];
+    await halves.getReady(1, async () => {
+      before.push(...stripsOf(taken()));
+      if (before.length === 2) halves.of(1);
+      return true;
+    });
+    expect(before).toEqual(STRIPS.slice(0, 2));
+    // The rest at once, and none of them again.
+    expect(stripsOf(taken())).toEqual(STRIPS.slice(2));
+  });
+
+  it("stops getting halves ready when the photo goes away", async () => {
+    const { make, photo, taken } = studio();
+    const halves = new KeptHalves(photo(), make);
+    const before: number[] = [];
+    await halves.getReady(2, async () => {
+      before.push(...stripsOf(taken()));
+      if (before.length === 2) halves.close();
+      return true;
+    });
+    expect(before).toEqual(STRIPS.slice(0, 2));
+    expect(taken()).toEqual([]);
+  });
+
+  it("leaves the rest for another time when something else is more urgent, and goes on from there", async () => {
+    const { make, photo, taken } = studio();
+    const halves = new KeptHalves(photo(), make);
+    // The first turn gets the memory.
+    let turns = 3;
+    await halves.getReady(1, async () => (turns -= 1) >= 0);
+    expect(stripsOf(taken())).toEqual(STRIPS.slice(0, 2));
+    await halves.getReady(1, async () => true);
+    expect(stripsOf(taken())).toEqual(STRIPS.slice(2));
   });
 
   it("halves each frame of a video, on the same sheets", () => {

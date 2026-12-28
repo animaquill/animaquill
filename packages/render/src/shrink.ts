@@ -107,35 +107,88 @@ export class PassingHalves {
   }
 }
 
-/** The halves of a picture that stays, each made once, when something is that small. */
+/**
+ * So many pixels of a picture that stays are halved in one go, which takes a computer without a
+ * graphics card about 10 ms.
+ */
+const STRIP_PIXELS = 2 * 1024 * 1024;
+
+/**
+ * The halves of a picture that stays, each made once, when something is that small. All of it at once
+ * holds up a computer without a graphics card for a tenth of a second and more, for a large photo. So
+ * they are made a strip at a time, ahead of the first frame that needs them, see `getReady`.
+ */
 export class KeptHalves {
   readonly #make: MakeSheet;
   /** The picture itself, a half of it, a quarter and so on. */
   readonly #made: Drawable[];
   readonly #bitmaps: ImageBitmap[] = [];
+  /** At work on the next one. */
+  #making: Iterator<void> | undefined;
+  #closed = false;
 
   constructor(picture: Drawable, make: MakeSheet = makeSheet) {
     this.#made = [picture];
     this.#make = make;
   }
 
+  /** At once, with whatever strips there are already. */
   of(halvings: number): Drawable {
-    for (let at = this.#made.length; at <= halvings; at += 1) {
-      const from = this.#made[at - 1] as Drawable;
-      const sheet = this.#make(half(from.width), half(from.height));
-      halve(from, sheet);
-      // Of a canvas a browser may take another copy each time it is drawn.
-      const bitmap = sheet.canvas.transferToImageBitmap();
-      this.#bitmaps.push(bitmap);
-      this.#made.push(drawableOf(bitmap, bitmap.width, bitmap.height));
-    }
+    while (this.#made.length <= halvings) this.#goOn();
     return this.#made[halvings] as Drawable;
+  }
+
+  /**
+   * Has them made by the time something is drawn from them. Each strip waits for its turn, and when
+   * that says no, the rest is left for another time.
+   */
+  async getReady(halvings: number, turn: () => Promise<boolean>): Promise<void> {
+    const isDone = () => this.#closed || this.#made.length > halvings;
+    while (!isDone() && (await turn())) if (!isDone()) this.#goOn();
   }
 
   /** They take a third of what the picture does. */
   close(): void {
+    this.#closed = true;
+    this.#making = undefined;
     this.#made.length = 1;
     for (const bitmap of this.#bitmaps.splice(0)) bitmap.close();
+  }
+
+  #goOn(): void {
+    this.#making ??= this.#next();
+    if (this.#making.next().done) this.#making = undefined;
+  }
+
+  /**
+   * What a browser is told to draw it may well leave for later. Only a sheet that is taken away is
+   * done, so each strip gets one of its own. Where one ends does not show: each row of the half comes
+   * from about two rows that are all in the same strip.
+   */
+  *#next(): Generator<void, void> {
+    const from = this.#made.at(-1) as Drawable;
+    const [width, height] = [half(from.width), half(from.height)];
+    const whole = this.#make(width, height);
+    whole.globalCompositeOperation = "source-over";
+    // Its memory comes with the first thing that is drawn there, which takes longer than a strip.
+    whole.clearRect(0, 0, 1, 1);
+    yield;
+    // Two, or a hair less for an odd number of rows.
+    const each = from.height / height;
+    const most = Math.max(Math.floor(STRIP_PIXELS / from.width / 2), 1);
+    for (let y = 0; y < height; y += most) {
+      const rows = Math.min(most, height - y);
+      const sheet = this.#make(width, rows);
+      from.draw(sheet, 0, y * each, from.width, rows * each, 0, 0, width, rows);
+      const strip = sheet.canvas.transferToImageBitmap();
+      whole.drawImage(strip, 0, y);
+      strip.close();
+      yield;
+    }
+    // Of a canvas a browser may take another copy each time it is drawn.
+    const bitmap = whole.canvas.transferToImageBitmap();
+    this.#bitmaps.push(bitmap);
+    this.#made.push(drawableOf(bitmap, bitmap.width, bitmap.height));
   }
 }
 

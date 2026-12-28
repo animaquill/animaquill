@@ -1,6 +1,6 @@
-import type { RenderLayer, RenderPlan } from "@animaquill/core";
+import { compileChannel, type Channel, type RenderLayer, type RenderPlan } from "@animaquill/core";
 import { describe, expect, it } from "vitest";
-import { copyKeyOf, isLowered, keptCopyOf, sharpCopyOf } from "./copy-size.ts";
+import { copyKeyOf, isLowered, keptCopyOf, leastScaleOf, sharpCopyOf } from "./copy-size.ts";
 import { PREVIEW_FRAMES_BYTES } from "./frame-budget.ts";
 
 const VIDEO = { width: 1920, height: 1080 };
@@ -92,6 +92,51 @@ describe("the size of the frames that are kept", () => {
     expect(copyKeyOf({ ...small, quick: true })).toBe(key);
     // The panel gets as small as it plays: the same size, for a picture that stands still as well.
     expect(kept(250, { still: quarter, moving: quarter })).toEqual({ ...small, quick: false });
+  });
+});
+
+describe("how small a photo gets", () => {
+  const photo = { width: 7680, height: 4320 };
+  const image = { source: { kind: "image", file: "photo" } } as const;
+
+  it("is the least it is drawn at, moving or standing", () => {
+    const clip = layer("a", image);
+    const least = (...pictures: (typeof still)[]) =>
+      leastScaleOf(clip, photo, planOf(clip), pictures);
+    expect(least(still)).toBeCloseTo(1600 / 7680);
+    expect(least(still, quarter)).toBeCloseTo(480 / 7680);
+  });
+
+  it("goes by all of the clip, but for where nothing is there", () => {
+    const growing = compileChannel(
+      {
+        keys: [
+          { time: "0", value: 0, interp: "linear" },
+          { time: "5", value: 1, interp: "linear" },
+          { time: "10", value: 0.5 },
+        ],
+      },
+      "number",
+    );
+    const least = (scale: Channel | undefined) => {
+      const clip = layer("a", { ...image, channels: scale ? { "transform.scale": scale } : {} });
+      return leastScaleOf(clip, photo, planOf(clip), [still]);
+    };
+    // At 1.25 seconds, the first of the moments it goes by where there is any of it.
+    expect(least(growing)).toBeCloseTo((0.25 * 1600) / 7680);
+    expect(least({ kind: "still", value: 0 })).toBe(Infinity);
+  });
+
+  it("goes by what effects get to work on, where that is smaller than what shows", () => {
+    const least = (more: Partial<RenderLayer>) => {
+      const clip = layer("a", { ...image, fit: "fixed", ...more });
+      return leastScaleOf(clip, photo, planOf(clip), [still]);
+    };
+    const effects = [{}] as unknown as NonNullable<RenderLayer["effects"]>;
+    expect(least({})).toBeCloseTo(1600 / 1920);
+    // Four pictures' worth of pixels, see `effectInputSize`, instead of more than eleven.
+    expect(least({ effects })).toBeCloseTo((2 * 1600) / 7680);
+    expect(least({ effects, fit: "contain" })).toBeCloseTo(1600 / 7680);
   });
 });
 
