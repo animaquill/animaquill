@@ -19,6 +19,12 @@ export interface SceneContent {
   readonly missingFonts: readonly string[];
 }
 
+/** The files a scene is drawn from, by what is in them: those of its assets and of its fonts. */
+export const filesOfScene = ({ assets, fonts }: SceneSource): readonly string[] => [
+  ...assets.map(({ file }) => file),
+  ...fonts.flatMap(({ files }) => files.map(({ hash }) => hash)),
+];
+
 /** Whether a plan shows a scene in this state of the project. */
 function sourceIn(plan: RenderPlan | undefined, scene: string, revision: string) {
   for (const { source } of plan?.layers ?? []) {

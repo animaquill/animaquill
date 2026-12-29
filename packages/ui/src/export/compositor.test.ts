@@ -148,7 +148,12 @@ const open = (options: Partial<ConstructorParameters<typeof ExportCompositor>[0]
   new ExportCompositor({
     url: "/compositor.html",
     document: mount,
-    setup: { origins: ["https://scene.example"], compositor: "https://box.example", run: true },
+    setup: {
+      origins: ["https://scene.example"],
+      last: undefined,
+      compositor: "https://box.example",
+      run: true,
+    },
     plan: plan(),
     state: noScene,
     media: async () => undefined,

@@ -23,6 +23,7 @@ import {
 import { memoryCanvas } from "../graphics/memory.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import { auditionPlan } from "../audition/plan.ts";
+import { filesOfScene } from "../preview/content.ts";
 import { Emitter } from "../workbench/emitter.ts";
 
 /**
@@ -278,8 +279,11 @@ export class ClipPictures {
   /** What each scene clip shows, by clip: a key of `#made`. */
   readonly #shown = new Map<string, string>();
   readonly #made = new Recent();
-  /** Scenes that could not be rendered, by `sceneKey`: no clip of them is, until their files change. */
-  readonly #failed = new Set<string>();
+  /**
+   * Scenes that could not be rendered, by `sceneKey`, and the files they are drawn from. No clip of
+   * them is, until they change or one of those files comes.
+   */
+  readonly #failed = new Map<string, readonly string[]>();
   /**
    * How often the graphics card went away while a scene was drawn for these, by `sceneKey`, since a
    * picture of it came out last.
@@ -404,10 +408,14 @@ export class ClipPictures {
     }
   }
 
-  /** The file of an asset is there now: an image that could not be shown is tried again. */
+  /** The file of an asset is there now: what could not be shown is tried again. */
   fileCame(hash: string): void {
-    if (this.#images.get(hash) !== undefined || !this.#images.delete(hash)) return;
-    this.#emitter.emit();
+    const scenes = [...this.#failed].filter(([, files]) => files.includes(hash));
+    for (const [scene] of scenes) this.#failed.delete(scene);
+    // Their clips were looked at already.
+    if (scenes.length > 0) this.#checked.clear();
+    const isImage = this.#images.get(hash) === undefined && this.#images.delete(hash);
+    if (isImage || scenes.length > 0) this.#emitter.emit();
   }
 
   #followSession(): void {
@@ -715,11 +723,11 @@ export class ClipPictures {
         const scene = sceneOf(layer);
         const times = (this.#lost.get(scene) ?? 0) + (this.#losses > before ? 1 : 0);
         this.#lost.set(scene, times);
-        if (times >= MOST_TRIES) this.#failed.add(scene);
+        if (times >= MOST_TRIES) this.#gaveUp(layer);
         else for (const id of ids) this.#checked.delete(id);
         return true;
       }
-      this.#failed.add(sceneOf(layer));
+      this.#gaveUp(layer);
       // All of the compositor went with it, which is no better.
       if (reason === "compositor") this.#hung = true;
       return true;
@@ -728,6 +736,10 @@ export class ClipPictures {
       delete running.compositor;
       delete running.scene;
     }
+  }
+
+  #gaveUp(layer: RenderLayer): void {
+    this.#failed.set(sceneOf(layer), filesOfScene(layer.source as SceneSource));
   }
 
   /** Kept by clip, so that each has one: what it is about goes first, on a line of its own. */

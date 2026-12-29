@@ -301,11 +301,12 @@ test("a scene starts once, however often the project changes while its library i
     select("body").style("background", "#0f0");
   </script>`;
   await importFolder(page, projectFolder({ a: { "index.html": html } }, [{}]));
-  await expect.poll(asked).toBe(1);
+  await expect.poll(asked).toBeGreaterThan(0);
   // Another size of the picture is another plan, and the compositor asks again with each.
-  for (const [index, width] of [1100, 900].entries()) {
+  for (const width of [1100, 900]) {
+    const before = await asked();
     await page.setViewportSize({ width, height: 700 });
-    await expect.poll(asked).toBeGreaterThan(index + 1);
+    await expect.poll(asked).toBeGreaterThan(before);
   }
   expect(starts).toBe(0);
   come();

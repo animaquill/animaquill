@@ -642,6 +642,61 @@ describe("the pictures of scenes", () => {
     expect(looks).toHaveLength(0);
   });
 
+  it("come for an image as well once its file is there", async () => {
+    const store = projectWithScenes(0);
+    const hash = `sha256-${"A".repeat(43)}=`;
+    const info = { width: 64, height: 48 };
+    runOn(store, "asset.add", {
+      id: "photo",
+      asset: { kind: "image", path: "assets/photo", hash, info },
+    });
+    const track = videoTrackOf(store);
+    const source = { kind: "image", media: { asset: "photo" } };
+    const place = { start: "0", duration: "4" };
+    runOn(store, "clip.add", { timeline: "main", track, id: "still", ...place, source });
+    const { pictures, files } = setup(store);
+    const ask = () => pictures.stripOf(clipOf(store, "still"));
+    pictures.subscribe(ask);
+    ask();
+    await settle();
+    expect(ask()).toBeUndefined();
+    files.set(hash, new Blob(["photo"]));
+    pictures.fileCame("sha256-other");
+    await settle();
+    expect(ask()).toBeUndefined();
+    pictures.fileCame(hash);
+    await settle();
+    expect(ask()).toBeDefined();
+  });
+
+  it("are tried again once a file that the scene goes without is there", async () => {
+    const store = projectWithScenes(2);
+    const asset = { kind: "image", path: "assets/logo.png", hash: "sha256-logo" };
+    runOn(store, "asset.add", { id: "logo", asset });
+    runOn(store, "file.write", {
+      path: "scenes/s0/index.html",
+      text: `<script>aq.asset("logo")</script>`,
+    });
+    const { pictures, state, looks } = setup(store);
+    for (const id of ["c0", "c1"]) state.fail.add(id);
+    const ask = () => ["c0", "c1"].map((id) => pictures.stripOf(clipOf(store, id)));
+    ask();
+    await wait();
+    await wait();
+    expect(looks).toHaveLength(2);
+    const heard = vi.fn(ask);
+    pictures.subscribe(heard);
+    state.fail.clear();
+    pictures.fileCame("sha256-other");
+    await wait();
+    expect(heard).not.toHaveBeenCalled();
+    // The other scene has nothing of it, and stays as it is.
+    pictures.fileCame("sha256-logo");
+    await wait();
+    expect(ask().map((strip) => strip !== undefined)).toEqual([true, false]);
+    expect(looks).toHaveLength(3);
+  });
+
   it("stay on a clip that is turned off", async () => {
     const store = projectWithScenes(1);
     const { pictures } = setup(store);

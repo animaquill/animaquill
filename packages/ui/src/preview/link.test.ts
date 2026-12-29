@@ -1597,6 +1597,23 @@ describe("a library that a scene could not have", () => {
     const [, some] = await answers(2);
     expect(some?.files.has(FILE)).toBe(true);
     expect(some).toHaveProperty("more", true);
+    // The one that is missing did not come this time, so nothing has to start again.
+    for (const hear of online) hear();
+    expect((await answers(3))[2]).not.toHaveProperty("more");
+  });
+
+  it("has it start again with an answer that still goes without another one", async () => {
+    const { asks, answers } = scene(`import * as THREE from "three";`);
+    asks();
+    await answers(1);
+    vi.mocked(editorBuiltIns).mockImplementation(async (id) => {
+      if (id.startsWith("three")) throw new Error("Not yet");
+      return new Map([[FILE, new Blob(["x"])]]);
+    });
+    asks();
+    expect((await answers(2))[1]).toHaveProperty("more", true);
+    asks();
+    expect((await answers(3))[2]).not.toHaveProperty("more");
   });
 });
 
@@ -1608,6 +1625,23 @@ describe("an asset whose file comes back", () => {
     const [message] = await answers(1);
     expect(message?.assets.has("logo")).toBe(true);
     expect(message).toHaveProperty("more", true);
+  });
+
+  it("goes to the scenes that have a font from it", async () => {
+    const { run, restore, asks, answers, files } = withAsking(`<p style="font-family: 品牌体">`);
+    const font = { family: "品牌体", weight: [400, 400], style: "normal" };
+    const asset = { kind: "font", path: "assets/brand.woff2", hash: "sha256-font", font };
+    run({ type: "asset.add", params: { id: "brand", asset } });
+    asks();
+    const isThere = async ({ files: given }: { files: ReadonlyMap<string, Blob> }) =>
+      (await Promise.all([...given.values()].map((file) => file.text()))).includes("woff2");
+    const [without] = await answers(1);
+    expect(without && (await isThere(without))).toBe(false);
+    files.set("sha256-font", new Blob(["woff2"]));
+    restore("sha256-font");
+    const [, whole] = await answers(2);
+    expect(whole && (await isThere(whole))).toBe(true);
+    expect(whole).toHaveProperty("more", true);
   });
 
   it("is no more than before to a scene that only asks twice", async () => {

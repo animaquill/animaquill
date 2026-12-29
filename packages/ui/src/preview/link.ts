@@ -43,7 +43,7 @@ import { pixelsOn, placePicture } from "../overlay/screen.ts";
 import type { SceneRegistrations } from "../properties/registrations.ts";
 import type { PreviewedValues, PropertyWriter } from "../properties/writer.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
-import { sceneContent } from "./content.ts";
+import { filesOfScene, sceneContent } from "./content.ts";
 import type { FrameRateFeed, PreviewFrameRate } from "./frame-rate.ts";
 import { drawSize } from "./draw-size.ts";
 import { PictureMotion, Settled } from "./motion.ts";
@@ -276,7 +276,7 @@ export class PreviewLink {
   readonly #onProblem: (file: string) => void;
   readonly #diagnostics: DiagnosticsRecorder;
   readonly #status: PreviewStatus;
-  readonly #setup: SceneSetup;
+  readonly #setup: Omit<SceneSetup, "retired" | "last">;
   readonly #line: CompositorLine;
   readonly #keyboard: KeyboardKeeper;
   readonly #watch: CompositorWatch;
@@ -285,8 +285,11 @@ export class PreviewLink {
   readonly #registrations: SceneRegistrations | undefined;
   /** What the scene of each layer registered last, to say later that it is not sure any more. */
   readonly #registered = new Map<string, { readonly revision: string; readonly params: string }>();
-  /** Scenes that went without a library or a font, because there was no network. */
-  readonly #lacking = new Map<string, { readonly scene: string; readonly revision: string }>();
+  /** Scenes that went without a library or a font, because there was no network, and which. */
+  readonly #lacking = new Map<
+    string,
+    { readonly scene: string; readonly revision: string; readonly without: readonly string[] }
+  >();
   readonly #handles: SceneHandles | undefined;
   readonly #standIns: StandIns | undefined;
   readonly #onSlowVideo: ((hash: string) => void) | undefined;
@@ -361,7 +364,8 @@ export class PreviewLink {
     diagnostics: DiagnosticsRecorder,
     media: MediaLibrary,
     status: PreviewStatus,
-    setup: SceneSetup,
+    /** Where scenes must not run, or only last, is for this to say: it changes on the way. */
+    setup: Omit<SceneSetup, "retired" | "last">,
     frameRate: PreviewFrameRate,
     quality: PreviewQuality,
     registrations?: SceneRegistrations,
@@ -939,7 +943,10 @@ export class PreviewLink {
     this.#send({ type: "play", ...base, at });
   }
 
-  /** `isMore` where what went before lacked something, and what runs has to start again with it. */
+  /**
+   * What runs starts again with this where something is here that it went without. `isMore` says so
+   * of a file of an asset, which nobody here keeps a list of.
+   */
   async #sendScene(scene: string, revision: string, isMore = false): Promise<void> {
     const media = this.#projects.media(projectKeyOf(this.#store));
     const content = await sceneContent(
@@ -951,11 +958,12 @@ export class PreviewLink {
     if (!content) return;
     const key = `${scene}\n${revision}`;
     const { message, missing, missingFonts } = content;
-    const lacked = this.#lacking.has(key);
-    if (missing.length > 0 || missingFonts.length > 0) this.#lacking.set(key, { scene, revision });
+    const without = [...missing, ...missingFonts];
+    const before = this.#lacking.get(key)?.without ?? [];
+    if (without.length > 0) this.#lacking.set(key, { scene, revision, without });
     else if (this.#lacking.delete(key)) this.#status.noteArrived(revision);
-    const isWhole = lacked && !this.#lacking.has(key);
-    this.#send(isMore || isWhole ? { ...message, more: true } : message);
+    const hasCome = before.some((name) => !without.includes(name));
+    this.#send(isMore || hasCome ? { ...message, more: true } : message);
     // The scene cannot tell, because the browser takes another font by itself.
     for (const { id, source } of this.#plan?.layers ?? []) {
       if (source.kind !== "scene" || source.scene !== scene || source.revision !== revision)
@@ -967,17 +975,20 @@ export class PreviewLink {
     }
   }
 
-  /** The network is back, so scenes that went without a library start again, with it. */
+  /** The network is back, so scenes that went without a library may start again, with it. */
   #sendLacking = (): void => {
     const lacking = [...this.#lacking.values()];
-    for (const { scene, revision } of lacking) void this.#sendScene(scene, revision, true);
+    for (const { scene, revision } of lacking) void this.#sendScene(scene, revision);
   };
 
-  /** A scene that got going without the file of one of its assets gets everything again, with it. */
+  /**
+   * The file of an asset came back, or is another one on the disk now, which leaves the one that a
+   * scene has unreadable: the scenes with it, or with a font from it, get everything again.
+   */
   #sendScenesWith(file: string): void {
     const sent = new Set<string>();
     for (const { source } of this.#plan?.layers ?? []) {
-      if (source.kind !== "scene" || !source.assets.some((asset) => asset.file === file)) continue;
+      if (source.kind !== "scene" || !filesOfScene(source).includes(file)) continue;
       const key = `${source.scene}\n${source.revision}`;
       if (sent.has(key)) continue;
       sent.add(key);

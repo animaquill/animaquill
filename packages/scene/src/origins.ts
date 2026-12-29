@@ -1,7 +1,9 @@
 export interface OriginPoolOptions {
   /** What a pool before this one retired. A compositor can go, and the page goes on. */
   readonly retired?: readonly string[];
-  /** The one that goes last, once something runs on every other: somebody else has scenes there. */
+  /**
+   * Somebody else has scenes there: of those that are used as little and not in doubt, it goes last.
+   */
   readonly last?: string | undefined;
   /** One more is out, which whoever makes the next pool has to know. */
   readonly onRetire?: (origin: string) => void;

@@ -254,6 +254,7 @@ function setup(
   scenes.handle({
     type: "setup",
     origins: ["https://scene-0.example", "https://scene-1.example"],
+    last: undefined,
     compositor: "https://box.example",
     run: true,
     ...setupMessage,

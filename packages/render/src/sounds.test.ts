@@ -135,8 +135,8 @@ describe("making a sound", () => {
 
   it("leaves what is not about sounds to others, also the setup", () => {
     const { jobs } = setup();
-    const setUp = { type: "setup", origins: [], compositor: "c", run: false } as const;
-    expect(jobs.handle(setUp)).toBe(false);
+    const nowhere = { origins: [], last: undefined, compositor: "c", run: false } as const;
+    expect(jobs.handle({ type: "setup", ...nowhere })).toBe(false);
     expect(jobs.handle({ type: "pause" })).toBe(false);
   });
 });

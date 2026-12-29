@@ -21,7 +21,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { dialog, drop, footer, openDropped, projectOnDisk, text } from "./folder-support.ts";
+import { dialog, drop, footer, openDropped, projectOnDisk, put, text } from "./folder-support.ts";
+import { canCapture, projectFolder } from "./scene-support.ts";
 import { content, expect, findCompositor, resourcesIn, tab, test, showTab } from "./support.ts";
 
 test.use({
@@ -281,6 +282,65 @@ test.describe("the assets of a project folder", () => {
       .poll(() => assetsIn(disk).map(({ path }) => path), { timeout: 10_000 })
       .toContain("footage/红色.webm");
     await expect(missing).toHaveCount(0, { timeout: 10_000 });
+  });
+});
+
+test.describe("the font of a scene in a project folder", () => {
+  test.skip(!canCapture, "needs a browser that can capture");
+
+  /**
+   * Whether the middle of the picture, and what is around it, look like a character of the font in
+   * `fixtures/fonts` that has a white square in a black one in a white one. Nothing where the
+   * picture is black.
+   */
+  const inBlocks = async (page: Page) =>
+    (await findCompositor(page))?.evaluate(() => {
+      const canvas = document.querySelector("canvas") as HTMLCanvasElement;
+      const { width, height } = canvas;
+      const data = canvas.getContext("2d")?.getImageData(0, 0, width, height).data ?? [];
+      const isWhite = (x: number, y: number) =>
+        (data[4 * (Math.round(height * y) * width + Math.round(width / 2 + height * x))] ?? 0) >
+        200;
+      const isBlack = data.every((value, at) => at % 4 === 3 || value < 50);
+      if (isBlack) return undefined;
+      const ring = [-0.2, 0.2].flatMap((off) => [isWhite(off, 0.5), isWhite(0, 0.5 + off)]);
+      return isWhite(0, 0.5) && !ring.includes(true);
+    });
+
+  test("is there as soon as its file is back, and stays when that changes on the disk", async ({
+    page,
+  }) => {
+    const font = fileURLToPath(new URL("./fixtures/fonts/blocks.woff2", import.meta.url));
+    const html = `<!doctype html><style>
+      body { margin: 0; height: 100vh; display: grid; place-items: center; background: #000 }
+      body { color: #fff; font: 100vh/1 "测试方块", monospace }
+    </style>字`;
+    const disk = projectFolder({ a: { "index.html": html } }, [
+      { duration: "5" },
+      { start: "20", duration: "5" },
+    ]);
+    const blocks = {
+      kind: "font",
+      path: "assets/blocks.woff2",
+      hash: hashOf(font),
+      font: { family: "测试方块", weight: [400, 400], style: "normal" },
+    };
+    put(disk, "assets.json", JSON.stringify({ assets: { blocks } }));
+    await openDropped(page, disk);
+    await expect.poll(() => inBlocks(page), { timeout: 30_000 }).toBe(false);
+
+    putFile(disk, "assets/blocks.woff2", font);
+    await toTheFront(page);
+    await expect.poll(() => inBlocks(page), { timeout: 30_000 }).toBe(true);
+
+    // As a program that keeps folders the same does it: what is in it is the same, the file is not.
+    putFile(disk, "assets/blocks.woff2", font);
+    await toTheFront(page);
+    await page.waitForTimeout(1500);
+    await goTo(page, "0:15/00");
+    await expect.poll(() => inBlocks(page), { timeout: 30_000 }).toBe(undefined);
+    await goTo(page, "0:22/00");
+    await expect.poll(() => inBlocks(page), { timeout: 30_000 }).toBe(true);
   });
 });
 

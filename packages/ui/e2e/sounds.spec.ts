@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createProject, writeProject, type SoundManifest } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
+import { pictureOrigin } from "../src/audition/origins.ts";
 import { openFile, replaceAll, save } from "./code-support.ts";
 import { typeInto } from "./property-helpers.ts";
 import { clickFirstClip, importFolder, sceneFrames } from "./scene-support.ts";
@@ -451,6 +452,28 @@ test.describe("a sound from a folder", () => {
     await isReady(page, "声音 a");
     await waitForStored(page, 1);
     expect(runs()).toBe(1);
+  });
+
+  test("is made anywhere but where the small pictures of scenes run", async ({ page }) => {
+    const places: string[] = [];
+    page.on("framenavigated", (frame) => {
+      const { host, pathname } = new URL(frame.url());
+      if (pathname === "/scene.html") places.push(host.split(".")[0] ?? "");
+    });
+    // One after the other, and as many as there are places.
+    const all = Array.from({ length: 8 }, (_, index) => `scene-${index}`);
+    const sounds = Object.fromEntries(all.map((_, index) => [`s${index}`, `${SINE} // ${index}`]));
+    await importFolder(
+      page,
+      soundFolder(
+        sounds,
+        Object.keys(sounds).map((sound, index) => ({ sound, start: String(index * 3) })),
+      ),
+    );
+    await waitForStored(page, all.length);
+    expect(places).toHaveLength(all.length);
+    expect(all).toEqual(expect.arrayContaining(places));
+    expect(places).not.toContain(pictureOrigin(all));
   });
 
   test("is made again when the code changes", async ({ page }) => {

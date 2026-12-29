@@ -44,7 +44,7 @@ it("has scenes send pictures from memory after compositors were cut off twice", 
     const onLost = vi.fn();
     const link = new ScreenLink({
       frame: { contentWindow: source } as unknown as HTMLIFrameElement,
-      setup: { origins: [], compositor: "https://box.example", run: true },
+      setup: { origins: [], last: undefined, compositor: "https://box.example", run: true },
       plan,
       media: async () => undefined,
       standIn: () => undefined,
@@ -123,7 +123,13 @@ function onItsOwn({ target = SCENE, heldBack, ...setup }: OnItsOwn = {}) {
   const plan = planOf(target);
   const link = new ScreenLink({
     frame: { contentWindow: source } as unknown as HTMLIFrameElement,
-    setup: { origins: [], compositor: "https://box.example", run: true, ...setup },
+    setup: {
+      origins: [],
+      last: undefined,
+      compositor: "https://box.example",
+      run: true,
+      ...setup,
+    },
     ...(heldBack && { heldBack }),
     plan,
     media: async () => undefined,

@@ -64,7 +64,12 @@ function setup() {
   const process = new CompositorProcess();
   const maker = new SoundMaker({
     url: "/compositor.html",
-    setup: () => ({ origins: [], compositor: "https://box.example", run: false }),
+    setup: () => ({
+      origins: [],
+      last: undefined,
+      compositor: "https://box.example",
+      run: false,
+    }),
     onRetired: () => {},
     process,
   });

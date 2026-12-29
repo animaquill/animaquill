@@ -815,6 +815,7 @@ export class Workbench {
       setup: () => ({
         origins: this.sceneOrigins,
         retired: this.preview.retiredOrigins,
+        last: pictureOrigin(this.sceneOrigins, this.preview.retiredOrigins),
         compositor: new URL(compositorUrl, location.href).origin,
         run: false,
         ...pageGraphics.forSetup(),
@@ -1915,13 +1916,15 @@ export class Workbench {
 
   /**
    * What a compositor has to know first that shows something on its own, see `AuditionScreen`: what
-   * hung or took the page down does not run again before people play it.
+   * hung or took the page down does not run again before people play it. A scene has its `origins`
+   * from `auditionOrigins`, whose order ends with the one where the small pictures run.
    */
   sceneSetup(origins = this.sceneOrigins): SceneSetup {
     const { runScenes, skip } = this.preview.getSnapshot();
     return {
       origins,
       retired: this.preview.retiredOrigins,
+      last: undefined,
       compositor: new URL(this.compositorUrl, location.href).origin,
       run: runScenes,
       skip,

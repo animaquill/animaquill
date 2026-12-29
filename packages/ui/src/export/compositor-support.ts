@@ -84,7 +84,7 @@ export function losingOnce(reply: (question: Question) => FromCompositor) {
   const open = (options: Partial<ExportCompositorOptions> = {}) =>
     new ExportCompositor({
       url: "/compositor.html",
-      setup: { origins: [], compositor: "https://box.example", run: true },
+      setup: { origins: [], last: undefined, compositor: "https://box.example", run: true },
       plan: { layers: [] } as unknown as ExportCompositorOptions["plan"],
       state: {} as ExportCompositorOptions["state"],
       media: async () => undefined,
