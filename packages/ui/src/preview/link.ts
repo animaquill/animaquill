@@ -866,7 +866,6 @@ export class PreviewLink {
   #shownColor: TimelineEditor["shownColor"];
   /** The project as a drag of the speed had it when the plan was made. */
   #sped: ProjectState | undefined;
-  /** When the compositor last heard what time it is, while time goes on. */
   /** The time that scenes go by while it plays, and when they heard of it. */
   #told: (Pick<PlayBase, "seconds" | "at" | "rate"> & { readonly since: number }) | undefined;
 
