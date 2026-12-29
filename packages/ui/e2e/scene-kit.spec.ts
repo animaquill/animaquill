@@ -14,6 +14,7 @@ import {
   distance,
   expect,
   importFolder,
+  onSceneOpened,
   projectFolder,
   sceneFrames,
   test,
@@ -266,6 +267,54 @@ test("a library that was used once is there without a network, and one that was 
   await openAll(page);
   await expect.poll(() => missingIn(page), { timeout: 60_000 }).toEqual([]);
   expect(asked).toBe(0);
+});
+
+test("a scene starts once, however often the project changes while its library is on the way", async ({
+  page,
+}) => {
+  let come = () => {};
+  const coming = new Promise<void>((resolve) => (come = resolve));
+  await page.route(/\/kit\/.*\/index\.js$/, async (route) => {
+    await coming;
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    const asked = { times: 0 };
+    Object.assign(window, { aqAsked: asked });
+    addEventListener("message", ({ data, source }) => {
+      const preview = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-compositor="preview"]',
+      );
+      if (source === preview?.contentWindow && data?.type === "needs-scene") asked.times += 1;
+    });
+  });
+  const asked = () =>
+    page.evaluate(() => (window as unknown as { aqAsked: { times: number } }).aqAsked.times);
+  let starts = 0;
+  onSceneOpened(page, (compositor) => {
+    if (compositor === "preview") starts += 1;
+  });
+  await page.goto("/");
+  const html = `<!doctype html><script type="module">
+    import { select } from "d3";
+    select("body").style("background", "#0f0");
+  </script>`;
+  await importFolder(page, projectFolder({ a: { "index.html": html } }, [{}]));
+  await expect.poll(asked).toBe(1);
+  // Another size of the picture is another plan, and the compositor asks again with each.
+  for (const [index, width] of [1100, 900].entries()) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect.poll(asked).toBeGreaterThan(index + 1);
+  }
+  expect(starts).toBe(0);
+  come();
+  await expect
+    .poll(async () => distance(await colorAt(page, 960, 540), GREEN), { timeout: 30_000 })
+    .toBeLessThan(10);
+  // Every answer is there by now, and what a second one would start.
+  await page.waitForTimeout(1000);
+  expect(starts).toBe(1);
 });
 
 test("a project can bring its own library of that name, and is told what there is for one that is not built in", async ({

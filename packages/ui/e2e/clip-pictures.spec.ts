@@ -6,11 +6,12 @@ import {
   coverPreview,
   goTo,
   importFolder,
+  onSceneOpened,
   openForScenes,
   previewButton,
   projectFolder,
 } from "./scene-support.ts";
-import { content, expect, tab, test } from "./support.ts";
+import { content, expect, resourcesIn, showTab, tab, test } from "./support.ts";
 
 /** The pictures of scenes on the timeline, and what they must not cost. */
 
@@ -127,6 +128,32 @@ test("show scenes on their clips", async ({ page }) => {
     [32, 64, 224],
   ] as const) {
     await expect.poll(() => pixelsOf(page, color), { timeout: 60_000 }).toBeGreaterThan(500);
+  }
+});
+
+test("keep to one place, where the preview and the cards of scenes go last", async ({ page }) => {
+  const places: Record<string, Set<string>> = {};
+  onSceneOpened(page, (compositor, site) => (places[compositor] ??= new Set()).add(site));
+  await openForScenes(page);
+  // Each clip gets the next place in the preview, and two of them are not used up by then.
+  const clips = Array.from({ length: 6 }, (_, index) => ({
+    scene: "a",
+    start: String(index * 3),
+    duration: "3",
+  }));
+  await importFolder(page, projectFolder({ a: card("#e02020") }, clips));
+  await expect.poll(() => places["clips"]?.size, { timeout: 60_000 }).toBe(1);
+  for (const { start } of clips) {
+    await goTo(page, `0:${String(Number(start) + 1).padStart(2, "0")}/00`);
+  }
+  await expect.poll(() => places["preview"]?.size ?? 0, { timeout: 60_000 }).toBeGreaterThan(5);
+  await showTab(page, "assets");
+  await resourcesIn(page, "assets").filter({ hasText: "场景 a" }).first().hover();
+  await expect.poll(() => places["audition"]?.size, { timeout: 60_000 }).toBe(1);
+
+  expect(places["clips"]?.size).toBe(1);
+  for (const others of ["preview", "audition"] as const) {
+    expect([...(places[others] ?? [])], others).not.toContain([...(places["clips"] ?? [])][0]);
   }
 });
 

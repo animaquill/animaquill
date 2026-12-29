@@ -1,3 +1,21 @@
+/** The place in the middle, and those behind it. */
+const middleOf = (origins: readonly string[]): number => Math.floor(origins.length / 2);
+
+/**
+ * Where scenes run for pictures on clips: always the same place, as long as it is good. The preview
+ * goes through the origins from one end and exports from the other, so this is one in the middle.
+ * `origins` are those of the page, in their own order: from the other end it would be another one.
+ */
+export function pictureOrigin(
+  origins: readonly string[],
+  retired: readonly string[] = [],
+): string | undefined {
+  const middle = middleOf(origins);
+  return [...origins.slice(middle), ...origins.slice(0, middle)].find(
+    (origin) => !retired.includes(origin),
+  );
+}
+
 export interface AuditionPlace {
   /** Where its scene may run, from the first one on. */
   readonly origins: readonly string[];
@@ -12,7 +30,7 @@ export interface AuditionPlace {
  *
  * Every compositor has a pool of its own, which knows nothing of the others. The preview starts with
  * the first of the origins, exports with the last, and small pictures keep to the one in the middle,
- * see `pictureOrigin`. These go from there towards the first.
+ * see `pictureOrigin`, where everybody else goes last. These go from there towards the first.
  */
 export class AuditionOrigins {
   /** The next one to go to comes first. */
@@ -20,7 +38,7 @@ export class AuditionOrigins {
   readonly #used = new Set<string>();
 
   constructor(origins: readonly string[]) {
-    const middle = Math.floor(origins.length / 2);
+    const middle = middleOf(origins);
     this.#order = [...origins.slice(middle), ...origins.slice(0, middle)].toReversed();
   }
 

@@ -19,6 +19,29 @@ describe("OriginPool", () => {
     expect(taken.filter((origin) => origin === b)).toHaveLength(2);
   });
 
+  it("goes last to the one where somebody else has scenes, though before it shares another", () => {
+    const pool = new OriginPool([a, b, c], box, { last: a });
+    expect([pool.take(), pool.take(), pool.take()]).toEqual([b, c, a]);
+    expect(pool.take()).not.toBe(a);
+  });
+
+  it("goes round without it as long as another one is free", () => {
+    const pool = new OriginPool([a, b, c], box, { last: b });
+    const taken = Array.from({ length: 6 }, () => {
+      const origin = pool.take() as string;
+      pool.give(origin);
+      return origin;
+    });
+    expect(taken).toEqual([a, c, a, c, a, c]);
+  });
+
+  it("takes that one all the same where there is no other, and rather than one in doubt", () => {
+    expect(new OriginPool([a], box, { last: a }).take()).toBe(a);
+    const pool = new OriginPool([a, b], box, { last: b });
+    pool.doubt(a);
+    expect(pool.take()).toBe(b);
+  });
+
   it("goes back to an origin that became free", () => {
     const pool = new OriginPool([a, b], box);
     pool.take();

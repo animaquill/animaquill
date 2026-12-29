@@ -33,8 +33,10 @@ function setup() {
   const mount = {} as HTMLElement;
   const runtime = vi.fn(() => new Blob(["code"]));
   const jobs = new SoundJobs({ mount, runtime, send: (message) => sent.push(message), makeHost });
-  const setUp = (origins: readonly string[] = ["https://a.example", "https://b.example"]) =>
-    jobs.handle({ type: "setup", origins, compositor: "https://c.example", run: false });
+  const setUp = (
+    origins: readonly string[] = ["https://a.example", "https://b.example"],
+    last?: string,
+  ) => jobs.handle({ type: "setup", origins, last, compositor: "https://c.example", run: false });
   return { jobs, sent, hosts, setUp, runtime };
 }
 
@@ -121,6 +123,14 @@ describe("making a sound", () => {
     jobs.handle({ type: "sound-make", request: 1, load });
     const origins = hosts[0]?.options.origins as OriginPool;
     expect(origins.take()).toBe("https://b.example");
+  });
+
+  it("goes last to the one where another compositor has scenes", () => {
+    const { jobs, hosts, setUp } = setup();
+    setUp(undefined, "https://b.example");
+    jobs.handle({ type: "sound-make", request: 1, load });
+    const origins = hosts[0]?.options.origins as OriginPool;
+    expect([origins.take(), origins.take()]).toEqual(["https://a.example", "https://b.example"]);
   });
 
   it("leaves what is not about sounds to others, also the setup", () => {

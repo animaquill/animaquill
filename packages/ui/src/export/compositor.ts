@@ -23,6 +23,7 @@ import {
   type GlimpseAnswer,
 } from "@animaquill/render";
 import type { SceneProblem } from "@animaquill/scene";
+import { pictureOrigin } from "../audition/origins.ts";
 import { inMemory } from "../graphics/memory.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import { sceneContent } from "../preview/content.ts";
@@ -654,6 +655,7 @@ export function exportCompositorOptions(
     // The preview starts at the other end: scenes on one origin hang together.
     origins: sceneOrigins.toReversed(),
     retired: preview.retiredOrigins,
+    last: pictureOrigin(sceneOrigins, preview.retiredOrigins),
     compositor: new URL(compositorUrl, document.baseURI).origin,
     run: runScenes,
     // What took the page down would do so here as well, where nobody sees it.

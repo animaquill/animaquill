@@ -96,6 +96,11 @@ export interface SceneSetup {
   readonly origins: readonly string[];
   /** Where they must not run any more, see `OriginPool`. That outlives a compositor. */
   readonly retired?: readonly string[];
+  /**
+   * The one of them where another compositor of this page has its scenes: these go there last. What
+   * runs there keeps the process, with all that the others left in it, and hangs together with them.
+   */
+  readonly last?: string | undefined;
   /** Where the compositor itself is, which scenes must stay away from. */
   readonly compositor: string;
   /** For development: a normal page with no capture, to run scenes in any browser. */
@@ -412,6 +417,8 @@ export type ToCompositor =
       readonly files: ReadonlyMap<string, Blob>;
       /** By id. */
       readonly assets: ReadonlyMap<string, Blob>;
+      /** What came of it before lacked something. What runs since starts again, with this. */
+      readonly more?: true;
     }
   /** Which scenes do not run from now on, in place of `SceneSetup.skip`. */
   | { readonly type: "skip"; readonly scenes: readonly string[] }

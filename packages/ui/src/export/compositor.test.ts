@@ -155,6 +155,22 @@ const open = (options: Partial<ConstructorParameters<typeof ExportCompositor>[0]
     ...options,
   });
 
+/** What exports take of the workbench, for a project without files. */
+const exportSite = (sceneOrigins: readonly string[]): ExportSite => ({
+  projects: {
+    media: () => ({ get: async () => undefined }),
+  } as unknown as ExportSite["projects"],
+  preview: new PreviewStatus({
+    problem: () => {},
+    stopped: () => {},
+    revisions: () => {},
+    restarted: () => {},
+  }),
+  compositorUrl: "/compositor.html",
+  sceneOrigins,
+  sceneStage: undefined,
+});
+
 describe("an export compositor", () => {
   it("passes on what goes wrong in a scene, as far as it is what it says", () => {
     const onTrouble = vi.fn();
@@ -326,21 +342,8 @@ describe("an export compositor", () => {
       removeEventListener: vi.fn(),
       baseURI: "https://box.example/",
     });
-    const preview = new PreviewStatus({
-      problem: () => {},
-      stopped: () => {},
-      revisions: () => {},
-      restarted: () => {},
-    });
-    const site: ExportSite = {
-      projects: {
-        media: () => ({ get: async () => undefined }),
-      } as unknown as ExportSite["projects"],
-      preview,
-      compositorUrl: "/compositor.html",
-      sceneOrigins: ["https://scene.example"],
-      sceneStage: undefined,
-    };
+    const site = exportSite(["https://scene.example"]);
+    const { preview } = site;
     const options = () => exportCompositorOptions(site, noScene, "project", withScene());
     const compositor = open({ ...options(), document: mount });
     say({ type: "ready" });
@@ -351,6 +354,14 @@ describe("an export compositor", () => {
       [hungKey(sceneSource), stopped],
     ]);
     compositor.dispose();
+  });
+
+  it("starts at the other end than the preview, and goes last to where small pictures run", () => {
+    vi.stubGlobal("document", { baseURI: "https://box.example/" });
+    const origins = ["a", "b", "c", "d"].map((name) => `https://${name}.example`);
+    const { setup } = exportCompositorOptions(exportSite(origins), noScene, "project", withScene());
+    expect(setup.origins).toEqual(origins.toReversed());
+    expect(setup.last).toBe("https://c.example");
   });
 
   it("gets nothing that is only being tried: there is one plan, and no way to add to it", () => {

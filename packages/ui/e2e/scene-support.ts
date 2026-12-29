@@ -176,6 +176,24 @@ export async function holdScenes(page: Page): Promise<() => void> {
   return open;
 }
 
+/** Tells of each scene that opens: which compositor it is in, and the site it runs on. */
+export function onSceneOpened(
+  page: Page,
+  opened: (compositor: string, site: string) => void,
+): void {
+  page.on("framenavigated", (frame) => {
+    if (!frame.url().includes("/scene.html")) return;
+    const { host } = new URL(frame.url());
+    void frame
+      .parentFrame()
+      ?.frameElement()
+      .then((element) => element.getAttribute("data-compositor"))
+      .then((name) => opened(name ?? "", host))
+      // It is gone already.
+      .catch(() => {});
+  });
+}
+
 /** The frames scenes run in, right now, without those on their way out. */
 export async function sceneFrames(page: Page): Promise<readonly Frame[]> {
   const frames = page

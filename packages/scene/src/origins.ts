@@ -1,6 +1,8 @@
 export interface OriginPoolOptions {
   /** What a pool before this one retired. A compositor can go, and the page goes on. */
   readonly retired?: readonly string[];
+  /** The one that goes last, once something runs on every other: somebody else has scenes there. */
+  readonly last?: string | undefined;
   /** One more is out, which whoever makes the next pool has to know. */
   readonly onRetire?: (origin: string) => void;
 }
@@ -28,6 +30,7 @@ export class OriginPool {
   readonly #hung = new Set<string>();
   /** Where several ran as it retired. */
   readonly #crowded = new Set<string>();
+  readonly #last: string | undefined;
   readonly #onRetire: ((origin: string) => void) | undefined;
   #next = 0;
 
@@ -35,7 +38,7 @@ export class OriginPool {
   constructor(
     origins: readonly string[],
     compositor: string,
-    { retired = [], onRetire }: OriginPoolOptions = {},
+    { retired = [], last, onRetire }: OriginPoolOptions = {},
   ) {
     if (origins.length === 0) throw new Error("A scene needs an origin to run on");
     if (origins.includes(compositor)) {
@@ -43,13 +46,14 @@ export class OriginPool {
     }
     this.#uses = new Map(origins.map((origin) => [origin, 0]));
     this.#retired = new Set(retired);
+    this.#last = last;
     this.#onRetire = onRetire;
   }
 
   /**
    * The least used origin, going round, or nothing when none are left. `except` is one that a new
    * scene must not share, as long as there is another one. Of those that are used as little, the
-   * ones in doubt come last.
+   * one that goes last does, and the ones in doubt after that.
    */
   take(except?: string): string | undefined {
     const origins = [...this.#uses.keys()];
@@ -60,7 +64,8 @@ export class OriginPool {
     const fewest = Math.min(...from.map((origin) => this.#uses.get(origin) ?? 0));
     const free = from.filter((origin) => this.#uses.get(origin) === fewest);
     const sure = free.filter((origin) => !this.#doubted.has(origin));
-    const best = sure.length > 0 ? sure : free;
+    const own = sure.filter((origin) => origin !== this.#last);
+    const best = [own, sure].find((some) => some.length > 0) ?? free;
     for (let step = 0; step < origins.length; step += 1) {
       const origin = origins[(this.#next + step) % origins.length] as string;
       if (best.includes(origin)) {

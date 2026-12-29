@@ -18,7 +18,6 @@ import {
   type LookResult,
   type LookSpec,
   sceneKey,
-  type SceneSetup,
   type SceneStatus,
 } from "@animaquill/render";
 import { memoryCanvas } from "../graphics/memory.ts";
@@ -132,20 +131,6 @@ export interface ClipPicturesOptions {
   readonly decode?: (file: Blob) => Promise<ImageBitmap>;
   /** For tests: how often the graphics card went away so far. */
   readonly losses?: () => number;
-}
-
-/**
- * Where scenes run for pictures on clips: always the same place, as long as it is good. The preview
- * goes through the origins from one end and exports from the other, so this is one in the middle.
- */
-export function pictureOrigin({
-  origins,
-  retired = [],
-}: Pick<SceneSetup, "origins" | "retired">): string | undefined {
-  const middle = Math.floor(origins.length / 2);
-  return [...origins.slice(middle), ...origins.slice(0, middle)].find(
-    (origin) => !retired.includes(origin),
-  );
 }
 
 /** A scene as its files are now, whichever clip shows it. */

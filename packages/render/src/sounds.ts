@@ -51,10 +51,10 @@ export class SoundJobs {
    * Sounds go through the sites from the other end. Scenes of the preview have a pool of their own
    * and start at the front, and a sound that takes all the memory should not take a scene along.
    */
-  #setUp({ origins, compositor, retired = [] }: SceneSetup): void {
+  #setUp({ origins, compositor, retired = [], last }: SceneSetup): void {
     if (origins.length === 0) return;
     const onRetire = (origin: string) => this.#options.send({ type: "origin-retired", origin });
-    this.#origins = new OriginPool(origins.toReversed(), compositor, { retired, onRetire });
+    this.#origins = new OriginPool(origins.toReversed(), compositor, { retired, last, onRetire });
   }
 
   /** The page goes, and whatever makes a sound in it goes first. */

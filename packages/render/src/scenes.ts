@@ -480,6 +480,8 @@ export class SceneLayers {
       case "scene-files": {
         const key = contentKey(message);
         const had = this.#contents.has(key);
+        // A second answer: with a new plan it asks again while the first one is on its way.
+        if (had && !message.more) return true;
         this.#contents.set(key, message);
         // More of the same scene: an asset whose file came back. What runs started without it.
         if (had) this.#renew(key, message);
@@ -523,10 +525,10 @@ export class SceneLayers {
     }
   }
 
-  #poolOf({ origins, compositor, retired = [] }: SceneSetup): OriginPool | undefined {
+  #poolOf({ origins, compositor, retired = [], last }: SceneSetup): OriginPool | undefined {
     if (origins.length === 0) return undefined;
     const onRetire = (origin: string) => this.#options.send({ type: "origin-retired", origin });
-    return new OriginPool(origins, compositor, { retired, onRetire });
+    return new OriginPool(origins, compositor, { retired, last, onRetire });
   }
 
   /**

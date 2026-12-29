@@ -219,9 +219,9 @@ import { linkOf } from "../chat/refs.ts";
 import { heldScenes, pageOpeningRecord, placeOfScene } from "../preview/opening-record.ts";
 import { DrawingNotes, hasFontHere } from "../media/drawings.ts";
 import { Hands } from "./hands.ts";
-import { ClipPictures, pictureOrigin } from "../media/clip-pictures.ts";
+import { ClipPictures } from "../media/clip-pictures.ts";
 import { CurrentPictures } from "../resources/current-pictures.ts";
-import { AuditionOrigins } from "../audition/origins.ts";
+import { AuditionOrigins, pictureOrigin } from "../audition/origins.ts";
 import { Audition } from "../audition/player.ts";
 import { AuditionAudio } from "../audition/sound.ts";
 import { SourceMarksState } from "../audition/source-marks.ts";
@@ -3425,7 +3425,7 @@ export class Workbench {
       compositor: (state, plan, hung) => {
         const key = this.session.getSnapshot().key ?? "";
         const options = withoutHung(this.preview, exportCompositorOptions(this, state, key, plan));
-        const origin = pictureOrigin(options.setup);
+        const origin = pictureOrigin(this.sceneOrigins, this.preview.retiredOrigins);
         if (origin === undefined) return undefined;
         return new ExportCompositor({
           ...options,

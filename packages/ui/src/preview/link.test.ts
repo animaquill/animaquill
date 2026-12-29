@@ -19,15 +19,22 @@ import { SceneRegistrations } from "../properties/registrations.ts";
 import type { PropertyWriter } from "../properties/writer.ts";
 import type { TimelineEditor } from "../timeline/editor.ts";
 import { Emitter } from "../workbench/emitter.ts";
+import { editorBuiltIns } from "./built-in.ts";
 import { PreviewLink } from "./link.ts";
 import { PreviewFrameRate } from "./frame-rate.ts";
 import { PreviewQuality } from "./quality.ts";
 import { fixLength } from "../timeline/length-support.ts";
 import { PreviewStatus, type PreviewMessages } from "./status.ts";
 
+vi.mock("./built-in.ts", () => ({
+  editorBuiltIns: vi.fn(() => Promise.reject(new Error("There is no network"))),
+}));
+
 type Listener = (event: { data: unknown; source: unknown; ports?: unknown[] }) => void;
 
 let listeners: Listener[] = [];
+/** What hears that there is a network again. */
+let online: (() => void)[] = [];
 const links: PreviewLink[] = [];
 
 /** The page around, which people can put away. */
@@ -46,8 +53,10 @@ const tab = {
 
 beforeEach(() => {
   listeners = [];
-  vi.stubGlobal("addEventListener", (type: string, listener: Listener) => {
+  online = [];
+  vi.stubGlobal("addEventListener", (type: string, listener: Listener & (() => void)) => {
     if (type === "message") listeners.push(listener);
+    if (type === "online") online.push(listener);
   });
   vi.stubGlobal("removeEventListener", () => {});
   tab.visibilityState = "visible";
@@ -1160,6 +1169,7 @@ describe("a compositor that said hello", () => {
       compositor: "https://box.example",
       run: true,
       retired: [],
+      last: "https://scene.example",
     });
     expect(sent[1]).toEqual({ type: "seek", seconds: 0, jump: true });
     expect(sent[2]?.type).toBe("plan");
@@ -1528,38 +1538,87 @@ describe("how time goes over", () => {
   });
 });
 
-describe("an asset whose file comes back", () => {
+/** A clip with a scene that the compositor can ask for. The file of its asset is not there. */
+function withAsking(html = `<script>aq.asset("logo")</script>`) {
+  const files = new Map<string, Blob>();
+  const context = setup(undefined, { files });
   const asset = { kind: "image", path: "assets/logo.png", hash: "sha256-a" };
-  const scene = { name: "标题", entry: "index.html", runtime: 1 };
+  context.run({ type: "asset.add", params: { id: "logo", asset } });
+  const manifest = { name: "标题", entry: "index.html", runtime: 1 };
+  context.run({ type: "scene.add", params: { id: "s", manifest, files: { "index.html": html } } });
+  context.clip("scene", { start: "6", source: { kind: "scene", scene: "s" } });
+  context.hello();
+  /** The compositor asks for the scene that the last plan has. */
+  const asks = () => {
+    const layers = context.ofType("plan").at(-1)?.plan.layers ?? [];
+    const source = layers.find(({ id }) => id === "scene")?.source as SceneSource | undefined;
+    const revision = source?.revision ?? "";
+    context.fromCompositor({ type: "needs-scene", scene: "s", revision });
+  };
+  /** What it got for that by then. */
+  const answers = async (count: number) => {
+    await vi.waitFor(() => expect(context.ofType("scene-files")).toHaveLength(count));
+    return context.ofType("scene-files");
+  };
+  return { ...context, files, asks, answers };
+}
 
-  function withScene() {
-    const files = new Map<string, Blob>();
-    const context = setup(undefined, { files });
-    context.run({ type: "asset.add", params: { id: "logo", asset } });
-    context.run({
-      type: "scene.add",
-      params: {
-        id: "s",
-        manifest: scene,
-        files: { "index.html": `<script>aq.asset("logo")</script>` },
-      },
+describe("a library that a scene could not have", () => {
+  const FILE = "aq-lib/d3/index.js";
+  const scene = (more = "") =>
+    withAsking(`<script type="module">import * as d3 from "d3"; ${more}</script>`);
+
+  afterEach(() => void vi.mocked(editorBuiltIns).mockReset());
+
+  it("has it start again once that comes with an answer, and with no other", async () => {
+    const { asks, answers } = scene();
+    asks();
+    const [without] = await answers(1);
+    expect(without?.files.has(FILE)).toBe(false);
+    expect(without).not.toHaveProperty("more");
+    vi.mocked(editorBuiltIns).mockResolvedValue(new Map([[FILE, new Blob(["x"])]]));
+    asks();
+    const [, whole] = await answers(2);
+    expect(whole?.files.has(FILE)).toBe(true);
+    expect(whole).toHaveProperty("more", true);
+    asks();
+    expect((await answers(3))[2]).not.toHaveProperty("more");
+  });
+
+  it("goes to what runs when the network is back, also where another one is still missing", async () => {
+    const { asks, answers } = scene(`import * as THREE from "three";`);
+    asks();
+    await answers(1);
+    vi.mocked(editorBuiltIns).mockImplementation(async (id) => {
+      if (id.startsWith("three")) throw new Error("Not yet");
+      return new Map([[FILE, new Blob(["x"])]]);
     });
-    context.clip("scene", { start: "6", source: { kind: "scene", scene: "s" } });
-    context.hello();
-    return { ...context, files };
-  }
+    for (const hear of online) hear();
+    const [, some] = await answers(2);
+    expect(some?.files.has(FILE)).toBe(true);
+    expect(some).toHaveProperty("more", true);
+  });
+});
 
+describe("an asset whose file comes back", () => {
   it("goes to the scenes that ask for it, all of it again", async () => {
-    const { restore, sent, files } = withScene();
+    const { restore, answers, files } = withAsking();
     files.set("sha256-a", new Blob(["png"]));
     restore("sha256-a");
-    await vi.waitFor(() => expect(sent.some(({ type }) => type === "scene-files")).toBe(true));
-    const message = sent.find((candidate) => candidate.type === "scene-files");
-    expect(message?.type === "scene-files" && message.assets.has("logo")).toBe(true);
+    const [message] = await answers(1);
+    expect(message?.assets.has("logo")).toBe(true);
+    expect(message).toHaveProperty("more", true);
+  });
+
+  it("is no more than before to a scene that only asks twice", async () => {
+    const { asks, answers } = withAsking();
+    asks();
+    asks();
+    for (const answer of await answers(2)) expect(answer).not.toHaveProperty("more");
   });
 
   it("is nothing to a scene that does not ask for it", async () => {
-    const { restore, sent } = withScene();
+    const { restore, sent } = withAsking();
     restore("sha256-other");
     // Long enough for an answer that would be on its way.
     await new Promise((done) => setTimeout(done, 50));

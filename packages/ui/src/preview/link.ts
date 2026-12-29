@@ -32,6 +32,7 @@ import {
   type ToCompositor,
 } from "@animaquill/render";
 import { type PropertyValue, effectOfPath } from "@animaquill/schema";
+import { pictureOrigin } from "../audition/origins.ts";
 import type { DiagnosticsRecorder } from "../diagnostics/recorder.ts";
 import { pageGraphics } from "../graphics/page-graphics.ts";
 import type { MediaLibrary } from "../media/library.ts";
@@ -510,6 +511,7 @@ export class PreviewLink {
         ...this.#setup,
         ...pageGraphics.forSetup(),
         retired,
+        last: pictureOrigin(this.#setup.origins, retired),
         ...(this.#skip.length > 0 && { skip: this.#skip }),
       });
       // Where the playhead is comes before the first plan: what shows at the start would open first
@@ -937,7 +939,8 @@ export class PreviewLink {
     this.#send({ type: "play", ...base, at });
   }
 
-  async #sendScene(scene: string, revision: string): Promise<void> {
+  /** `isMore` where what went before lacked something, and what runs has to start again with it. */
+  async #sendScene(scene: string, revision: string, isMore = false): Promise<void> {
     const media = this.#projects.media(projectKeyOf(this.#store));
     const content = await sceneContent(
       this.#store.getState(),
@@ -948,9 +951,11 @@ export class PreviewLink {
     if (!content) return;
     const key = `${scene}\n${revision}`;
     const { message, missing, missingFonts } = content;
+    const lacked = this.#lacking.has(key);
     if (missing.length > 0 || missingFonts.length > 0) this.#lacking.set(key, { scene, revision });
     else if (this.#lacking.delete(key)) this.#status.noteArrived(revision);
-    this.#send(message);
+    const isWhole = lacked && !this.#lacking.has(key);
+    this.#send(isMore || isWhole ? { ...message, more: true } : message);
     // The scene cannot tell, because the browser takes another font by itself.
     for (const { id, source } of this.#plan?.layers ?? []) {
       if (source.kind !== "scene" || source.scene !== scene || source.revision !== revision)
@@ -965,7 +970,7 @@ export class PreviewLink {
   /** The network is back, so scenes that went without a library start again, with it. */
   #sendLacking = (): void => {
     const lacking = [...this.#lacking.values()];
-    for (const { scene, revision } of lacking) void this.#sendScene(scene, revision);
+    for (const { scene, revision } of lacking) void this.#sendScene(scene, revision, true);
   };
 
   /** A scene that got going without the file of one of its assets gets everything again, with it. */
@@ -976,7 +981,7 @@ export class PreviewLink {
       const key = `${source.scene}\n${source.revision}`;
       if (sent.has(key)) continue;
       sent.add(key);
-      void this.#sendScene(source.scene, source.revision);
+      void this.#sendScene(source.scene, source.revision, true);
     }
   }
 

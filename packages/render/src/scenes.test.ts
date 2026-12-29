@@ -612,6 +612,12 @@ describe("origins that may hold on to what hung", () => {
     expect([origins.take(), origins.take()]).toEqual([SECOND, SECOND]);
   });
 
+  it("go last where the editor says that another compositor has scenes", () => {
+    const { hosts } = showing({ last: FIRST });
+    const { origins } = (hosts[0] as FakeHost).options;
+    expect([origins.take(), origins.take()]).toEqual([SECOND, FIRST]);
+  });
+
   it("when none are left a scene stops, and it stays stopped without anybody trying", () => {
     const { scenes, hosts, plan, lastStatus } = showing();
     const failure = { phase: "hello", frame: 0, retrying: false } as const;
@@ -1030,7 +1036,7 @@ describe("which scenes run", () => {
     const { scenes, hosts, plan } = showing();
     scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
     // More of the same scene came: a new run gets ready next to the one that shows.
-    scenes.handle(CONTENT);
+    scenes.handle({ ...CONTENT, more: true });
     expect(hosts).toHaveLength(2);
     expect(hosts.map(({ pauses }) => pauses)).toEqual([0, 0]);
     scenes.follow(plan, 25);
@@ -1118,7 +1124,7 @@ describe("which scenes run", () => {
 
   it("goes on with both of its runs when the clip comes back", () => {
     const { scenes, hosts, plan } = showing();
-    scenes.handle(CONTENT);
+    scenes.handle({ ...CONTENT, more: true });
     scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
     scenes.follow(plan, 25);
     const before = hosts.map(({ plays }) => plays.length);
@@ -1696,18 +1702,41 @@ describe("a project that changed", () => {
     expect(hosts).toHaveLength(2);
   });
 
+  const withLogo = { assets: new Map([["logo", new Blob(["x"])]]), more: true } as const;
+
   it("starts over what runs when more of the same scene comes, an asset that came back", () => {
     const { scenes, hosts } = showing();
     hosts[0]?.ready();
     hosts[0]?.picture(1);
-    scenes.handle({ ...CONTENT, assets: new Map([["logo", new Blob(["x"])]]) });
+    scenes.handle({ ...CONTENT, ...withLogo });
     expect(hosts).toHaveLength(2);
     expect(hosts[1]?.options.load.assets.has("logo")).toBe(true);
     hosts[1]?.picture(60);
     expect(hosts[0]?.closed).toBe(true);
   });
 
-  const withLogo = { assets: new Map([["logo", new Blob(["x"])]]) };
+  it("starts over nothing for a second answer: a new plan asked again before the first one came", () => {
+    const { scenes, hosts, asked } = setup();
+    scenes.follow(planOf(layer("a")), 12);
+    scenes.follow(planOf(layer("a")), 12);
+    expect(asked()).toHaveLength(2);
+    scenes.handle(CONTENT);
+    scenes.handle({ ...CONTENT });
+    expect(hosts).toHaveLength(1);
+    hosts[0]?.picture(60);
+    scenes.handle({ ...CONTENT });
+    expect(hosts).toHaveLength(1);
+  });
+
+  it("keeps the asset that came back when an answer from before that comes behind", () => {
+    const { scenes, hosts } = showing();
+    scenes.handle({ ...CONTENT, ...withLogo });
+    scenes.handle(CONTENT);
+    expect(hosts).toHaveLength(2);
+    scenes.follow(planOf(layer("a"), layer("b")), 12);
+    expect(hosts).toHaveLength(3);
+    expect(hosts[2]?.options.load.assets.has("logo")).toBe(true);
+  });
 
   it("starts over what stopped for want of an asset, and that is over once it shows", () => {
     const { scenes, hosts, plan, lastStatus, statuses } = showing();

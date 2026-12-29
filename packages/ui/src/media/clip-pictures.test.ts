@@ -12,7 +12,6 @@ import {
   ClipPictures,
   PICTURE_HEIGHT,
   pictureCount,
-  pictureOrigin,
   sheetOf,
 } from "./clip-pictures.ts";
 
@@ -197,19 +196,6 @@ describe("the sheet of a clip", () => {
     expect(sheet.plan.layers[0]).toMatchObject({ id: "c1", start: 0, end: 4, offset: 2 });
     expect(sheet.plan.layers[0]?.enter).toBeUndefined();
     expect(sheet.moments).toEqual([1, 3]);
-  });
-});
-
-describe("where scenes run for them", () => {
-  const origins = ["a", "b", "c", "d", "e"];
-
-  it("is always the same place, away from both ends, and another one only once it is gone", () => {
-    expect(pictureOrigin({ origins })).toBe("c");
-    expect(pictureOrigin({ origins, retired: ["a", "e"] })).toBe("c");
-    expect(pictureOrigin({ origins, retired: ["c", "d"] })).toBe("e");
-    expect(pictureOrigin({ origins, retired: ["c", "d", "e"] })).toBe("a");
-    expect(pictureOrigin({ origins, retired: origins })).toBeUndefined();
-    expect(pictureOrigin({ origins: [] })).toBeUndefined();
   });
 });
 
