@@ -126,8 +126,11 @@ function setup(
   const onProblem = vi.fn();
   const onNoMixer = vi.fn();
   const notes: [string, Readonly<Record<string, string | number>>][] = [];
+  /** The files it looked for, in order. */
+  const looked: string[] = [];
   const audio = new PlaybackAudio({
-    fileOf: async () => {
+    fileOf: async (file) => {
+      looked.push(file);
       await options.found;
       if (options.finding) await new Promise((done) => setTimeout(done, options.finding));
       if (options.arrived) return options.arrived() ? new Blob() : undefined;
@@ -165,7 +168,19 @@ function setup(
   const walk = (ms: number) => {
     wall += ms;
   };
-  return { context, ...mixer, mixers, audio, read, onProblem, onNoMixer, notes, pass, walk };
+  return {
+    context,
+    ...mixer,
+    mixers,
+    audio,
+    read,
+    looked,
+    onProblem,
+    onNoMixer,
+    notes,
+    pass,
+    walk,
+  };
 }
 
 /** What the engine gives at a sample of the timeline for a sound with all of its file. */
@@ -397,7 +412,7 @@ describe("playing", () => {
   it("has short pieces that follow on each other in time on a page that finds files slowly", async () => {
     const { audio, heard, pass } = setup({ finding: 2500 });
     const pieces = [0, 1, 2, 3, 4, 5].map((start) =>
-      sound({ id: `piece ${start}`, start, end: start + 1, offset: start % 3 }),
+      sound({ id: `piece ${start}`, start, end: start + 1, offset: start % 3, file: `f${start}` }),
     );
     audio.play(planOf(pieces), 0, audio.now());
     await pass(6000);
@@ -408,6 +423,65 @@ describe("playing", () => {
         expect(heard.get(at)?.[0]).toBe(want(piece, at));
       }
     }
+    audio.stop();
+  });
+
+  it("finds the file of a sound cut into pieces once, however long that takes", async () => {
+    // Longer than a piece lasts after it was opened: looked for one by one, none would be in time.
+    const { audio, heard, looked, pass } = setup({ finding: 4500 });
+    const pieces = [0, 1, 2, 3, 4, 5, 6].map((start) =>
+      sound({ id: `piece ${start}`, start, end: start + 1, offset: start % 3 }),
+    );
+    audio.play(planOf(pieces), 0, audio.now());
+    await pass(7000);
+    for (const piece of pieces.slice(5)) {
+      const first = sampleOf(piece.start) + 64;
+      for (let at = first; at < first + MIX_RATE - 128; at += 101) {
+        expect(heard.get(at)?.[0]).toBe(want(piece, at));
+      }
+    }
+    // Nor when it plays again.
+    audio.stop();
+    audio.play(planOf(pieces), 0, audio.now());
+    await pass(100);
+    expect(looked).toEqual(["f"]);
+    audio.stop();
+  });
+
+  it("looks again for a file that was not there, or could not be read", async () => {
+    const pieces = [sound({ id: "a" }), sound({ id: "b", start: 5, end: 6 })];
+    const played = sampleOf(5.5);
+    let isHere = false;
+    const missing = setup({ arrived: () => isHere });
+    missing.audio.play(planOf(pieces), 0, missing.audio.now());
+    await missing.pass(500);
+    expect(missing.onProblem).toHaveBeenCalledTimes(1);
+    isHere = true;
+    await missing.pass(5500);
+    expect(missing.looked).toEqual(["f", "f"]);
+    expect(missing.heard.get(played)?.[0]).toBe(want(pieces[1] as MixSound, played));
+    missing.audio.stop();
+
+    const unread = setup();
+    unread.read.mockImplementationOnce(async function* () {
+      yield* [];
+      throw new Error("gone from the disk");
+    });
+    unread.audio.play(planOf(pieces), 0, unread.audio.now());
+    await unread.pass(6000);
+    expect(unread.looked).toEqual(["f", "f"]);
+    expect(unread.heard.get(played)?.[0]).toBe(want(pieces[1] as MixSound, played));
+    unread.audio.stop();
+  });
+
+  it("does not hold on to files that are not in what plays any more", async () => {
+    const { audio, looked, pass } = setup();
+    const plans = ["one", "two", "one"].map((file) => planOf([sound({ file })]));
+    for (const plan of plans) {
+      audio.play(plan, 0, audio.now());
+      await pass(50);
+    }
+    expect(looked).toEqual(["one", "two", "one"]);
     audio.stop();
   });
 

@@ -77,6 +77,8 @@ class Turns {
       transaction.addEventListener("abort", () => reject(transaction.error));
       // Not an empty one, which has nothing to write.
       transaction.objectStore(STORE).put(new Blob(["."]), KEY);
+      // Else that waits until this page had the answer, for which one that is busy takes a while.
+      transaction.commit();
     });
   }
 

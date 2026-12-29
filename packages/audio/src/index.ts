@@ -253,6 +253,11 @@ export class PlaybackAudio {
   #run: Run | undefined;
   /** The run the mixer got last, playing or not. */
   #sent: Run | undefined;
+  /**
+   * The files of what played, by their hash. Finding one takes a page several turns, and one that
+   * draws slowly gets to few: a song cut into short pieces is found once for all of them.
+   */
+  readonly #files = new Map<string, Promise<Blob | undefined>>();
   #time = 0;
   #lastWall: number;
   #lastContext: number | undefined;
@@ -263,7 +268,7 @@ export class PlaybackAudio {
     this.#onProblem = options.onProblem;
     this.#onNoMixer = options.onNoMixer ?? (() => {});
     this.#stretches = new PreviewStretches({
-      fileOf: options.fileOf,
+      fileOf: (file) => this.#find(file),
       read: options.read ?? readSamples,
       decoder: options.decoder,
       stretcher: options.stretcher,
@@ -331,6 +336,8 @@ export class PlaybackAudio {
     };
     run.ready = this.#start(run, context);
     this.#run = run;
+    const played = new Set(plan.sounds.map(({ file }) => file));
+    for (const file of this.#files.keys()) if (!played.has(file)) this.#files.delete(file);
     this.#note("audio.play", {
       seconds,
       rate,
@@ -399,6 +406,7 @@ export class PlaybackAudio {
 
   dispose(): void {
     this.stop();
+    this.#files.clear();
     this.#stretches.stop();
     void this.#context?.close().catch(() => {});
     this.#context = undefined;
@@ -539,8 +547,23 @@ export class PlaybackAudio {
     }
   }
 
+  /** A file by its hash, looked for again only where it was not there. */
+  #find(file: string): Promise<Blob | undefined> {
+    const known = this.#files.get(file);
+    if (known) return known;
+    const forget = () => {
+      if (this.#files.get(file) === finding) this.#files.delete(file);
+    };
+    const finding = this.#fileOf(file);
+    this.#files.set(file, finding);
+    finding.then((found) => found ?? forget(), forget);
+    return finding;
+  }
+
   /** A file that is not there or cannot be read: a problem only where it would be heard. */
   #problem(run: Run, sound: MixSound): void {
+    // It may be there again next time, or be whole.
+    this.#files.delete(sound.file);
     if (audibleTracks(run.plan.tracks).has(sound.track)) this.#onProblem(sound.file);
   }
 
@@ -549,7 +572,7 @@ export class PlaybackAudio {
    * it. Sounds of muted tracks too, so that unmuting them is heard at once.
    */
   async #feed(run: Run, context: AudioContext, sound: MixSound, since: number): Promise<void> {
-    const file = await this.#fileOf(sound.file);
+    const file = await this.#find(sound.file);
     if (run.stopped) return;
     if (!file) {
       // Effects do not wait for it, see `MixEngine.ready`.
