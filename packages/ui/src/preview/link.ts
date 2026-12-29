@@ -964,10 +964,9 @@ export class PreviewLink {
     const before = this.#lacking.get(key)?.without ?? [];
     if (without.length > 0) this.#lacking.set(key, { scene, revision, without });
     else this.#lacking.delete(key);
-    const hasCome = before.some((name) => !without.includes(name));
-    // What is still missing is said again: a font below, a library by the scene as it starts.
-    if (hasCome) this.#status.noteArrived(revision);
-    this.#send(isMore || hasCome ? { ...message, more: true } : message);
+    const came = before.filter((name) => !without.includes(name));
+    if (came.length > 0) this.#status.noteArrived(revision, came);
+    this.#send(isMore || came.length > 0 ? { ...message, more: true } : message);
     // The scene cannot tell, because the browser takes another font by itself.
     for (const { id, source } of this.#plan?.layers ?? []) {
       if (source.kind !== "scene" || source.scene !== scene || source.revision !== revision)

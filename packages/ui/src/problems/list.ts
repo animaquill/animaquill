@@ -13,6 +13,7 @@ import {
   type StaticInputs,
 } from "@animaquill/core";
 import type { SceneProblem } from "@animaquill/scene";
+import { libraryFileOf } from "@animaquill/scene-kit";
 import type { FoundProblem, SeenMoment } from "@animaquill/tools";
 import type { TFunction } from "i18next";
 import { Emitter } from "../workbench/emitter.ts";
@@ -142,8 +143,14 @@ export function sceneProblem(
   });
 }
 
-/** What a scene lacks for as long as there is no network, by its code. */
-const ARRIVES = new Set(["font-missing", "library-missing"]);
+/** What a scene went without: the family of a font, or the id of a library. */
+function lackedIn({ params }: ProjectProblem): string | undefined {
+  const target = String(params?.["target"]);
+  if (params?.["code"] === "font-missing") return target;
+  // Code names a library as it imports it, such as "three/addons/…".
+  if (params?.["code"] === "library-missing") return libraryFileOf(target)?.library.id;
+  return undefined;
+}
 
 /** Whether a line says the same and does the same as another. */
 function sameListed(a: ListedProblem, b: ListedProblem | undefined): boolean {
@@ -368,11 +375,15 @@ export class ProblemList {
     if (stopped) this.#reportStopped();
   }
 
-  /** What was missing in this state of a scene came, and the scene started again with it. */
-  noteArrived(revision: string): void {
+  /**
+   * Some of what this state of a scene went without came, and the scene started again with it. What
+   * did not come stays: where the scene does not run, nobody says it again.
+   */
+  noteArrived(revision: string, names: readonly string[]): void {
     let changed = false;
     for (const [id, { problem, clips }] of this.#scenes) {
-      if (!ARRIVES.has(String(problem.params?.["code"]))) continue;
+      const lacked = lackedIn(problem);
+      if (lacked === undefined || !names.includes(lacked)) continue;
       for (const [clip, of] of clips) if (of === revision) clips.delete(clip);
       if (clips.size === 0) changed = this.#scenes.delete(id) || changed;
     }

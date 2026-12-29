@@ -9,6 +9,7 @@ import {
   type ProjectProblem,
   type ProjectState,
 } from "@animaquill/core";
+import { librariesNamedIn } from "@animaquill/scene-kit";
 import { createProject, type Project, type Timeline } from "@animaquill/schema";
 import type { TFunction } from "i18next";
 import { describe, expect, it, vi } from "vitest";
@@ -105,16 +106,22 @@ describe("the list of problems", () => {
     expect(texts(list)).toEqual(["代码出错：新的"]);
   });
 
-  it("forgets what a scene went without once that came, and nothing else of it", () => {
+  it("forgets what a scene went without once that came, and nothing else", () => {
     const list = listOf();
     const lacks = (code: string, target: string) =>
       sceneProblem({ kind: "loader", code, target, frame: 0 }, undefined);
+    const line = "three/addons/lines/Line2.js";
+    // As the plan has them: by name and version.
+    const [three, d3] = [line, "d3"].flatMap((name) => librariesNamedIn(`import "${name}"`));
     list.noteScene("c", "1", lacks("font-missing", "得意黑"), "片段");
-    list.noteScene("c", "1", lacks("library-missing", "three"), "片段");
+    list.noteScene("c", "1", lacks("library-missing", line), "片段");
     list.noteScene("c", "1", error("坏了"), "片段");
-    list.noteArrived("2");
+    list.noteArrived("2", ["得意黑", three as string]);
     expect(texts(list)).toHaveLength(3);
-    list.noteArrived("1");
+    list.noteArrived("1", ["得意黑", d3 as string]);
+    // Errors come first.
+    expect(texts(list)).toEqual(["代码出错：坏了", expect.stringContaining(line)]);
+    list.noteArrived("1", [three as string]);
     expect(texts(list)).toEqual(["代码出错：坏了"]);
   });
 

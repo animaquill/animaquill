@@ -72,8 +72,8 @@ export interface PreviewMessages {
   restarted(): void;
   /** How a scene is doing, whatever it is. */
   scene?(clip: string, status: SceneStatus): void;
-  /** What a scene went without, a library or a font, is there now. */
-  arrived?(revision: string): void;
+  /** What a scene went without is there now: fonts by family, libraries by id. */
+  arrived?(revision: string, names: readonly string[]): void;
   /** A scene ran its code as it is at this revision: it got ready, said something, or failed. */
   ran?(scene: string, revision: string): void;
 }
@@ -413,9 +413,9 @@ export class PreviewStatus {
     this.#messages.problem(clip, revision, problem, first);
   }
 
-  /** Everything a scene went without is there, see `PreviewMessages.arrived`. */
-  noteArrived(revision: string): void {
-    this.#messages.arrived?.(revision);
+  /** Something a scene went without is there, see `PreviewMessages.arrived`. */
+  noteArrived(revision: string, names: readonly string[]): void {
+    this.#messages.arrived?.(revision, names);
   }
 
   /** What code of a scene ran, see `PreviewMessages.ran`. */

@@ -1655,21 +1655,17 @@ describe("an asset whose file comes back", () => {
       const asset = { kind: "font", path: `assets/${id}.woff2`, hash: `sha256-${id}`, font };
       run({ type: "asset.add", params: { id, asset } });
     }
-    const said: unknown[] = [];
-    vi.spyOn(status, "noteArrived").mockImplementation(() => void said.push("came"));
-    vi.spyOn(status, "noteProblem").mockImplementation(
-      (_clip, _revision, problem) => void said.push("target" in problem && problem.target),
-    );
+    const arrived = vi.spyOn(status, "noteArrived");
     asks();
     await answers(1);
-    expect(said).toEqual(expect.arrayContaining(["品牌体", "另一款"]));
-    said.length = 0;
+    expect(arrived).not.toHaveBeenCalled();
     files.set("sha256-one", new Blob(["woff2"]));
     restore("sha256-one");
     await answers(2);
-    expect(said[0]).toBe("came");
-    expect(said).toContain("另一款");
-    expect(said).not.toContain("品牌体");
+    files.set("sha256-two", new Blob(["woff2"]));
+    restore("sha256-two");
+    await answers(3);
+    expect(arrived.mock.calls.map(([, names]) => names)).toEqual([["品牌体"], ["另一款"]]);
   });
 
   it("goes only once to a scene that has several of those that come at once", async () => {

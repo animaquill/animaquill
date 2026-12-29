@@ -663,7 +663,7 @@ export class Workbench {
           this.#noteSceneProblem(clip, revision, problem, first),
         stopped: (clip, status) => this.#noteStoppedScene(clip, status),
         revisions: (revisions) => this.problems.keepRevisions(revisions),
-        arrived: (revision) => this.problems.noteArrived(revision),
+        arrived: (revision, lacked) => this.problems.noteArrived(revision, lacked),
         ran: (scene, revision) => this.#ranScenes.set(scene, revision),
         scene: (clip, status) => this.readiness.scene(clip, status),
         restarted: () => this.notifications.push(t("preview.restarted")),
