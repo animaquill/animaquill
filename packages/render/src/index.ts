@@ -419,8 +419,8 @@ export type ToCompositor =
       /** By id. */
       readonly assets: ReadonlyMap<string, Blob>;
       /**
-       * Something the one before had to do without is in this one, or an asset is another file now.
-       * What runs since then starts again, with this.
+       * Something the one before had to do without is in this one, or the file of an asset came
+       * back, changed or went. What runs since then starts again, with this.
        */
       readonly more?: true;
     }

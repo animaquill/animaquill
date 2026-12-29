@@ -290,6 +290,8 @@ export class PreviewLink {
     string,
     { readonly scene: string; readonly revision: string; readonly without: readonly string[] }
   >();
+  /** Files of assets that came back, changed or went, until the scenes with them are sent again. */
+  readonly #touched = new Set<string>();
   readonly #handles: SceneHandles | undefined;
   readonly #standIns: StandIns | undefined;
   readonly #onSlowVideo: ((hash: string) => void) | undefined;
@@ -961,8 +963,10 @@ export class PreviewLink {
     const without = [...missing, ...missingFonts];
     const before = this.#lacking.get(key)?.without ?? [];
     if (without.length > 0) this.#lacking.set(key, { scene, revision, without });
-    else if (this.#lacking.delete(key)) this.#status.noteArrived(revision);
+    else this.#lacking.delete(key);
     const hasCome = before.some((name) => !without.includes(name));
+    // What is still missing is said again: a font below, a library by the scene as it starts.
+    if (hasCome) this.#status.noteArrived(revision);
     this.#send(isMore || hasCome ? { ...message, more: true } : message);
     // The scene cannot tell, because the browser takes another font by itself.
     for (const { id, source } of this.#plan?.layers ?? []) {
@@ -982,19 +986,26 @@ export class PreviewLink {
   };
 
   /**
-   * The file of an asset came back, or is another one on the disk now, which leaves the one that a
-   * scene has unreadable: the scenes with it, or with a font from it, get everything again.
+   * The file of an asset came back, changed on the disk, which leaves the one that a scene has
+   * unreadable, or went: the scenes with it, or with a font from it, start again with what there is.
+   * Many files come at once, as when a project goes to a folder, and a scene does that only once.
    */
   #sendScenesWith(file: string): void {
+    if (this.#touched.size === 0) queueMicrotask(this.#sendTouched);
+    this.#touched.add(file);
+  }
+
+  #sendTouched = (): void => {
     const sent = new Set<string>();
     for (const { source } of this.#plan?.layers ?? []) {
-      if (source.kind !== "scene" || !filesOfScene(source).includes(file)) continue;
+      if (source.kind !== "scene") continue;
       const key = `${source.scene}\n${source.revision}`;
-      if (sent.has(key)) continue;
+      if (sent.has(key) || !filesOfScene(source).some((file) => this.#touched.has(file))) continue;
       sent.add(key);
       void this.#sendScene(source.scene, source.revision, true);
     }
-  }
+    this.#touched.clear();
+  };
 
   /** The stand-in the compositor should decode in place of a video, if any. */
   #standInFor(id: string): StandIn | undefined {

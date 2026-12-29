@@ -1644,6 +1644,52 @@ describe("an asset whose file comes back", () => {
     expect(whole).toHaveProperty("more", true);
   });
 
+  it("is off the list of problems as the font that it is, and one that did not come stays", async () => {
+    const html = `<p style="font-family: 品牌体"><p style="font-family: 另一款">`;
+    const { run, restore, asks, answers, files, status } = withAsking(html);
+    for (const [id, family] of [
+      ["one", "品牌体"],
+      ["two", "另一款"],
+    ]) {
+      const font = { family, weight: [400, 400], style: "normal" };
+      const asset = { kind: "font", path: `assets/${id}.woff2`, hash: `sha256-${id}`, font };
+      run({ type: "asset.add", params: { id, asset } });
+    }
+    const said: unknown[] = [];
+    vi.spyOn(status, "noteArrived").mockImplementation(() => void said.push("came"));
+    vi.spyOn(status, "noteProblem").mockImplementation(
+      (_clip, _revision, problem) => void said.push("target" in problem && problem.target),
+    );
+    asks();
+    await answers(1);
+    expect(said).toEqual(expect.arrayContaining(["品牌体", "另一款"]));
+    said.length = 0;
+    files.set("sha256-one", new Blob(["woff2"]));
+    restore("sha256-one");
+    await answers(2);
+    expect(said[0]).toBe("came");
+    expect(said).toContain("另一款");
+    expect(said).not.toContain("品牌体");
+  });
+
+  it("goes only once to a scene that has several of those that come at once", async () => {
+    const { run, restore, answers, files } = withAsking(
+      `<script>aq.asset("logo"), aq.asset("photo")</script>`,
+    );
+    const asset = { kind: "image", path: "assets/photo.png", hash: "sha256-b" };
+    run({ type: "asset.add", params: { id: "photo", asset } });
+    for (const hash of ["sha256-a", "sha256-b"]) files.set(hash, new Blob(["png"]));
+    // The first one is of nothing in this scene.
+    for (const hash of ["sha256-other", "sha256-a", "sha256-b"]) restore(hash);
+    const [message] = await answers(1);
+    expect([...(message?.assets.keys() ?? [])].toSorted()).toEqual(["logo", "photo"]);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(await answers(1)).toHaveLength(1);
+    // Those after them are another time.
+    restore("sha256-a");
+    await answers(2);
+  });
+
   it("is no more than before to a scene that only asks twice", async () => {
     const { asks, answers } = withAsking();
     asks();
