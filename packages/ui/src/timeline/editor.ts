@@ -222,6 +222,8 @@ const MARKER_BAR_REACH = 8;
 /** How far from a cut a transition dragged there still goes between the clips, in pixels. */
 const SEAM_REACH = 10;
 const REMEMBER_DELAY_MS = 300;
+/** A playing frame that begins later than it did by more than this shows that time stood still. */
+const STOOD_STILL_MS = 30;
 const NEW_CLIP_SECONDS = 5;
 export const DEFAULT_HEADER_WIDTH = 148;
 const MIN_HEADER_WIDTH = 96;
@@ -896,6 +898,8 @@ export class TimelineEditor implements TouchTarget {
   #playback: PlaybackStart | undefined;
   #evenFrames = new EvenFrames();
   #shownSince: number | undefined;
+  /** What that was as the views heard of the playhead last. */
+  #heardSince = 0;
   /** The frame playing stops on, as when it goes from in to out. */
   #stopAt: number | undefined;
   /** A voice is being recorded, or is on its way onto the timeline, see `beginTake`. */
@@ -2113,10 +2117,13 @@ export class TimelineEditor implements TouchTarget {
     this.play(1);
   }
 
-  /** Plays at a rate: timeline seconds per real second, negative backwards. */
-  play(rate: number): void {
+  /**
+   * Plays at a rate: timeline seconds per real second, negative backwards. Stops on the frame
+   * `stopAt`, or at the end.
+   */
+  play(rate: number, stopAt?: number): void {
     if (!this.model || rate === 0 || !Number.isFinite(rate) || this.isRecording) return;
-    this.#stopAt = undefined;
+    this.#stopAt = stopAt;
     this.#playback = undefined;
     this.#began = this.#clock.now();
     this.#snapshot = { ...this.#snapshot, playing: true, rate };
@@ -2202,13 +2209,15 @@ export class TimelineEditor implements TouchTarget {
     if (!this.#playback) {
       this.#playback = { frame: this.#frame, since: milliseconds, rate };
       this.#evenFrames = new EvenFrames();
+      this.#heardSince = refresh;
     }
     const { frame, since } = this.#playback;
     const gone = ((milliseconds - since) / 1000) * model.rate.fps * rate;
     const next = frame + gone;
     const shown = frame + Math.sign(rate) * this.#evenFrames.nearest(Math.abs(gone));
     const frameMs = 1000 / (model.rate.fps * Math.abs(rate));
-    this.#shownSince = refresh - this.#evenFrames.since * frameMs;
+    const shownSince = refresh - this.#evenFrames.since * frameMs;
+    this.#shownSince = shownSince;
     if (rate < 0) {
       this.#seekTo(Math.max(shown, 0), "playing");
       if (next <= 0) this.pause();
@@ -2218,7 +2227,15 @@ export class TimelineEditor implements TouchTarget {
     const stop = this.#stopAt;
     const end = this.#take ? Number.POSITIVE_INFINITY : frameAt(model.duration, model.rate);
     const last = stop ?? end;
+    const before = this.#frame;
     this.#seekTo(Math.min(shown, last), "playing");
+    // While the sound stands still, as when it goes to another device, so does the playhead. What
+    // plays along by itself has to hear of that, or it goes on and has to wait afterwards.
+    if (this.#frame !== before) this.#heardSince = shownSince;
+    else if (shownSince - this.#heardSince > STOOD_STILL_MS) {
+      this.#heardSince = shownSince;
+      this.#viewChanged();
+    }
     if (next >= (stop === undefined ? last : stop + 1)) this.pause();
   }
 
@@ -2370,8 +2387,7 @@ export class TimelineEditor implements TouchTarget {
     if (!model) return;
     const { in: from, out } = this.#snapshot.marks;
     this.seek(from ?? 0);
-    this.play(1);
-    this.#stopAt = out;
+    this.play(1, out);
   }
 
   /** Changes the marks, which this window keeps for each timeline, also after a reload. */

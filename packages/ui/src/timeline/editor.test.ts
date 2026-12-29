@@ -4518,7 +4518,14 @@ describe("in and out", () => {
     const end = Math.round(editor.model!.duration * 30);
     expect(editor.lastFrame).toBe(end - 1);
     editor.setMarks({ in: 30, out: 59 });
+    const heard: (number | undefined)[] = [];
+    const stop = editor.subscribe(() => {
+      if (editor.getSnapshot().playing) heard.push(editor.lastFrame);
+    });
     editor.playInToOut();
+    stop();
+    // Whoever hears that it plays has to know by then: with one frame marked there is no more news.
+    expect(new Set(heard)).toEqual(new Set([59]));
     editor.tick(0);
     expect(editor.lastFrame).toBe(59);
     editor.tick(1100);
@@ -4722,6 +4729,28 @@ describe("playing at other speeds", () => {
       editor.pause();
       editor.seek(10);
       expect(editor.shownSince).toBeUndefined();
+    },
+  );
+
+  it.each([1, 2])(
+    "at a rate of %d, tells of a frame that begins later because time stood still",
+    async (rate) => {
+      const { editor } = await setup();
+      const told: { frame: number; since: number }[] = [];
+      editor.subscribeView(() => told.push({ frame: editor.frame, since: editor.shownSince! }));
+      editor.play(rate);
+      const refresh = (count: number) => (count * 1000) / 60;
+      for (let count = 0; count <= 30; count += 1) editor.tick(refresh(count), refresh(count));
+      // While time goes on, that is once for each frame.
+      expect(new Set(told.map(({ frame }) => frame)).size).toBe(told.length);
+      const { frame } = editor;
+      told.length = 0;
+      // The sound is on its way to another device for half a second.
+      for (let count = 31; count <= 60; count += 1) editor.tick(refresh(30), refresh(count));
+      expect(new Set(told.map((each) => each.frame))).toEqual(new Set([frame]));
+      expect(told.length).toBeGreaterThan(8);
+      expect(told.length).toBeLessThan(17);
+      expect(told.at(-1)!.since).toBeGreaterThan(refresh(60) - 60);
     },
   );
 

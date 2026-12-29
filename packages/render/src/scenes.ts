@@ -1300,7 +1300,8 @@ export class SceneLayers {
     }
     this.#endReel(entry);
     const { num, den } = plan.scenes.fps;
-    const near = Math.ceil((slack * num) / den / 1000);
+    // Backwards it did not get anywhere by itself: it is where a reel had it draw, see `SceneReel`.
+    const near = isTurned(entry.layer) ? 0 : Math.ceil((slack * num) / den / 1000);
     for (const run of [entry.current, entry.next]) {
       if (run && run.frame !== frame) void this.#goTo(entry, run, frame, near);
     }

@@ -1299,8 +1299,10 @@ describe("how time goes over", () => {
     hello();
     clock.playing = true;
     clock.playbackStart = start;
-    tick(1);
-    tick(2);
+    for (const frame of [1, 2]) {
+      clock.shownSince = (frame * 1000) / 30;
+      tick(frame);
+    }
     clock.rate = 2;
     clock.playbackStart = undefined;
     tick(2);
@@ -1313,9 +1315,45 @@ describe("how time goes over", () => {
     hello();
     clock.playing = true;
     clock.playbackStart = start;
-    for (let frame = 1; frame < 10; frame += 1) tick(frame);
+    for (let frame = 1; frame < 10; frame += 1) {
+      clock.shownSince = (frame * 1000) / 30;
+      tick(frame);
+    }
     expect(ofType("play")).toHaveLength(1);
   });
+
+  it.each([1, 2])(
+    "at a speed of %d, says so at once where the sound stood still or leapt",
+    (rate) => {
+      const { hello, clock, tick, ofType } = setup();
+      hello();
+      clock.playing = true;
+      clock.rate = rate;
+      clock.playbackStart = { ...start, rate };
+      const at = (frame: number, later = 0) => {
+        clock.shownSince = (frame * 1000) / 30 / rate + later;
+        tick(frame);
+      };
+      at(1);
+      at(2);
+      // A little is what it is off when the picture is led to the sound.
+      at(3, 8);
+      expect(ofType("play")).toHaveLength(1);
+      // It is still the same frame, 40 ms later.
+      at(3, 40);
+      expect(ofType("play")).toHaveLength(2);
+      const said = ofType("play").at(-1)!;
+      expect(said).toMatchObject({ seconds: 0.1, jump: false });
+      expect(said.at - performance.timeOrigin).toBeCloseTo(100 / rate + 40, 3);
+      // From there on it goes by that.
+      at(4, 40);
+      at(5, 38);
+      expect(ofType("play")).toHaveLength(2);
+      at(9, 0);
+      expect(ofType("play")).toHaveLength(3);
+      expect(ofType("play").at(-1)).toMatchObject({ seconds: 0.3, jump: false });
+    },
+  );
 
   it("corrects itself every now and then, which is not a jump", () => {
     vi.useFakeTimers();
@@ -1323,13 +1361,14 @@ describe("how time goes over", () => {
     hello();
     clock.playing = true;
     clock.playbackStart = start;
-    tick(1);
-    tick(2);
-    vi.advanceTimersByTime(1100);
-    tick(3);
+    for (const frame of [1, 2, 33]) {
+      if (frame > 2) vi.advanceTimersByTime(1033);
+      clock.shownSince = (frame * 1000) / 30;
+      tick(frame);
+    }
     vi.useRealTimers();
     expect(ofType("play")).toHaveLength(2);
-    expect(ofType("play").at(-1)).toMatchObject({ seconds: 0.1, jump: false });
+    expect(ofType("play").at(-1)).toMatchObject({ seconds: 1.1, jump: false });
   });
 
   it("says when the frame that shows began, not when it says so", () => {
@@ -1480,8 +1519,10 @@ describe("how time goes over", () => {
     hello();
     clock.playing = true;
     clock.playbackStart = start;
+    clock.shownSince = 1000 / 30;
     tick(1);
     hello();
+    clock.shownSince = 2000 / 30;
     tick(2);
     expect(ofType("play")).toHaveLength(2);
   });

@@ -2131,6 +2131,40 @@ describe("a scene that stops playing", () => {
     ]);
   });
 
+  it("goes to the very frame backwards, where a reel took it past that and not the time", async () => {
+    const { scenes, hosts } = setup({}, { budget: () => new FrameBudget(1e9) });
+    const time = { zero: 10, direction: -1, speed: 1 } as const;
+    const plan = planOf(layer("a", { time }));
+    scenes.follow(plan, 12);
+    scenes.handle(CONTENT);
+    const [host] = hosts as [FakeHost];
+    host.ready();
+    host.stateful = true;
+    scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: false });
+    // Each frame that it is asked for gets drawn, or the one that it stays on instead.
+    const seek = host.seek.bind(host);
+    host.seek = (frame, near = 0) => {
+      void seek(frame, near);
+      const at = host.position as number;
+      queueMicrotask(() => host.picture(at));
+      return Promise.resolve(true);
+    };
+    const turns = async () => {
+      for (let turn = 0; turn < 500; turn += 1) await Promise.resolve();
+    };
+    for (let step = 1; step <= 6; step += 1) {
+      scenes.follow(plan, 12 + step / 30);
+      await turns();
+    }
+    // It drew up to the frame of the playhead and went back over the pictures from there.
+    expect(scenes.pictureOf("a")?.frame).toBe(233);
+    expect(host.position).toBeGreaterThan(233);
+    scenes.handle({ type: "pause" });
+    await turns();
+    expect([host.seeks.at(-1), host.nears.at(-1)]).toEqual([233, 0]);
+    expect(scenes.pictureOf("a")?.frame).toBe(233);
+  });
+
   it("waits there for the time when playing goes on, and goes to where it starts from elsewhere", () => {
     const { host, scenes, plan } = pausedAt60();
     const play = (seconds: number) =>

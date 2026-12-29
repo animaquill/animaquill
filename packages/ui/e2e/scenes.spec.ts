@@ -1,4 +1,5 @@
 import type { Frame, Page } from "@playwright/test";
+import { toneFile } from "./project-files.ts";
 import { png } from "./property-helpers.ts";
 import {
   canCapture,
@@ -272,6 +273,45 @@ test.describe("a scene from the start", () => {
         await previewButton(page, "暂停").click();
       });
     }
+
+    test("waits with the playhead where the sound stands still", async ({ page }) => {
+      // As while it goes to another device, such as headphones that just got connected.
+      await page.evaluate(() => {
+        const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime");
+        const state = window as unknown as { standsAt?: number };
+        Object.defineProperty(BaseAudioContext.prototype, "currentTime", {
+          configurable: true,
+          get(this: BaseAudioContext) {
+            return state.standsAt ?? (clock?.get?.call(this) as number);
+          },
+        });
+        const { resume } = AudioContext.prototype;
+        AudioContext.prototype.resume = function (this: AudioContext) {
+          (window as unknown as { heard: AudioContext }).heard = this;
+          return resume.call(this);
+        };
+      });
+      await openScene(page, SLIDE);
+      await showTab(page, "assets");
+      const chooser = page.waitForEvent("filechooser");
+      await content(page, "assets").getByRole("button", { name: "导入" }).click();
+      const tone = { name: "音乐.wav", mimeType: "audio/wav", buffer: toneFile(9) };
+      await (await chooser).setFiles(tone);
+      await items(page).filter({ hasText: "音乐.wav" }).dblclick();
+      await expect(clips(page)).toHaveCount(2);
+      await expect.poll(() => squareIsAt(page, 0)).toBe(true);
+      await previewButton(page, "播放").click();
+      await expect.poll(() => playhead(page)).toBeGreaterThan(0.5);
+      await page.evaluate(() => {
+        const state = window as unknown as { standsAt?: number; heard: AudioContext };
+        state.standsAt = state.heard.currentTime;
+      });
+      await page.waitForTimeout(1000);
+      const moment = await playhead(page);
+      expect(Math.abs((await sceneTime(page)) - moment)).toBeLessThan(0.15);
+      expect(await playhead(page)).toBe(moment);
+      await previewButton(page, "暂停").click();
+    });
 
     test("stops on the frame that playing stops at, and goes on as the one it is", async ({
       page,

@@ -98,6 +98,8 @@ function describeCold(clips: FrameTiming["coldClips"]): string | undefined {
  * ahead cannot go back and has to wait for the sound, so this is how far ahead it can get.
  */
 const CORRECT_TIME_EVERY_MS = 250;
+/** Off by more than this, as where the sound stood still or leapt, it hears of that at once. */
+const OFF_MS = 30;
 
 type ShownValues = ReturnType<PreviewedValues["get"]>;
 
@@ -493,7 +495,7 @@ export class PreviewLink {
       this.#sizes = undefined;
       this.#placed = undefined;
       this.#lastSeconds = undefined;
-      this.#playingSince = undefined;
+      this.#told = undefined;
       this.#recording = false;
       this.#handlesFor = [];
       this.#sent.clear();
@@ -865,7 +867,8 @@ export class PreviewLink {
   /** The project as a drag of the speed had it when the plan was made. */
   #sped: ProjectState | undefined;
   /** When the compositor last heard what time it is, while time goes on. */
-  #playingSince: number | undefined;
+  /** The time that scenes go by while it plays, and when they heard of it. */
+  #told: (Pick<PlayBase, "seconds" | "at" | "rate"> & { readonly since: number }) | undefined;
 
   #sendTime = (): void => {
     const { model, shownFrame: frame, playbackStart, held, tried, shownColor } = this.#timeline;
@@ -916,18 +919,22 @@ export class PreviewLink {
   #sendPlaying(base: Omit<PlayBase, "at"> | undefined, goesOn: boolean): void {
     const now = performance.now();
     if (!base) {
-      if (this.#playingSince !== undefined) this.#send({ type: "pause" });
-      this.#playingSince = undefined;
+      if (this.#told) this.#send({ type: "pause" });
+      this.#told = undefined;
       return;
     }
-    const since = this.#playingSince;
-    if (goesOn && since !== undefined && now - since < CORRECT_TIME_EVERY_MS) return;
-    this.#playingSince = now;
-    // Playing starts at the moment the picture is at already, which is no news to `#sendTime`.
-    this.#noteStarting(base.seconds);
     // Not when this is said: frames would begin right at a refresh of the screen, and chance would
     // say at which one a scene gets to its next.
     const at = performance.timeOrigin + (this.#timeline.shownSince ?? now);
+    const { seconds, rate } = base;
+    const told = this.#told;
+    if (goesOn && told && now - told.since < CORRECT_TIME_EVERY_MS) {
+      const off = at - told.at - ((seconds - told.seconds) * 1000) / rate;
+      if (Math.abs(off) < OFF_MS) return;
+    }
+    this.#told = { seconds, at, rate, since: now };
+    // Playing starts at the moment the picture is at already, which is no news to `#sendTime`.
+    this.#noteStarting(seconds);
     this.#send({ type: "play", ...base, at });
   }
 
