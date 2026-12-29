@@ -991,6 +991,8 @@ test.describe("playing", () => {
     const last = positions.at(-1) as number;
     // Stateful code never skips a frame, however the screen is doing.
     expect(seen.length).toBeGreaterThanOrEqual(last + 1);
+    // It got a little further while it was told to stop.
+    expect(await scene.call("position")).toBe(seen.length - 1);
     expect(seen.map((time) => Math.round((time * FPS) / 1000))).toEqual(
       seen.map((_, frame) => frame),
     );
@@ -1014,6 +1016,74 @@ test.describe("playing", () => {
     expect(last).toBeGreaterThan(600 + elapsed * 0.06);
     expect(last).toBeLessThanOrEqual(600 + elapsed * 0.12 + 1);
   });
+
+  test("goes no further than the last frame, and stays there", async ({ page }) => {
+    const scene = await pageScene(page, SCENE);
+    await scene.seek(0);
+    await scene.call("play", 0, 1, undefined, 12);
+    await expect.poll(() => scene.call("position")).toBe(12);
+    await page.waitForTimeout(200);
+    await scene.call("pause");
+    const seen = await scene.read(() => (window as unknown as { frames: number[] }).frames);
+    expect(seen).toHaveLength(13);
+  });
+
+  test("stays a little past where it stops when going back is all to do once more", async ({
+    page,
+  }) => {
+    const scene = await pageScene(page, SCENE);
+    await scene.seek(40);
+    const { origin } = await scene.info();
+    expect(await scene.seek(30, 10)).toBe(true);
+    expect(await scene.call("position")).toBe(40);
+    expect((await scene.info()).origin).toBe(origin);
+    // Not for somebody who wants the frame itself, nor where that is further away.
+    expect(await scene.seek(30)).toBe(true);
+    expect(await scene.call("position")).toBe(30);
+    const second = (await scene.info()).origin;
+    expect(second).not.toBe(origin);
+    expect(await scene.seek(19, 10)).toBe(true);
+    expect(await scene.call("position")).toBe(19);
+    expect((await scene.info()).origin).not.toBe(second);
+  });
+
+  // What a page counts from stands still while the computer sleeps, and gets put right by itself.
+  for (const apart of [3_600_000, -3_600_000, 150, -150]) {
+    test(`keeps to the time of the page around it with a clock that is ${apart} ms ahead`, async ({
+      page,
+    }) => {
+      await page.addInitScript((ms) => {
+        if (!location.pathname.endsWith("/scene.html")) return;
+        const real = Object.getOwnPropertyDescriptor(Performance.prototype, "timeOrigin")?.get;
+        Object.defineProperty(Performance.prototype, "timeOrigin", {
+          configurable: true,
+          get(this: Performance) {
+            return (real?.call(this) as number) + ms;
+          },
+        });
+      }, apart);
+      const isHours = Math.abs(apart) > 1000;
+      // Hours are plain from the first word of a page. Less than it took to load only shows in what
+      // it answers, and the page around it asks it something all the time.
+      if (!isHours) {
+        await page.route("**/scene.html", async (route) => {
+          await page.waitForTimeout(400);
+          await route.continue();
+        });
+      }
+      const scene = await pageScene(page, `<!doctype html><p>a</p>`);
+      await scene.seek(0);
+      if (!isHours) await page.waitForTimeout(800);
+      await scene.call("play", 0);
+      const behind = () => scene.call<number[]>("behind");
+      await expect.poll(async () => (await behind()).length).toBeGreaterThan(20);
+      await scene.call("pause");
+      const least = Math.min(...(await behind()));
+      // The 150 ms are nine frames.
+      expect(least).toBeGreaterThan(-2);
+      expect(least).toBeLessThan(5);
+    });
+  }
 
   test("a seek ends playing", async ({ page }) => {
     const scene = await pageScene(page, `<!doctype html><p>a</p>`);

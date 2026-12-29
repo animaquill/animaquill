@@ -192,10 +192,12 @@ export function readSamples(
 export interface TimeBase {
   /** The frame at the moment `at`. With `time` it is one of the picture, from its clip on. */
   readonly frame: number;
-  /** `performance.timeOrigin + performance.now()`, which agrees between processes. */
+  /** On the clock of the page that gets it, see `PageClock`. */
   readonly at: number;
   /** Timeline seconds per real second. */
   readonly rate: number;
+  /** The last frame that shows, where time is going to stop: it goes no further by itself. */
+  readonly last?: number;
   /** For a clip with a speed: where the scene is on a frame follows from this. */
   readonly time?: SceneTime;
 }
@@ -215,9 +217,15 @@ export type ToScene =
     }
   /**
    * Go to a frame and hold it. Answered by `seeked` or `needs-replay`. Positions can be between two
-   * frames, for a clip with a speed, here and in every message about where a scene is.
+   * frames, for a clip with a speed, here and in every message about where a scene is. One that
+   * cannot go back stays where it is when that is up to `near` frames further on.
    */
-  | { readonly type: "seek"; readonly request: number; readonly frame: number }
+  | {
+      readonly type: "seek";
+      readonly request: number;
+      readonly frame: number;
+      readonly near?: number;
+    }
   /** Follow the time from now on, by itself. Sending it again corrects the time. */
   | { readonly type: "play"; readonly base: TimeBase }
   /** Stay on the current frame. */
@@ -381,12 +389,19 @@ export type FromScene =
   /** The page is there and can take `boot`. */
   | { readonly type: "hello"; readonly runtime: number; readonly capture: boolean }
   /** The project is loaded, and nothing of it ran past its first moment. */
-  | { readonly type: "ready"; readonly width: number; readonly height: number }
+  | {
+      readonly type: "ready";
+      readonly width: number;
+      readonly height: number;
+      /** What the clock of its page shows, see `PageClock`. */
+      readonly clock?: number;
+    }
   /** It cannot run at all. */
   | { readonly type: "failed"; readonly message: string }
   | {
       readonly type: "seeked";
       readonly request: number;
+      /** The one it was asked for, or where it stays near to that. */
       readonly frame: number;
       /** Whether going back would need a new scene from some frame on. */
       readonly stateful: boolean;
@@ -438,7 +453,7 @@ export type FromScene =
   | { readonly type: "webgl-there" }
   /** What text the page shows, see `texts`. Only ever data, checked by `readFromScene`. */
   | ({ readonly type: "texts"; readonly request: number } & SceneLook)
-  | { readonly type: "pong"; readonly nonce: number }
+  | { readonly type: "pong"; readonly nonce: number; readonly clock?: number }
   /**
    * The answer to `leave`, and the last it says: no picture is behind it. See `Farewell`.
    */
@@ -464,6 +479,12 @@ const count = (value: unknown): number | undefined =>
 /** Where a scene is: on a frame, or between two of them. */
 const place = (value: unknown): number | undefined =>
   typeof value === "number" && value >= 0 && value <= Number.MAX_SAFE_INTEGER ? value : undefined;
+
+/** What the clock of its page showed, where a message says so. */
+const clockIn = (message: Record<string, unknown>): { readonly clock?: number } => {
+  const clock = number(message.clock);
+  return clock === undefined ? {} : { clock };
+};
 
 const text = (value: unknown, limit = MAX_TEXT): string | undefined =>
   typeof value === "string" ? value.slice(0, limit) : undefined;
@@ -612,7 +633,7 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
       const height = number(message.height);
       return width === undefined || height === undefined
         ? undefined
-        : { type: "ready", width, height };
+        : { type: "ready", width, height, ...clockIn(message) };
     }
     case "failed":
       return { type: "failed", message: text(message.message) ?? "" };
@@ -692,10 +713,13 @@ export function readFromScene(data: unknown): Exclude<FromScene, { type: "frame"
         ...(boxes && boxes.length === given?.length && { boxes }),
       };
     }
-    case "pong":
+    case "pong": {
+      const nonce = count(message.nonce);
+      return nonce === undefined ? undefined : { type: "pong", nonce, ...clockIn(message) };
+    }
     case "left": {
       const nonce = count(message.nonce);
-      return nonce === undefined ? undefined : { type: message.type, nonce };
+      return nonce === undefined ? undefined : { type: "left", nonce };
     }
     default:
       return undefined;

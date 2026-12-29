@@ -58,7 +58,12 @@ const DEADLINE_RULES = { ...WATCHDOG_RULES, slowLimitMs: 0 };
 /** Going over a clip and back again should not cost a new process each way. */
 const LINGER_MS = 3000;
 
-/** How far ahead of the sound a playing scene can get, see `#stayIfAhead`. */
+/**
+ * How far past the frame that somebody pauses at a scene may stay. While it plays it gets a little
+ * ahead now and then, and code that draws frame by frame cannot go back without starting over from
+ * the first one. Stopping is not worth that: the picture stays where it got to until somebody moves
+ * the playhead.
+ */
 const PAUSE_SLACK_MS = 500;
 /**
  * How long the picture of a frame may come after the scene said it got there. It comes before that,
@@ -202,7 +207,9 @@ interface Run {
    * while it follows the time.
    */
   frame: number | undefined;
-  /** It stopped a little past `frame` and stays there, see `#stayIfAhead`. */
+  /** How far past that it may stay, see `PAUSE_SLACK_MS`. */
+  near?: number;
+  /** It stopped a little past `frame` and stays there. */
   ahead?: boolean;
   /** What it got of what the clip holds for it, by path, as text to tell a change by. */
   readonly sent: Map<string, { readonly value: unknown; readonly text: string }>;
@@ -394,18 +401,21 @@ export function baseFor(
   const from = Math.max(base.seconds, rangeOf(layer).start);
   const at = base.at + ((from - base.seconds) * 1000) / (rate || 1);
   const time = sceneTimeOf(layer, Math.max(now, from));
+  const { until } = base;
   if (time) {
     // Its frames are those of the picture, counted from its clip, and the scene knows its speed.
     const passed = frameInClip(layer, from, fps);
     const over = ((from - layer.start) * fps.num) / fps.den - passed;
     const since = (over * fps.den * 1000) / fps.num / (rate || 1);
-    return { frame: passed, at: at - since, rate, time };
+    const last = until === undefined ? {} : { last: frameInClip(layer, until, fps) };
+    return { frame: passed, at: at - since, rate, time, ...last };
   }
   const exact = (clockOf(layer, from) * fps.num) / fps.den;
   const frame = frameOf(clockOf(layer, from), fps);
   const late =
     frame === MAX_SCENE_FRAME ? 0 : ((exact - frame) * fps.den * 1000) / fps.num / (rate || 1);
-  return { frame, at: at - late, rate };
+  const last = until === undefined ? {} : { last: frameOf(clockOf(layer, until), fps) };
+  return { frame, at: at - late, rate, ...last };
 }
 
 /**
@@ -794,7 +804,8 @@ export class SceneLayers {
     return scenesNear(scenes, this.#seconds, this.#base !== undefined);
   }
 
-  #follow(): void {
+  /** `slack` is how long past the frame it should be on a scene may stay, see `PAUSE_SLACK_MS`. */
+  #follow(slack = 0): void {
     const plan = this.#plan;
     if (!plan || !this.#setup) return;
     const wanted = this.#wanted();
@@ -812,7 +823,7 @@ export class SceneLayers {
       this.#sendResolution(entry, plan);
     }
     for (const entry of here) {
-      if (!this.#base || isTurned(entry.layer)) this.#seek(entry, plan);
+      if (!this.#base || isTurned(entry.layer)) this.#seek(entry, plan, slack);
     }
   }
 
@@ -1079,7 +1090,7 @@ export class SceneLayers {
       say(isThere ? seen : undefined);
       return;
     }
-    // One that stayed a little ahead stands for the frame, see `#stayIfAhead`.
+    // One that stayed a little ahead stands for the frame, see `PAUSE_SLACK_MS`.
     if (picture.frame !== frame && !current.ahead && !isThere) return;
     if (covered?.picture === picture) {
       say(covered.cover);
@@ -1254,7 +1265,10 @@ export class SceneLayers {
     const { layer } = entry;
     this.#tellTime(entry, run);
     this.#endReel(entry);
-    this.#goTo(entry, run, this.#frameFor(layer, plan));
+    const frame = this.#frameFor(layer, plan);
+    // Playing on from where somebody paused, one that stayed past it waits for the time to get there.
+    const near = this.#base && run.frame === frame ? run.near : 0;
+    void this.#goTo(entry, run, frame, near);
     // Backwards it does not go by itself: it gets asked for each frame.
     if (!this.#base || isTurned(layer)) return;
     run.frame = undefined;
@@ -1272,7 +1286,7 @@ export class SceneLayers {
     return scenePositionAt(layer, this.#momentIn(layer), plan.scenes.fps);
   }
 
-  #seek(entry: Entry, plan: RenderPlan): void {
+  #seek(entry: Entry, plan: RenderPlan, slack: number): void {
     const frame = this.#frameFor(entry.layer, plan);
     if (this.#goesBack(entry, frame)) {
       const run = entry.current as Run;
@@ -1285,8 +1299,10 @@ export class SceneLayers {
       return;
     }
     this.#endReel(entry);
+    const { num, den } = plan.scenes.fps;
+    const near = Math.ceil((slack * num) / den / 1000);
     for (const run of [entry.current, entry.next]) {
-      if (run && run.frame !== frame) this.#goTo(entry, run, frame);
+      if (run && run.frame !== frame) void this.#goTo(entry, run, frame, near);
     }
   }
 
@@ -1348,17 +1364,26 @@ export class SceneLayers {
     if (current) current.frame = undefined;
   }
 
-  #goTo(entry: Entry, run: Run, frame: number): Promise<boolean> {
+  /** Up to `near` frames further on are as good, for a scene that cannot go back. */
+  #goTo(entry: Entry, run: Run, frame: number, near = 0): Promise<boolean> {
     run.frame = frame;
+    run.near = near;
     run.ahead = false;
     entry.reached = undefined;
-    return run.host.seek(frame).then((reached) => {
-      if (reached && run.frame === frame) {
+    return run.host.seek(frame, near).then((reached) => {
+      if (!reached || run.frame !== frame) return reached;
+      run.ahead = run.host.position !== undefined && run.host.position > frame;
+      if (run.ahead && entry.exact) {
+        // Fine to look at, but somebody waits for the frame itself.
+        void this.#goTo(entry, run, frame);
+        return reached;
+      }
+      if (!run.ahead) {
         entry.reached = frame;
         this.#expectPicture(entry);
-        // A picture of it comes before this, see `PICTURE_GRACE_MS`.
-        if (entry.picture?.frame !== frame) this.#sayCover(entry);
       }
+      // A picture of it comes before this, see `PICTURE_GRACE_MS`.
+      if (entry.picture?.frame !== frame) this.#sayCover(entry);
       return reached;
     });
   }
@@ -1387,39 +1412,19 @@ export class SceneLayers {
   /** Where it ended up is up to the editor, which sends the time it stopped at. */
   #pause(): void {
     this.#base = undefined;
-    const plan = this.#plan;
     for (const entry of this.#entries.values()) {
       // Stopped already when its clip left.
       if (entry.stopLingering) continue;
-      for (const run of [entry.current, entry.next]) {
-        if (!run) continue;
-        if (isTurned(entry.layer)) {
-          // Whoever looks at it now may want more than its picture.
-          this.#endReel(entry);
-          continue;
-        }
-        run.host.pause();
-        if (plan) this.#stayIfAhead(entry, run, plan);
+      if (isTurned(entry.layer)) {
+        // Whoever looks at it now may want more than its picture.
+        this.#endReel(entry);
+        continue;
       }
+      for (const run of [entry.current, entry.next]) run?.host.pause();
     }
-    this.#follow();
+    this.#follow(PAUSE_SLACK_MS);
     // One that is there already gets no other picture.
     for (const entry of this.#entries.values()) this.#sayCover(entry);
-  }
-
-  /**
-   * A playing scene gets a little ahead of the sound now and then, and code that draws frame by
-   * frame cannot go back without starting over from the first frame. Stopping is not worth that:
-   * the picture stays where it got to until somebody moves the playhead.
-   */
-  #stayIfAhead(entry: Entry, run: Run, plan: RenderPlan): void {
-    const { position, stateful } = run.host;
-    const frame = this.#frameFor(entry.layer, plan);
-    if (!stateful || position === undefined || position <= frame) return;
-    const { num, den } = plan.scenes.fps;
-    if (position - frame > Math.ceil((PAUSE_SLACK_MS * num) / den / 1000)) return;
-    run.frame = frame;
-    run.ahead = true;
   }
 
   /**

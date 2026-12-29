@@ -11,6 +11,7 @@ import {
   type SceneFailure,
   type SceneHostOptions,
   type SceneProblem,
+  type TimeBase,
 } from "../../src/index.ts";
 import { COMPOSITOR, SCENES } from "../hosts.ts";
 import type { Call, OpenScene, PictureInfo, Reply, SceneInfo } from "./messages.ts";
@@ -55,7 +56,10 @@ interface Scene {
   readonly noWebGl: SceneInfo["noWebGl"][number][];
   readonly failures: SceneFailure[];
   readonly positions: number[];
+  /** How many frames each of them was behind the time, as this page heard of it. */
+  readonly behind: number[];
   readonly pictures: PictureInfo[];
+  base?: TimeBase;
 }
 
 const SMALL = { width: 64, height: 36 };
@@ -121,6 +125,7 @@ function open(scene: OpenScene) {
   const noWebGl: SceneInfo["noWebGl"][number][] = [];
   const failures: SceneFailure[] = [];
   const positions: number[] = [];
+  const behind: number[] = [];
   const pictures: PictureInfo[] = [];
   const options: SceneHostOptions = {
     mount: document.body,
@@ -164,7 +169,13 @@ function open(scene: OpenScene) {
       failures.push(failure);
       if (scene.closeOnFailure) host.close();
     },
-    onPosition: (frame) => positions.push(frame),
+    onPosition: (frame) => {
+      positions.push(frame);
+      const { base } = sceneOf(id);
+      if (!base) return;
+      const passed = performance.timeOrigin + performance.now() - base.at;
+      behind.push(base.frame + (passed * base.rate * (fps ?? 60)) / 1000 - frame);
+    },
     onPicture: ({ frame, image }) => {
       if (scene.closePictures) image.close();
       else if (scene.keepPicture) {
@@ -188,7 +199,7 @@ function open(scene: OpenScene) {
     },
   };
   const host = new SceneHost(options);
-  scenes.set(id, { host, problems, noWebGl, failures, positions, pictures });
+  scenes.set(id, { host, problems, noWebGl, failures, positions, behind, pictures });
   if (scene.values) host.channels("start", scene.values);
   const opened = host.open();
   // Again and again, so that some of it arrives while the project is loading. The host holds this
@@ -214,14 +225,21 @@ const frames = () => inUse().length;
 
 const methods: Readonly<Record<string, (...args: never[]) => unknown>> = {
   open,
-  seek: (id: number, frame: number) => sceneOf(id).host.seek(frame),
-  play: (id: number, frame: number, rate = 1, time?: SceneTime) =>
-    sceneOf(id).host.play({
+  seek: (id: number, frame: number, near?: number) => sceneOf(id).host.seek(frame, near),
+  play: (id: number, frame: number, rate = 1, time?: SceneTime, lastFrame?: number) => {
+    const scene = sceneOf(id);
+    scene.base = {
       frame,
       rate,
       at: performance.timeOrigin + performance.now(),
       ...(time && { time }),
-    }),
+      ...(lastFrame !== undefined && { last: lastFrame }),
+    };
+    scene.host.play(scene.base);
+  },
+  /** Where it is, as it said last. */
+  position: (id: number) => sceneOf(id).host.position,
+  behind: (id: number) => sceneOf(id).behind,
   duration: (id: number, seconds: number) => sceneOf(id).host.duration(seconds),
   pause: (id: number) => sceneOf(id).host.pause(),
   channels: (id: number, layer: string, channels: Readonly<Record<string, unknown>>) =>

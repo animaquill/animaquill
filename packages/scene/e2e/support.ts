@@ -61,9 +61,9 @@ export class TestScene {
     return this.call<SceneInfo>("info");
   }
 
-  /** Goes to a frame and says whether it got there. */
-  seek(frame: number) {
-    return this.call<boolean>("seek", frame);
+  /** Goes to a frame, or stays up to `near` frames past it, and says whether it got there. */
+  seek(frame: number, near?: number) {
+    return this.call<boolean>("seek", frame, near);
   }
 
   /** The frame on the page that the scene runs in right now. */

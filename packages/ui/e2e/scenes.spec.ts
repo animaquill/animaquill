@@ -56,6 +56,21 @@ const SLIDE = `<!doctype html><style>
 const WHITE = [255, 255, 255];
 const BLACK = [0, 0, 0];
 
+/** The second that the playhead is at. */
+async function playhead(page: Page): Promise<number> {
+  const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+  const [minutes = "0", rest = ""] =
+    (await time.innerText()).split("|")[0]?.trim().split(":") ?? [];
+  const [seconds = "0", frames = "0"] = rest.split("/");
+  return Number(minutes) * 60 + Number(seconds) + Number(frames) / 30;
+}
+
+/** The second that the one scene there is says it is at. */
+async function sceneTime(page: Page): Promise<number> {
+  const [frame] = await sceneFrames(page);
+  return ((await frame?.evaluate(() => performance.now())) ?? Number.NaN) / 1000;
+}
+
 /** Whether the square is at this many seconds. Its middle is 50 to the right of where it starts. */
 const squareIsAt = async (page: Page, seconds: number) => {
   const x = Math.round(seconds * 192 + 50);
@@ -160,13 +175,7 @@ test.describe("a scene from the start", () => {
       await page.mouse.move(box.x + 400, box.y + 10, { steps: 10 });
       await page.mouse.move(box.x + 200, box.y + 10, { steps: 10 });
       await page.mouse.up();
-      const time = await page
-        .getByRole("contentinfo")
-        .getByRole("button", { name: "当前时间和总时长" })
-        .innerText();
-      const [minutes = "0", rest = ""] = time.split("|")[0]?.trim().split(":") ?? [];
-      const [seconds = "0", frames = "0"] = rest.split("/");
-      const moment = Number(minutes) * 60 + Number(seconds) + Number(frames) / 30;
+      const moment = await playhead(page);
       await expect.poll(() => squareIsAt(page, moment)).toBe(true);
     });
 
@@ -222,12 +231,82 @@ test.describe("a scene from the start", () => {
       await expect.poll(() => squareIsAt(page, 0)).toBe(false);
       await page.waitForTimeout(1000);
       await previewButton(page, "暂停").click();
-      const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
-      const [, rest = ""] = (await time.innerText()).split("|")[0]?.trim().split(":") ?? [];
-      const [seconds = "0", frames = "0"] = rest.split("/");
-      const moment = Number(seconds) + Number(frames) / 30;
+      const moment = await playhead(page);
       expect(moment).toBeGreaterThan(0.5);
       await expect.poll(() => squareIsAt(page, moment)).toBe(true);
+    });
+
+    // Each page looks at the time of day once, as it begins, and what it counts with from there on
+    // stands still while the computer sleeps. So whatever opens after that is hours ahead of an
+    // editor that was open all night.
+    for (const [which, hours] of [
+      ["compositor", 1],
+      ["compositor", -1],
+      ["scene", 1],
+    ] as const) {
+      test(`keeps to the playhead where the clock of the ${which} is ${hours} hour ahead`, async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          ({ name, ahead }) => {
+            if (!location.pathname.startsWith(`/${name}`)) return;
+            const real = Object.getOwnPropertyDescriptor(Performance.prototype, "timeOrigin")?.get;
+            Object.defineProperty(Performance.prototype, "timeOrigin", {
+              configurable: true,
+              get(this: Performance) {
+                return (real?.call(this) as number) + ahead;
+              },
+            });
+          },
+          { name: which, ahead: hours * 3_600_000 },
+        );
+        await openScene(page, SLIDE);
+        await expect.poll(() => squareIsAt(page, 0)).toBe(true);
+        await previewButton(page, "播放").click();
+        await expect.poll(() => playhead(page)).toBeGreaterThan(1);
+        const before = await playhead(page);
+        const there = await sceneTime(page);
+        // It is on its way while somebody asks, and one of a slow computer is a little late.
+        expect(there).toBeGreaterThan(before - 1);
+        expect(there).toBeLessThan((await playhead(page)) + 0.2);
+        await previewButton(page, "暂停").click();
+      });
+    }
+
+    test("stops on the frame that playing stops at, and goes on as the one it is", async ({
+      page,
+    }) => {
+      // It keeps count, so for a frame it is past it has to start over.
+      const counts = `<!doctype html><script>
+        window.count = 0;
+        requestAnimationFrame(function step() {
+          count += 1;
+          requestAnimationFrame(step);
+        });
+      </script>`;
+      await openScene(page, counts);
+      await goTo(page, "0:00/29");
+      await page.keyboard.press("o");
+      await goTo(page, "0:00/00");
+      await expect.poll(() => sceneTime(page)).toBe(0);
+      const [frame] = await sceneFrames(page);
+      await page.keyboard.press("ControlOrMeta+Shift+Space");
+      await expect(previewButton(page, "暂停")).toBeVisible();
+      await expect(previewButton(page, "播放")).toBeVisible();
+      expect(await playhead(page)).toBeCloseTo(29 / 30);
+      await expect.poll(() => sceneTime(page)).toBeCloseTo(29 / 30, 3);
+      const count = () => frame?.evaluate(() => (globalThis as unknown as { count: number }).count);
+      expect(await count()).toBe(30);
+      // Wherever people stop it, it stays there, or a little further on.
+      for (let times = 0; times < 5; times += 1) {
+        await previewButton(page, "播放").click();
+        await page.waitForTimeout(200 + times * 37);
+        await previewButton(page, "暂停").click();
+        const moment = await playhead(page);
+        await expect.poll(() => sceneTime(page)).toBeGreaterThan(moment - 0.01);
+        expect(await sceneTime(page)).toBeLessThan(moment + 0.5);
+      }
+      expect(await sceneFrames(page)).toEqual([frame]);
     });
 
     test("goes on playing for longer than a seek may take", async ({ page }) => {
@@ -251,10 +330,7 @@ test.describe("a scene from the start", () => {
       await goTo(page, "0:02/00");
       await previewButton(page, "暂停").click();
       // It played on from there for as long as that took: the square is where the time says.
-      const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
-      const [, rest = ""] = (await time.innerText()).split("|")[0]?.trim().split(":") ?? [];
-      const [seconds = "0", frames = "0"] = rest.split("/");
-      const moment = Number(seconds) + Number(frames) / 30;
+      const moment = await playhead(page);
       expect(moment).toBeGreaterThanOrEqual(2);
       expect(moment).toBeLessThan(6);
       await expect.poll(() => squareIsAt(page, moment)).toBe(true);

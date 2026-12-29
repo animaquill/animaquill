@@ -1,5 +1,5 @@
 import type { FromCompositor, ToCompositor } from "@animaquill/render";
-import { FOREIGN_MESSAGE_RULES } from "@animaquill/scene";
+import { FOREIGN_MESSAGE_RULES, pageTime } from "@animaquill/scene";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompositorLine } from "./line.ts";
 
@@ -113,6 +113,50 @@ describe("what a compositor line says", () => {
       [PING, "*"],
     ]);
     expect(port.postMessage).not.toHaveBeenCalled();
+  });
+
+  describe("of a time", () => {
+    const HOUR = 3_600_000;
+    /** The time it hears when it is told to play from now on. */
+    function heardAt({ line, contentWindow }: ReturnType<typeof setup>): number {
+      const play = { type: "play", seconds: 1, at: pageTime(), rate: 1, jump: true } as const;
+      line.send(play);
+      const said = contentWindow.postMessage.mock.lastCall?.[0] as typeof play;
+      expect(said).toEqual({ ...play, at: said.at });
+      return said.at - pageTime();
+    }
+
+    it("goes as it is to a page with the same clock, or one that said nothing of it", () => {
+      const context = setup();
+      expect(heardAt(context)).toBe(0);
+      vi.advanceTimersByTime(300);
+      context.ready();
+      expect(heardAt(context)).toBe(0);
+      context.say(context.contentWindow, { type: "ready", clock: pageTime() });
+      expect(heardAt(context)).toBe(0);
+    });
+
+    it("goes as one of the clock there, which can be another after the computer slept", () => {
+      const context = setup();
+      vi.advanceTimersByTime(300);
+      context.say(context.contentWindow, { type: "ready", clock: pageTime() + HOUR });
+      expect(heardAt(context)).toBeCloseTo(HOUR);
+      // Another page in its place, which began by the same time of day as this one.
+      vi.advanceTimersByTime(300);
+      context.say(context.contentWindow, { type: "ready", clock: pageTime() });
+      expect(heardAt(context)).toBe(0);
+    });
+
+    it("goes by what the clock there showed in an answer", () => {
+      const context = setup();
+      vi.advanceTimersByTime(300);
+      context.say(context.contentWindow, { type: "ready", clock: pageTime() - 70 });
+      expect(heardAt(context)).toBe(0);
+      context.line.send(PING);
+      vi.advanceTimersByTime(4);
+      context.say(context.contentWindow, { type: "pong", nonce: 1, clock: pageTime() - 70 });
+      expect(heardAt(context)).toBeCloseTo(-70);
+    });
   });
 
   it("goes ahead by the window until there is a port, and by the port from then on", () => {

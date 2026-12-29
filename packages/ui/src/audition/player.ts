@@ -1,7 +1,7 @@
 import type { ProjectState } from "@animaquill/core";
 import type { SceneStatus } from "@animaquill/render";
 import { Emitter } from "../workbench/emitter.ts";
-import { auditionPlan, type AuditionPlan, type AuditionTarget } from "./plan.ts";
+import { auditionPlan, lastMomentOf, type AuditionPlan, type AuditionTarget } from "./plan.ts";
 import type { ScreenLink } from "./screen-link.ts";
 
 /** What of the editor a player plays with: the sound, and the clock that comes with it. */
@@ -70,8 +70,6 @@ interface PlayerOptions {
 
 /** Closer to the end than this, playing starts over from the beginning. */
 const AT_THE_END = 0.05;
-/** How long before its end the last picture of something is for certain. */
-const LAST_PICTURE = 1 / 60;
 
 class Player implements AuditionPlayer {
   readonly target: AuditionTarget;
@@ -103,9 +101,9 @@ class Player implements AuditionPlayer {
     return this.#seconds;
   }
 
-  /** At the very end there is nothing to see any more: the last picture stays. */
+  /** At the very end the last picture stays. */
   get #shown(): number {
-    return Math.max(Math.min(this.#seconds, this.plan.seconds - LAST_PICTURE), 0);
+    return Math.min(this.#seconds, lastMomentOf(this.plan));
   }
 
   attach(link: ScreenLink): () => void {

@@ -409,6 +409,9 @@ const fps = scene.fps.num / scene.fps.den;
 
 let lastProgress = 0;
 
+/** What time it really is, whatever the clock of the scene says. */
+const wall = () => real.origin + real.now();
+
 const transport = new Transport(clock, {
   leaves: () => capture?.release(),
   turn: nextTurn,
@@ -443,8 +446,8 @@ const transport = new Transport(clock, {
     send({ type: "left", nonce });
     hasLeft = true;
   },
-  wall: () => real.origin + real.now(),
-  onScreenFrame: (run) => real.requestFrame(run),
+  wall,
+  onScreenFrame: (run) => real.requestFrame((at) => run(real.origin + at)),
   broke: (error) => fail(error),
   fps,
   rate: scene.fps,
@@ -458,7 +461,7 @@ function onMessage(event: MessageEvent<ToScene>): void {
   switch (data.type) {
     case "seek":
       playing = false;
-      if (ready) transport.seek(data.request, data.frame);
+      if (ready) transport.seek(data.request, data.frame, data.near);
       break;
     case "play":
       playing = data.base.rate > 0;
@@ -535,7 +538,7 @@ function onMessage(event: MessageEvent<ToScene>): void {
       transport.leave(data.nonce);
       break;
     case "ping":
-      send({ type: "pong", nonce: data.nonce });
+      send({ type: "pong", nonce: data.nonce, clock: wall() });
       break;
     default:
   }
@@ -739,7 +742,7 @@ async function main(): Promise<void> {
   ready = true;
   params.loaded();
   elements.scan(() => registering.changed());
-  send({ type: "ready", width: innerWidth, height: innerHeight });
+  send({ type: "ready", width: innerWidth, height: innerHeight, clock: wall() });
   handlesChanged();
 }
 

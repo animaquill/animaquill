@@ -125,6 +125,8 @@ function setup(
     rate: 1,
     frame: 0,
     playbackStart: undefined as { frame: number; since: number; rate: number } | undefined,
+    shownSince: undefined as number | undefined,
+    lastFrame: undefined as number | undefined,
     held: undefined as TimelineEditor["held"],
   };
   const clockSays = new Emitter();
@@ -145,6 +147,12 @@ function setup(
     },
     get playbackStart() {
       return clock.playbackStart;
+    },
+    get shownSince() {
+      return clock.shownSince;
+    },
+    get lastFrame() {
+      return clock.lastFrame;
     },
     get held() {
       return clock.held;
@@ -1258,14 +1266,46 @@ describe("how time goes over", () => {
     expect(ofType("play")).toEqual([]);
   });
 
-  it("starting to play tells where from, and that it is a jump", () => {
+  it("starting to play goes on from the picture there is, also once it is known since when", () => {
+    const { hello, clock, tick, ofType } = setup();
+    hello();
+    tick(30);
+    clock.playing = true;
+    tick(30);
+    expect(ofType("play")).toHaveLength(1);
+    expect(ofType("play")[0]).toMatchObject({ seconds: 1, rate: 1, jump: false });
+    // The first refresh of the screen after that. It is not on the next frame yet.
+    clock.playbackStart = { frame: 30, since: 0, rate: 1 };
+    tick(31);
+    expect(ofType("seek").at(-1)).toEqual({ type: "seek", seconds: 31 / 30, jump: false });
+    expect(ofType("play")).toHaveLength(2);
+    expect(ofType("play")[1]).toMatchObject({ seconds: 31 / 30, rate: 1, jump: false });
+  });
+
+  it("starting to play where the playhead just got moved to is a jump", () => {
+    const { hello, clock, tick, ofType } = setup();
+    hello();
+    clock.playing = true;
+    tick(30);
+    expect(ofType("play")).toHaveLength(1);
+    expect(ofType("play")[0]).toMatchObject({ seconds: 1, rate: 1, jump: true });
+    clock.playbackStart = { frame: 30, since: 0, rate: 1 };
+    tick(31);
+    expect(ofType("play")[1]).toMatchObject({ seconds: 31 / 30, jump: false });
+  });
+
+  it("playing on at another speed says so at once, and moves nothing", () => {
     const { hello, clock, tick, ofType } = setup();
     hello();
     clock.playing = true;
     clock.playbackStart = start;
-    tick(30);
-    expect(ofType("play")).toHaveLength(1);
-    expect(ofType("play")[0]).toMatchObject({ seconds: 1, rate: 1, jump: true });
+    tick(1);
+    tick(2);
+    clock.rate = 2;
+    clock.playbackStart = undefined;
+    tick(2);
+    expect(ofType("play")).toHaveLength(2);
+    expect(ofType("play")[1]).toMatchObject({ seconds: 2 / 30, rate: 2, jump: false });
   });
 
   it("while playing, does not say so with every frame", () => {
@@ -1292,6 +1332,46 @@ describe("how time goes over", () => {
     expect(ofType("play").at(-1)).toMatchObject({ seconds: 0.1, jump: false });
   });
 
+  it("says when the frame that shows began, not when it says so", () => {
+    vi.useFakeTimers();
+    const { hello, clock, tick, ofType } = setup();
+    hello();
+    clock.playing = true;
+    tick(1);
+    // Nothing has begun before the first refresh of the screen.
+    expect(ofType("play").at(-1)?.at).toBe(performance.timeOrigin + performance.now());
+    clock.playbackStart = start;
+    clock.shownSince = performance.now() - 12.5;
+    tick(2);
+    expect(ofType("play").at(-1)?.at).toBe(performance.timeOrigin + performance.now() - 12.5);
+    vi.advanceTimersByTime(300);
+    clock.shownSince = performance.now() - 7.5;
+    tick(3);
+    expect(ofType("play")).toHaveLength(3);
+    const { at, seconds, jump } = ofType("play").at(-1)!;
+    expect({ at, seconds, jump }).toEqual({
+      at: performance.timeOrigin + performance.now() - 7.5,
+      seconds: 0.1,
+      jump: false,
+    });
+    vi.useRealTimers();
+  });
+
+  it("says which moment is the last that shows, where there is one", () => {
+    const { hello, clock, tick, ofType } = setup();
+    hello();
+    clock.playing = true;
+    clock.lastFrame = 149;
+    tick(1);
+    expect(ofType("play").at(-1)?.until).toBe(149 / 30);
+    // As while a voice is recorded along with it.
+    clock.lastFrame = undefined;
+    clock.playbackStart = start;
+    tick(2);
+    expect(ofType("play")).toHaveLength(2);
+    expect(ofType("play").at(-1)).not.toHaveProperty("until");
+  });
+
   it("shows the edit while a drag holds clips, and jumps back to the playhead once it lets go", () => {
     const { hello, clock, tick, ofType } = setup();
     hello();
@@ -1310,6 +1390,13 @@ describe("how time goes over", () => {
     tick(5);
     expect(ofType("seek").at(-1)).toEqual({ type: "seek", seconds: 5 / 30, jump: true });
     expect(ofType("play").at(-1)).toMatchObject({ seconds: 5 / 30, jump: true });
+    // Also where the edit was at the moment that playing had started from.
+    clock.held = { clips: new Map(), seconds: 0 };
+    tick(6);
+    clock.held = undefined;
+    tick(7);
+    expect(ofType("seek").at(-1)).toEqual({ type: "seek", seconds: 7 / 30, jump: true });
+    expect(ofType("play").at(-1)).toMatchObject({ seconds: 7 / 30, jump: true });
   });
 
   it("moving the playhead while playing is a jump again", () => {
@@ -1352,7 +1439,7 @@ describe("how time goes over", () => {
     clock.playbackStart = { ...start, rate: 2 };
     tick(60);
     expect(ofType("play")).toHaveLength(1);
-    expect(ofType("play")[0]).toMatchObject({ seconds: 2, rate: 2, jump: true });
+    expect(ofType("play")[0]).toMatchObject({ seconds: 2, rate: 2, jump: false });
   });
 
   for (const rate of [-1, -8, 0.25, -0.25]) {

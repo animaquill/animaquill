@@ -4513,6 +4513,30 @@ describe("in and out", () => {
     expect(editor.getSnapshot().playing).toBe(false);
   });
 
+  it("have playing say which frame is the last one that shows, as the end of the timeline does", async () => {
+    const { editor } = await setup();
+    const end = Math.round(editor.model!.duration * 30);
+    expect(editor.lastFrame).toBe(end - 1);
+    editor.setMarks({ in: 30, out: 59 });
+    editor.playInToOut();
+    editor.tick(0);
+    expect(editor.lastFrame).toBe(59);
+    editor.tick(1100);
+    expect(editor.shownFrame).toBe(59);
+    // Just playing goes on past the out, to the end.
+    editor.play(1);
+    expect(editor.lastFrame).toBe(end - 1);
+    editor.tick(2000);
+    editor.tick(2000 + (end * 1000) / 30);
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.shownFrame).toBe(end - 1);
+    // A voice that is recorded along with it goes on past that.
+    editor.beginTake();
+    expect(editor.lastFrame).toBeUndefined();
+    editor.endTake();
+    expect(editor.lastFrame).toBe(end - 1);
+  });
+
   it("plays on past the out when people just play", async () => {
     const { editor } = await setup();
     editor.setMarks({ in: 0, out: 10 });
@@ -4650,6 +4674,56 @@ describe("playing at other speeds", () => {
     editor.tick(4000);
     expect(editor.frame).toBe(30);
   });
+
+  it.each([1, -1])(
+    "shows each frame for two refreshes of a screen of 60 at a rate of %d",
+    async (rate) => {
+      const { editor } = await setup();
+      editor.seek(60);
+      editor.play(rate);
+      const shown = new Map<number, number>();
+      // Every other refresh is halfway between two frames, and a little to one side or the other.
+      for (let count = 0; count < 90; count += 1) {
+        editor.tick((count * 1000) / 60 + [0, 0.4, -0.3, 0.2, -0.4][count % 5]!);
+        shown.set(editor.frame, (shown.get(editor.frame) ?? 0) + 1);
+      }
+      expect(new Set([...shown.values()].slice(1, -1))).toEqual(new Set([2]));
+      expect(shown.size).toBeGreaterThan(44);
+    },
+  );
+
+  it.each([
+    [1, 60],
+    [2, 60],
+    [1.5, 60],
+    [1, 120],
+    [1, 144],
+    [2, 75],
+  ])(
+    "at a rate of %d and on a screen of %d, what counts on from when a frame began is at the same ones",
+    async (rate, refreshes) => {
+      const { editor } = await setup();
+      expect(editor.shownSince).toBeUndefined();
+      editor.play(rate);
+      let alone = { frame: 0, at: 0 };
+      const frames: number[] = [];
+      for (let count = 0; count < 2 * refreshes; count += 1) {
+        const refresh = 5000 + (count * 1000) / refreshes;
+        // The clock of the sound is another one than that of the screen.
+        editor.tick(refresh - 4321, refresh);
+        const { frame, shownSince } = editor;
+        expect(shownSince).toBeLessThanOrEqual(refresh);
+        // As scenes hear of it every now and then, and count on by themselves.
+        if (count % 15 === 0) alone = { frame, at: shownSince! };
+        const gone = ((refresh - alone.at) * 30 * rate) / 1000;
+        frames.push(alone.frame + Math.floor(gone) - frame);
+      }
+      expect(new Set(frames)).toEqual(new Set([0]));
+      editor.pause();
+      editor.seek(10);
+      expect(editor.shownSince).toBeUndefined();
+    },
+  );
 
   it("starts over from where it is when the rate changes", async () => {
     const { editor } = await setup();

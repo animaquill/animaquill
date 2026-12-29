@@ -199,11 +199,16 @@ export interface SceneStatus {
 export interface PlayBase {
   /** Where on the timeline. */
   readonly seconds: number;
-  /** When, as `performance.timeOrigin + performance.now()`, which agrees between processes. */
+  /** When, on the clock of the page that gets it, see `PageClock`. */
   readonly at: number;
   /** Timeline seconds per real second. */
   readonly rate: number;
-  /** Somebody moved the playhead, as opposed to the time being corrected a little. */
+  /** The last moment that shows, where time is going to stop: a scene goes no further by itself. */
+  readonly until?: number;
+  /**
+   * Somebody moved the playhead, as opposed to the time being corrected a little, or going on from
+   * where the picture is, as when playing starts or gets another speed.
+   */
   readonly jump: boolean;
 }
 
@@ -485,7 +490,8 @@ export type ToCompositor =
 /** From the compositor to the editor. */
 export type FromCompositor =
   /** Comes with a port, which reaches it from anywhere, see `compositor.ts`. */
-  | { readonly type: "ready" }
+  /** With what the clock of its page shows, see `PageClock`. */
+  | { readonly type: "ready"; readonly clock?: number }
   /** It needs this file. Nothing leaves the sandbox on its own, and nothing comes in by itself. */
   | { readonly type: "needs"; readonly id: string }
   | { readonly type: "cannot-decode"; readonly id: string }
@@ -583,7 +589,7 @@ export type FromCompositor =
   | { readonly type: "health"; readonly second: PlayedSecond }
   /** Scenes must stay away from there, also in the next compositor. */
   | { readonly type: "origin-retired"; readonly origin: string }
-  | { readonly type: "pong"; readonly nonce: number }
+  | { readonly type: "pong"; readonly nonce: number; readonly clock?: number }
   /**
    * What it held on the graphics card is gone, see `GraphicsWatch`, and it cannot draw a whole
    * picture any more: another compositor has to take its place. Said once. After that it only

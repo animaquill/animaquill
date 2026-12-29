@@ -2,6 +2,7 @@
 
 - 缩放、播放头、选中是窗口的状态，不进项目。
 - 播放头停在结尾时画面是最后一帧（`TimelineEditor.shownFrame`）。预览、导出当前帧、封面、发给 AI 的截图，还有属性、混音器、关键帧的读写都用它，否则播放完是空画面、属性全灰。`frame` 只用来画播放头、显示时间码、吸附和放新片段。
+- 播放时画面的时间不直接读声音的时钟：它一格一格地跳，照它选帧，一帧停一次刷新、下一帧停三次。`PlaybackClock` 每次刷新把它交给 `SteadyClock`（`steady-clock.ts`），选哪一帧由 `EvenFrames`（`core/src/even-frames.ts`）定。声音和录音照旧用 `audio.now()`，精确到采样。自己跟时间走的东西（场景）从 `TimelineEditor.shownSince` 起算，才和播放头在同一次刷新换帧。
 - 时间轴再短也能缩小到看得见 10 秒（`zoomRange`），后面要有地方放片段。
 - 手势只改预览，松手才执行命令，一次拖动是一步撤销。手势和规则写在不碰 DOM 的 `TimelineEditor`（`editor.ts`）里，用单元测试盯住。
 - 拖速度时（`speed.ts` 的 `SpeedEdits`）整个项目按试算的样子显示：画出来的、播放头、标记和关键帧面板用 `shownModel`，预览用 `triedState`；改片段的操作只看 `model`。没写成要说人话：放不下时给“让后面的跟着走”，锁着没跟着动的轨道点名，提示里的片段用界面上的名字（`withClipNames`），不露 ID。

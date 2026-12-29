@@ -42,6 +42,7 @@ import {
   MAX_SOUND_SECONDS,
   keepsEmptyTrack,
 } from "@animaquill/core";
+import { EvenFrames } from "@animaquill/core/even-frames";
 import type { SettingsStore, WindowMemory } from "@animaquill/host";
 import { Emitter } from "../workbench/emitter.ts";
 import { projectKeyOf, type ProjectSession } from "../workbench/session.ts";
@@ -893,6 +894,8 @@ export class TimelineEditor implements TouchTarget {
   #dragSought = false;
   /** Where the clock and the playhead were together last, and how fast it goes from there. */
   #playback: PlaybackStart | undefined;
+  #evenFrames = new EvenFrames();
+  #shownSince: number | undefined;
   /** The frame playing stops on, as when it goes from in to out. */
   #stopAt: number | undefined;
   /** A voice is being recorded, or is on its way onto the timeline, see `beginTake`. */
@@ -1076,6 +1079,18 @@ export class TimelineEditor implements TouchTarget {
     const { frame, shownModel: model } = this;
     if (!model || frame === 0) return frame;
     return frameSeconds(frame, model.rate) < model.duration ? frame : frame - 1;
+  }
+
+  /**
+   * The last frame that shows before playing stops by itself: the one that is marked as the last, or
+   * that of the timeline. Undefined while a voice is recorded along with it, which goes on past that.
+   */
+  get lastFrame(): number | undefined {
+    const { model } = this;
+    if (!model || this.#take) return undefined;
+    const end = frameAt(model.duration, model.rate);
+    const last = frameSeconds(end, model.rate) < model.duration ? end : end - 1;
+    return Math.max(Math.min(this.#stopAt ?? last, last), 0);
   }
 
   get pixelsPerSecond(): number {
@@ -2170,15 +2185,32 @@ export class TimelineEditor implements TouchTarget {
     return this.#playback;
   }
 
-  tick(milliseconds: number): void {
+  /**
+   * When the frame that shows while it plays began, as `performance.now()`: what plays by itself is
+   * at the same frame at each refresh of the screen when it counts from here. Undefined until the
+   * first refresh after playing started, or started over.
+   */
+  get shownSince(): number | undefined {
+    return this.#playback && this.#shownSince;
+  }
+
+  /** Moves the playhead to a time, at a refresh of the screen at `refresh`. */
+  tick(milliseconds: number, refresh = milliseconds): void {
     const { model } = this;
     const { playing, rate } = this.#snapshot;
     if (!model || !playing) return;
-    this.#playback ??= { frame: this.#frame, since: milliseconds, rate };
+    if (!this.#playback) {
+      this.#playback = { frame: this.#frame, since: milliseconds, rate };
+      this.#evenFrames = new EvenFrames();
+    }
     const { frame, since } = this.#playback;
-    const next = frame + ((milliseconds - since) / 1000) * model.rate.fps * rate;
+    const gone = ((milliseconds - since) / 1000) * model.rate.fps * rate;
+    const next = frame + gone;
+    const shown = frame + Math.sign(rate) * this.#evenFrames.nearest(Math.abs(gone));
+    const frameMs = 1000 / (model.rate.fps * Math.abs(rate));
+    this.#shownSince = refresh - this.#evenFrames.since * frameMs;
     if (rate < 0) {
-      this.#seekTo(Math.max(next, 0), "playing");
+      this.#seekTo(Math.max(shown, 0), "playing");
       if (next <= 0) this.pause();
       return;
     }
@@ -2186,7 +2218,7 @@ export class TimelineEditor implements TouchTarget {
     const stop = this.#stopAt;
     const end = this.#take ? Number.POSITIVE_INFINITY : frameAt(model.duration, model.rate);
     const last = stop ?? end;
-    this.#seekTo(Math.min(next, last), "playing");
+    this.#seekTo(Math.min(shown, last), "playing");
     if (next >= (stop === undefined ? last : stop + 1)) this.pause();
   }
 

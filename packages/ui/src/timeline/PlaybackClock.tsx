@@ -8,6 +8,7 @@ import { hideLost } from "../graphics/canvas-life.ts";
 import { projectKeyOf } from "../workbench/session.ts";
 import { triedApart } from "../mixer/track-clip.ts";
 import { microphoneOf } from "../voice/microphone.ts";
+import { SteadyClock } from "./steady-clock.ts";
 import { StretchWorker } from "./stretcher.ts";
 
 // The mix runs in the audio thread, from the editor's own address as what keeps the pitch does.
@@ -131,10 +132,14 @@ export function PlaybackClock() {
       start = playbackStart;
     };
 
-    let frame = requestAnimationFrame(function step() {
+    let steady = new SteadyClock();
+    let frame = requestAnimationFrame(function step(refresh) {
       hideLost();
       const now = audio.now();
-      timeline.tick(now);
+      // Where playing starts over, both clocks start at the same moment: the sound goes by `now`, to
+      // the sample, and so does a voice that is recorded along.
+      if (!timeline.playbackStart) steady = new SteadyClock();
+      timeline.tick(steady.read(now, refresh), refresh);
       followSound(now);
       frame = requestAnimationFrame(step);
     });

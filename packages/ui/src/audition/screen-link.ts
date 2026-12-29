@@ -15,7 +15,7 @@ import { KeyboardKeeper } from "../preview/keyboard.ts";
 import { CompositorLine } from "../preview/line.ts";
 import type { PreviewStatus } from "../preview/status.ts";
 import type { StandIn } from "../proxy/proxies.ts";
-import { auditionScale, type AuditionPlan } from "./plan.ts";
+import { auditionScale, lastMomentOf, type AuditionPlan } from "./plan.ts";
 
 export interface ScreenLinkOptions {
   readonly frame: HTMLIFrameElement;
@@ -168,7 +168,8 @@ export class ScreenLink {
       return;
     this.#told = now;
     const at = performance.timeOrigin + now;
-    this.#send({ type: "play", seconds, at, rate: 1, jump: started || jump });
+    const until = lastMomentOf(this.#options.plan);
+    this.#send({ type: "play", seconds, at, rate: 1, jump: started || jump, until });
   }
 
   #send(message: ToCompositor): void {

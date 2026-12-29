@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameAt, Transport, type TransportHooks, type Walkable } from "./transport.ts";
+import { Transport, type TransportHooks, type Walkable } from "./transport.ts";
 
 /**
  * A clock that goes one frame per step, or to a place before the next one, and that can be told how
@@ -36,7 +36,7 @@ function setup(
     },
   };
   let wall = 0;
-  const screen: (() => void)[] = [];
+  const screen: ((at: number) => void)[] = [];
   const broken: unknown[] = [];
   const walked: number[] = [];
   const hooks: TransportHooks = {
@@ -68,10 +68,11 @@ function setup(
     setPosition: (frame: number) => (position = frame),
     /** Time goes on by itself, as while a frame is drawn. */
     timePasses: (ms: number) => (wall += ms),
-    screenFrame: async (at: number) => {
-      wall = at;
+    /** A frame of the screen, which the page gets to a little after it. */
+    screenFrame: async (at: number, late = 0) => {
+      wall = at + late;
       const next = screen.splice(0);
-      for (const run of next) run();
+      for (const run of next) run(at);
       await settled();
     },
     screen,
@@ -158,6 +159,52 @@ describe("Transport", () => {
     expect(log).toEqual(["replay 2 1"]);
   });
 
+  describe("where a little further on is as good", () => {
+    it("stays where it is when it cannot go back, and says where that is", async () => {
+      const { transport, log, position, settled, setPosition } = setup({ oldest: 9 });
+      setPosition(9);
+      transport.seek(1, 5, 4);
+      await settled();
+      expect(log).toEqual(["seeked 1 9 true"]);
+      expect(position()).toBe(9);
+    });
+
+    it("goes to the frame when it can, or has yet to get there", async () => {
+      const { transport, log, settled, setPosition } = setup();
+      setPosition(9);
+      transport.seek(1, 5, 4);
+      await settled();
+      transport.seek(2, 7, 4);
+      await settled();
+      expect(log).toEqual(["seeked 1 5 false", "seeked 2 7 false"]);
+    });
+
+    it("says when it is too far on, and when only the frame itself will do", async () => {
+      const { transport, log, settled, setPosition } = setup({ oldest: 9 });
+      setPosition(9);
+      transport.seek(1, 4, 4);
+      await settled();
+      transport.seek(2, 5, 4);
+      await settled();
+      transport.seek(3, 5);
+      await settled();
+      expect(log).toEqual(["replay 1 4", "seeked 2 9 true", "replay 3 5"]);
+    });
+
+    it("counts from where it gets to with what it was at", async () => {
+      const { transport, log, settled, setPosition, screenFrame } = setup({ oldest: 100 });
+      setPosition(9);
+      transport.play({ frame: 9, at: 0, rate: 1 });
+      const step = screenFrame(120);
+      // It is halfway to the next frame when somebody pauses.
+      transport.pause();
+      transport.seek(1, 8, 4);
+      await step;
+      await settled();
+      expect(log).toEqual(["seeked 1 10 true"]);
+    });
+  });
+
   it("does not keep it to itself when walking fails", async () => {
     const { transport, log, broken, settled } = setup({
       arrived: () => Promise.reject(new Error("broken")),
@@ -172,13 +219,70 @@ describe("Transport", () => {
   });
 
   describe("playing", () => {
-    it("works out the frame from the base", () => {
-      expect(frameAt({ frame: 10, at: 1000, rate: 1 }, 1000, 60)).toBe(10);
-      expect(frameAt({ frame: 10, at: 1000, rate: 1 }, 2000, 60)).toBe(70);
-      expect(frameAt({ frame: 10, at: 1000, rate: 2 }, 2000, 60)).toBe(130);
-      expect(frameAt({ frame: 0, at: 0, rate: 1 }, 16, 60)).toBe(0);
-      expect(frameAt({ frame: 0, at: 0, rate: 1 }, 17, 60)).toBe(1);
+    it.each([
+      [{ frame: 10, at: 1000, rate: 1 }, 1000, 10],
+      [{ frame: 10, at: 1000, rate: 1 }, 2000, 70],
+      [{ frame: 10, at: 1000, rate: 2 }, 2000, 130],
+      [{ frame: 0, at: 0, rate: 1 }, 16, 0],
+      [{ frame: 0, at: 0, rate: 1 }, 17, 1],
+      [{ frame: 10, at: 1000, rate: 1, last: 69 }, 2000, 69],
+      [{ frame: 10, at: 1000, rate: 1, last: 71 }, 2000, 70],
+    ])("works out the frame from the base %j at %d", async (base, at, frame) => {
+      const { transport, position, screenFrame, setPosition } = setup({ fps: 60 });
+      setPosition(frame - 2);
+      transport.play(base);
+      await screenFrame(at);
+      expect(position()).toBe(frame);
     });
+
+    it("stays on the last frame until it hears more, also for what changed on it", async () => {
+      const seen: number[] = [];
+      const context = setup({
+        arrived: () => {
+          seen.push(context.position());
+          return Promise.resolve();
+        },
+      });
+      const { transport, screenFrame, setPosition } = context;
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1, last: 2 });
+      for (const at of [100, 200, 300, 400]) await screenFrame(at);
+      expect(seen).toEqual([1, 2]);
+      transport.refresh();
+      await screenFrame(500);
+      expect(seen).toEqual([1, 2, 2]);
+      // The clip got longer meanwhile.
+      transport.play({ frame: 0, at: 0, rate: 1, last: 9 });
+      await screenFrame(600);
+      expect(seen).toEqual([1, 2, 2, 6]);
+    });
+
+    it.each([0, 0.3, -0.3, 1.2, -1.2])(
+      "shows each frame for as long as the last where the clocks of two pages are %d ms apart",
+      async (apart) => {
+        const { transport, position, screenFrame, setPosition } = setup({ fps: 30 });
+        setPosition(0);
+        const shown: number[] = [];
+        const refresh = 1000 / 60;
+        for (let count = 0; count < 120; count += 1) {
+          // It hears of the time every now and then. A frame begins right at a refresh by that, but
+          // for what the clocks are apart, and that is never the same twice.
+          if (count % 16 === 0)
+            transport.play({
+              frame: count >> 1,
+              at: count * refresh + apart + (((count / 16) % 3) - 1) * 0.1,
+              rate: 1,
+            });
+          await screenFrame(count * refresh);
+          shown.push(position());
+        }
+        const times = new Map<number, number>();
+        for (const frame of shown) times.set(frame, (times.get(frame) ?? 0) + 1);
+        // Where it begins and where it ends is not all of a frame.
+        const whole = [...times.values()].slice(2, -1);
+        expect(new Set(whole)).toEqual(new Set([2]));
+      },
+    );
 
     it("follows the time on frames of the screen, and says where it is", async () => {
       const { transport, log, screenFrame, setPosition } = setup();
@@ -187,6 +291,30 @@ describe("Transport", () => {
       await screenFrame(300);
       await screenFrame(500);
       expect(log).toEqual(["position 3", "position 5"]);
+    });
+
+    it("shows each frame for as long as the last, however late it gets to those of the screen", async () => {
+      const { transport, position, screenFrame, setPosition } = setup({ fps: 30 });
+      setPosition(0);
+      // Halfway between two frames of the screen, as whoever says so sees to it.
+      transport.play({ frame: 0, at: -1000 / 120, rate: 1 });
+      const lates = [3, 14, 1, 9, 12, 2, 16];
+      const shown: number[] = [];
+      for (let count = 0; count < 40; count += 1) {
+        await screenFrame((count * 1000) / 60, lates[count % lates.length]);
+        shown.push(position());
+      }
+      expect(shown).toEqual(Array.from({ length: 40 }, (_, count) => count >> 1));
+    });
+
+    it("is where it should be by now on a page that gets to a frame of the screen after its turn", async () => {
+      const { transport, position, screenFrame, setPosition } = setup();
+      setPosition(0);
+      transport.play({ frame: 0, at: 0, rate: 1 });
+      await screenFrame(95, 10);
+      expect(position()).toBe(0);
+      await screenFrame(195, 40);
+      expect(position()).toBe(2);
     });
 
     it("goes from part to part of a frame where the clip is in slow motion", async () => {

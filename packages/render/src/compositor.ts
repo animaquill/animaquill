@@ -23,6 +23,7 @@ import {
   shownAt,
   showsAt as isOnAt,
 } from "@animaquill/core/view";
+import { pageTime } from "@animaquill/scene";
 import { Composer, type Context2D } from "./compose.ts";
 import { effectInputSize, fittingRoom } from "./effects/size.ts";
 import { EffectRunner, type EffectStep } from "./effects/run.ts";
@@ -2004,7 +2005,7 @@ line.port1.start();
 function handle(data: ToCompositor): void {
   if (!stillHears(data.type, ending)) return;
   if (data.type === "ping") {
-    send({ type: "pong", nonce: data.nonce });
+    send({ type: "pong", nonce: data.nonce, clock: pageTime() });
     return;
   }
   if (data.type === "focus-taken") {
@@ -2199,4 +2200,4 @@ setInterval(() => {
   paintedAt = [];
 }, PAINTED_EVERY_MS);
 
-send({ type: "ready" }, [line.port2]);
+send({ type: "ready", clock: pageTime() }, [line.port2]);

@@ -25,6 +25,12 @@ export interface AuditionPlan {
   readonly hasSound: boolean;
 }
 
+/** How long before its end the last picture of something is for certain. */
+const LAST_PICTURE = 1 / 60;
+/** At the very end there is nothing to see any more: this is the last moment that shows. */
+export const lastMomentOf = ({ seconds }: Pick<AuditionPlan, "seconds">): number =>
+  Math.max(seconds - LAST_PICTURE, 0);
+
 /** Nothing that a timeline of a project can be called. */
 export const AUDITION_TIMELINE = "_audition";
 /** How long what has no length of its own plays, such as a scene: what a new clip of it takes. */

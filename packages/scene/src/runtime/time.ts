@@ -13,7 +13,8 @@ export interface RealTime {
   readonly origin: number;
   readonly setTimeout: (run: () => void, ms: number) => number;
   readonly clearTimeout: (id: number) => void;
-  readonly requestFrame: (run: () => void) => number;
+  /** Says when the frame is, which is a little before it runs, in the same terms as `now()`. */
+  readonly requestFrame: (run: (at: number) => void) => number;
 }
 
 /** Takes these before anything replaces them. */

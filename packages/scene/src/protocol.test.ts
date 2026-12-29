@@ -15,6 +15,7 @@ describe("readFromScene", () => {
   it.each([
     [{ type: "hello", runtime: 1, capture: true }],
     [{ type: "ready", width: 1920, height: 1080 }],
+    [{ type: "ready", width: 1920, height: 1080, clock: 1_700_000_000_000.25 }],
     [{ type: "failed", message: "no" }],
     [{ type: "seeked", request: 3, frame: 7, stateful: false }],
     [{ type: "needs-replay", request: 3, frame: 7 }],
@@ -27,6 +28,8 @@ describe("readFromScene", () => {
     [{ type: "screen", waits: false }],
     [{ type: "problem", problem }],
     [{ type: "pong", nonce: 9 }],
+    [{ type: "pong", nonce: 9, clock: 1_700_000_000_000.25 }],
+    [{ type: "left", nonce: 9 }],
     [{ type: "objects", registration: '{"objects":[],"elements":[],"complete":true}' }],
     [{ type: "objects-unsure" }],
     [{ type: "no-webgl", blocked: true }],
@@ -96,6 +99,11 @@ describe("readFromScene", () => {
     const read = readFromScene({ type: "problem", problem: { ...problem, line: -7, column: -2 } });
     const { line: _, column: __, ...rest } = problem;
     expect(read).toEqual({ type: "problem", problem: rest });
+  });
+
+  it("takes an answer without the time where that is none", () => {
+    for (const clock of [Number.NaN, Number.POSITIVE_INFINITY, "12", null])
+      expect(readFromScene({ type: "pong", nonce: 9, clock })).toEqual({ type: "pong", nonce: 9 });
   });
 
   it("keeps only what it knows", () => {

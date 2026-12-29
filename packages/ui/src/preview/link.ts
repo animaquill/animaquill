@@ -26,6 +26,7 @@ import {
   type FrameTiming,
   type FromCompositor,
   type LayerChanges,
+  type PlayBase,
   type SceneSetup,
   type ShownText,
   type ToCompositor,
@@ -877,7 +878,8 @@ export class PreviewLink {
       this.#timeline.triedState !== this.#sped;
     if (other || !sameHeld(held, this.#held)) this.#sendPlan();
     const shown = held ?? tried;
-    if (this.#isHeld !== (shown !== undefined)) {
+    const wasHeld = this.#isHeld;
+    if (wasHeld !== (shown !== undefined)) {
       this.#isHeld = !this.#isHeld;
       this.#noteMoves();
     }
@@ -888,34 +890,45 @@ export class PreviewLink {
     // Backwards and slower than normal, the picture follows the playhead frame by frame, as when
     // people drag it: scenes cannot run backwards, and their timers would run at another speed.
     const playing = moving && rate >= 1 && !shown;
-    const carried = playing && playbackStart && playbackStart === this.#lastPlayback;
-    // What plays on under a drag is not where the picture is: once it lets go, that is a jump.
+    const { fps } = model.rate;
+    const seconds = shown ? shown.seconds : frame / fps;
+    const carried = playing && playbackStart !== undefined && playbackStart === this.#lastPlayback;
+    // Playing goes on from the picture there is, also as it starts or at another speed, unless
+    // somebody moved the playhead. What plays on under a drag is not where that picture is.
+    const from = playbackStart ? playbackStart.frame / fps : seconds;
+    const jump = !playing || wasHeld || !(carried || from === this.#lastSeconds);
     this.#lastPlayback = shown ? undefined : playbackStart;
-    const seconds = shown ? shown.seconds : frame / model.rate.fps;
     if (seconds !== this.#lastSeconds) {
       if (this.#lastSeconds !== undefined) this.#motion.moved();
       this.#lastSeconds = seconds;
       this.#noteStarting(seconds);
-      this.#send({ type: "seek", seconds, jump: !carried });
+      this.#send({ type: "seek", seconds, jump });
     }
-    this.#sendPlaying(playing, Boolean(carried), seconds, rate);
+    const { lastFrame: last } = this.#timeline;
+    const base = { seconds, rate, jump, ...(last !== undefined && { until: last / fps }) };
+    this.#sendPlaying(playing ? base : undefined, carried);
   };
 
-  /** Scenes follow time by themselves, because being told every frame is too slow for them. */
-  #sendPlaying(playing: boolean, carried: boolean, seconds: number, rate: number): void {
+  /**
+   * Scenes follow time by themselves, because being told every frame is too slow for them. They hear
+   * of it now and then where it only `goesOn`, and at once where it starts or gets another speed.
+   */
+  #sendPlaying(base: Omit<PlayBase, "at"> | undefined, goesOn: boolean): void {
     const now = performance.now();
-    if (!playing) {
+    if (!base) {
       if (this.#playingSince !== undefined) this.#send({ type: "pause" });
       this.#playingSince = undefined;
       return;
     }
     const since = this.#playingSince;
-    if (carried && since !== undefined && now - since < CORRECT_TIME_EVERY_MS) return;
+    if (goesOn && since !== undefined && now - since < CORRECT_TIME_EVERY_MS) return;
     this.#playingSince = now;
     // Playing starts at the moment the picture is at already, which is no news to `#sendTime`.
-    this.#noteStarting(seconds);
-    const at = performance.timeOrigin + now;
-    this.#send({ type: "play", seconds, at, rate, jump: !carried });
+    this.#noteStarting(base.seconds);
+    // Not when this is said: frames would begin right at a refresh of the screen, and chance would
+    // say at which one a scene gets to its next.
+    const at = performance.timeOrigin + (this.#timeline.shownSince ?? now);
+    this.#send({ type: "play", ...base, at });
   }
 
   async #sendScene(scene: string, revision: string): Promise<void> {

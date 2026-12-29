@@ -1,5 +1,5 @@
 import type { FromCompositor, ToCompositor } from "@animaquill/render";
-import { listenToPage, type PageAround } from "@animaquill/scene";
+import { listenToPage, PageClock, pageTime, type PageAround } from "@animaquill/scene";
 import { ForeignMessages } from "./foreign.ts";
 
 /**
@@ -14,6 +14,9 @@ export class CompositorLine {
   #stop: (() => void) | undefined;
   /** What the compositor said hello with, if anything. */
   #port: MessagePort | undefined;
+  /** What time it is there, and before when its page cannot have begun. */
+  #clock = new PageClock();
+  #began = pageTime();
 
   /**
    * `heard` gets what the compositor says, and nothing that anybody else does. `flooded` hears at
@@ -60,12 +63,16 @@ export class CompositorLine {
 
   /**
    * Behind everything that waits at its window already, by whoever it is. The compositor counts on
-   * that: before it draws, it hears all that was said until then, see `heard` there.
+   * that: before it draws, it hears all that was said until then, see `heard` there. A time in it is
+   * one of this page, and gets there as one of its own.
    */
   send(message: ToCompositor): void {
+    if (message.type === "ping") this.#clock.asked(message.nonce);
+    const said =
+      message.type === "play" ? { ...message, at: this.#clock.there(message.at) } : message;
     // The sandbox has no origin of its own to name.
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- see above
-    this.#frame.contentWindow?.postMessage(message, "*");
+    this.#frame.contentWindow?.postMessage(said, "*");
   }
 
   /**
@@ -99,7 +106,11 @@ export class CompositorLine {
       this.#port?.close();
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- not every message has them
       this.#port = event.ports?.[0];
-    }
+      // It has another clock too.
+      this.#clock = new PageClock(this.#began);
+      this.#began = pageTime();
+      this.#clock.showed(data.clock);
+    } else if (data.type === "pong") this.#clock.showed(data.clock, data.nonce);
     this.#heard(data);
   };
 }

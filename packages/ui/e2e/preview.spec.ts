@@ -335,6 +335,65 @@ test("time going on while playing is not a jump, and moving the playhead is", as
   await expect.poll(async () => (await seeks()).at(-1)).toBe(true);
 });
 
+test("asks for a new frame at every refresh, also with sound that goes on in large steps", async ({
+  page,
+}) => {
+  const footer = page.getByRole("contentinfo");
+  await footer.getByRole("button", { name: "项目帧率" }).click();
+  await page.getByRole("radio", { name: "60", exact: true }).click();
+  await page.getByRole("button", { name: "改成 60" }).click();
+  await expect(footer.getByRole("button", { name: "项目帧率" })).toHaveText("60 帧");
+  await setLength(page, "0:30/00");
+  await importAndPlace(page, redBlue);
+  await page.evaluate(() => {
+    // A device that takes 2048 samples at a time: the clock moves every 43 ms, as over Bluetooth.
+    const clock = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime");
+    Object.defineProperty(BaseAudioContext.prototype, "currentTime", {
+      get(this: BaseAudioContext) {
+        const block = 2048 / this.sampleRate;
+        return Math.floor((clock?.get?.call(this) as number) / block) * block;
+      },
+    });
+    const state = window as unknown as { refreshes: number[] };
+    state.refreshes = [];
+    const next = (at: number) => {
+      state.refreshes.push(at);
+      requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+  });
+  const frame = await compositor(page);
+  await frame.evaluate(() => {
+    const state = window as unknown as { places: number[] };
+    state.places = [];
+    addEventListener("message", ({ data }: MessageEvent<{ type: string; seconds: number }>) => {
+      if (data.type === "seek") state.places.push(data.seconds);
+    });
+  });
+  const start = async () => {
+    await frame.evaluate(() => void ((window as unknown as { places: number[] }).places = []));
+    await page.evaluate(() => {
+      const state = window as unknown as { refreshes: number[] };
+      state.refreshes = state.refreshes.slice(-1);
+    });
+  };
+  await button(page, "播放").click();
+  // The device takes a moment to get going.
+  await page.waitForTimeout(1500);
+  await start();
+  await page.waitForTimeout(3000);
+  const [refreshes, places] = await Promise.all([
+    page.evaluate(() => (window as unknown as { refreshes: number[] }).refreshes),
+    frame.evaluate(() => (window as unknown as { places: number[] }).places),
+  ]);
+  await button(page, "暂停").click();
+  // What a clock without steps would ask for at those refreshes: on a slow computer not every frame.
+  const [first = 0] = refreshes;
+  const could = new Set(refreshes.map((at) => Math.round(((at - first) * 60) / 1000))).size;
+  expect(could).toBeGreaterThan(30);
+  expect(new Set(places).size / could).toBeGreaterThan(0.9);
+});
+
 /**
  * Looks at the picture on every refresh of the page, and remembers. Polling from outside waits
  * longer and longer between looks, and blue only lasts about a second.

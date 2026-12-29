@@ -204,6 +204,14 @@ it("passes on that a scene stopped in the page before, and does not write it dow
   expect(preview.noteOutcome).not.toHaveBeenCalled();
 });
 
+it("tells a scene which moment is the last that shows, for it to go no further by itself", () => {
+  const { link, plan, say, sent } = onItsOwn();
+  say({ type: "ready" });
+  link.show(0, true, true);
+  const play = sent.find((message) => message.type === "play");
+  expect(play).toMatchObject({ seconds: 0, jump: true, until: plan.seconds - 1 / 60 });
+});
+
 it("runs such a scene when people play it before the compositor said hello", () => {
   const { source, key } = sceneOf(planOf(SCENE));
   const hung = new Map([[hungKey(source), STOPPED]]);

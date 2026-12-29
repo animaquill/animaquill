@@ -5,6 +5,9 @@
 - 第二道：`src/runtime/seal.ts` 的 `sealRealm` 在项目代码之前拿掉建立连接的接口，Worker 里也一样。它以文本形式带过去，不能引用外面的东西。
 - `src/runtime/frames.ts` 让场景自己开的 `<iframe>` 一律 `sandbox=""`、不运行脚本：里面是另一个没封过的页面，靠塞脚本去封总能绕过。
 - 画一帧可能要一秒（没有显卡时），这期间场景答不了看门狗的 `ping`。`src/runtime/transport.ts` 每画完一帧先等一轮消息（`TransportHooks.turn`），再画下一帧：画的时候积下来的改动和跳转只按最新的画一次，`ping` 也就排得上。空着时来的改动照旧当场画，后面紧跟着问它的（画面上有什么字）才问得到新的；播放时只有画得慢的（超过 100 毫秒）才等，画得快的等了会晚一帧。新加的会让场景重画的消息都调 `refresh()`，不要绕过它。
+- 播放时在哪一帧，按屏幕刷新的时刻算（`requestAnimationFrame` 给的那个，`Transport` 的 `#tick`），不按 `performance.now()`：代码每次晚几毫秒才跑到，帧就停得一长一短。晚了超过一次刷新的才按现在的时刻。
+- 两个页面的 `performance.timeOrigin + performance.now()` 不是同一个钟：编辑器开着时电脑睡过一觉，就和后来打开的页面差几个小时。发给别的页面的时刻都要经 `PageClock.there` 换算（`TimeBase.at`、合成器的 `play`），新加的带时刻的消息也一样。
+- 自己数帧的场景往回一帧就要换一页从头跑。只要画面差不多就行的（暂停、接着放）给 `seek` 带上 `near`，它走过了就停在原地，`SceneHost.position` 是它停下的那一帧；要那一帧本身的不带。
 - `aq.canvasRatio` 是现在捕获用的倍率，只在 `aq.frame` 的回调里给，外面给 `view.pixelRatio`。读过它的场景换捕获尺寸时走 `refresh()` 再画一次当前帧，没读过的走 `retake()`，一行项目代码都不跑：旧场景的画面不能因为预览换了大小而变。
 - 场景交出去的画面，合成器每收到一张回一条 `picture-here`；还在路上的最多 3 张，满了先不画（`Transport` 的 `sent`、`landed`）。没有显卡时浏览器递一张比画一张还慢，不限就越积越多：画面落后声音好几秒，按停止要等几十秒。会送出画面的新路子也要算进去。
 - 场景能给任何一页写消息。要数、要按是谁写的决定读不读，都经 `src/page-messages.ts` 的 `listenToPage` 听（连读不了的 `messageerror` 一起），不要自己装监听：编辑器的页面上有 `guardPage` 先拦着陌生人的，另装的一条也听不到。

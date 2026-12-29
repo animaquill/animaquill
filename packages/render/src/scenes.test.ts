@@ -60,9 +60,16 @@ class FakeHost implements Host {
   /** Makes every seek throw, the way a frame that is no frame would. */
   static failSeeks = false;
 
-  seek(frame: number): Promise<boolean> {
+  /** How far past each of them it was allowed to stay. */
+  nears: number[] = [];
+
+  seek(frame: number, near = 0): Promise<boolean> {
     if (FakeHost.failSeeks) throw new RangeError(`No frame ${frame}`);
     this.seeks.push(frame);
+    this.nears.push(near);
+    const { position = frame } = this;
+    const stays = this.stateful && position > frame && position <= frame + near;
+    if (!stays) this.position = frame;
     return this.reaching;
   }
 
@@ -864,7 +871,7 @@ describe("where the picture of a scene has something", () => {
     ]);
   });
 
-  it("is of the picture that stayed a little ahead, as of the frame it stopped at", () => {
+  it("is of the picture that stayed a little ahead, as of the frame it stopped at", async () => {
     const { scenes, plan, hosts, covers, pass } = asked("a");
     const host = hosts[0] as FakeHost;
     scenes.handle({ type: "play", seconds: 12, at: 0, rate: 1, jump: true });
@@ -874,6 +881,9 @@ describe("where the picture of a scene has something", () => {
     pass(200);
     scenes.follow(plan, 13);
     scenes.handle({ type: "pause" });
+    // Only the scene can say that it stays there.
+    expect(covers()).toEqual([]);
+    await Promise.resolve();
     expect(covers()).toEqual([[90, 1]]);
   });
 
@@ -1435,6 +1445,17 @@ describe("frames and time", () => {
     const slow = layer("a", { time, offset: 1 });
     const base = baseFor(slow, planOf(), { seconds: 12, at: 1000, rate: 1, jump: false });
     expect(base).toEqual({ frame: 60, at: 1000, rate: 1, time: { map: time, clock: 1 } });
+  });
+
+  it("a scene goes no further than the last frame that is going to show, in frames of its base", () => {
+    const at = { seconds: 12, at: 1000, rate: 1, jump: false, until: 14 + 29 / 30 };
+    expect(baseFor(layer("a"), planOf(), at)).toEqual({ frame: 60, at: 1000, rate: 1, last: 149 });
+    const time = { zero: 2, direction: 1 as const, speed: 0.5 };
+    const slow = layer("a", { time, offset: 1 });
+    expect(baseFor(slow, planOf(), at)).toMatchObject({ frame: 60, last: 149, time: { clock: 1 } });
+    // One that comes only after that waits for something that does not come.
+    const late = baseFor(layer("b", { start: 16 }), planOf(), at);
+    expect(late.last).toBeLessThanOrEqual(late.frame);
   });
 
   it("a clip that has not started waits for its first frame", () => {
@@ -2074,49 +2095,90 @@ describe("a clock no scene gets to", () => {
 });
 
 describe("a scene that stops playing", () => {
-  function playedAhead(stateful: boolean, ahead: number) {
+  /** It keeps count, and got to frame 63 when somebody pauses at 60. */
+  function pausedAt60() {
     const context = showing();
     const host = context.hosts[0] as FakeHost;
     host.ready();
     context.scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
-    host.seeks.length = 0;
-    host.stateful = stateful;
-    host.position = 60 + ahead;
-    context.scenes.follow(context.plan, 12);
-    context.scenes.handle({ type: "pause" });
-    return host;
-  }
-
-  it("stays where it got to when that is a little ahead and going back costs it everything", () => {
-    expect(playedAhead(true, 3).seeks).toEqual([]);
-  });
-
-  it("goes back when that costs nothing", () => {
-    expect(playedAhead(false, 3).seeks).toEqual([60]);
-  });
-
-  it("goes back when it is far off, which is no small difference any more", () => {
-    expect(playedAhead(true, 600).seeks).toEqual([60]);
-  });
-
-  it("goes back after all for somebody who takes only the picture of the frame", async () => {
-    const context = showing();
-    const host = context.hosts[0] as FakeHost;
-    host.ready();
-    context.scenes.handle({ type: "play", seconds: 12, at: 1000, rate: 1, jump: true });
+    expect(host.nears).toEqual([0, 0]);
     host.stateful = true;
     host.position = 63;
     host.picture(63);
-    context.scenes.handle({ type: "pause" });
     host.seeks.length = 0;
-    const picture = context.scenes.exactPicture("a");
-    await Promise.resolve();
+    host.nears.length = 0;
+    context.scenes.follow(context.plan, 12);
+    context.scenes.handle({ type: "pause" });
+    return { ...context, host };
+  }
+
+  it("may stay half a second further on, and says itself where it got to by then", () => {
+    const { host, scenes, plan } = pausedAt60();
+    expect([host.seeks, host.nears]).toEqual([[60], [15]]);
+    // Nothing to go to once more while it is there.
+    scenes.follow(plan, 12);
     expect(host.seeks).toEqual([60]);
+    expect(host.position).toBe(63);
+  });
+
+  it("goes to a frame that people go to after that, also right before the one they stopped at", () => {
+    const { host, scenes, plan } = pausedAt60();
+    scenes.follow(plan, 12 - 1 / 30);
+    scenes.follow(plan, 12);
+    expect([host.seeks, host.nears]).toEqual([
+      [60, 59, 60],
+      [15, 0, 0],
+    ]);
+  });
+
+  it("waits there for the time when playing goes on, and goes to where it starts from elsewhere", () => {
+    const { host, scenes, plan } = pausedAt60();
+    const play = (seconds: number) =>
+      scenes.handle({ type: "play", seconds, at: 5000, rate: 1, jump: true });
+    play(12);
+    expect([host.seeks, host.nears]).toEqual([
+      [60, 60],
+      [15, 15],
+    ]);
+    expect(host.position).toBe(63);
+    // Somebody moves the playhead while it plays, and then before it does.
+    play(12);
+    scenes.handle({ type: "pause" });
+    scenes.follow(plan, 12.5);
+    play(12.5);
+    expect([host.seeks.slice(2), host.nears.slice(2)]).toEqual([
+      [60, 60, 75, 75],
+      [0, 15, 0, 0],
+    ]);
+  });
+
+  it("goes back after all for somebody who takes only the picture of the frame", async () => {
+    const { host, scenes, plan } = pausedAt60();
+    await Promise.resolve();
+    const picture = scenes.exactPicture("a");
+    await Promise.resolve();
+    expect([host.seeks, host.nears]).toEqual([
+      [60, 60],
+      [15, 0],
+    ]);
     const image = host.picture(60);
     expect((await picture).image).toBe(image);
     // Once it is there, it is there like any frame it went to.
-    context.scenes.follow(context.plan, 12);
+    scenes.follow(plan, 12);
+    expect(host.seeks).toEqual([60, 60]);
+  });
+
+  it("does so as well for somebody who asks before it said where it stays", async () => {
+    const { host, scenes } = pausedAt60();
+    const picture = scenes.exactPicture("a");
     expect(host.seeks).toEqual([60]);
+    await Promise.resolve();
+    expect([host.seeks, host.nears]).toEqual([
+      [60, 60],
+      [15, 0],
+    ]);
+    const image = host.picture(60);
+    expect((await picture).image).toBe(image);
   });
 });
 

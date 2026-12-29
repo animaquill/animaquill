@@ -8,6 +8,7 @@ import {
 import { farewell } from "./farewell.ts";
 import { randomNonce } from "./nonce.ts";
 import { OriginPool } from "./origins.ts";
+import { PageClock } from "./page-clock.ts";
 import { listenToPage } from "./page-messages.ts";
 import { PictureSizes } from "./picture-sizes.ts";
 import { SCENE_PAGE_PATH, SCENE_SANDBOX } from "./policy.ts";
@@ -169,8 +170,10 @@ interface Frame {
   ready: boolean;
   /** Where it last said it was. */
   position: number;
-  /** What it was asked and has not answered, by request. */
-  readonly asked: Map<number, number>;
+  /** What it was asked and has not answered, by request: a frame, or one that is near to it. */
+  readonly asked: Map<number, { readonly frame: number; readonly near: number }>;
+  /** What time it is in there. */
+  readonly clock: PageClock;
   /** It started out at the beginning, so there was nothing for this one to go back through. */
   firstRequest: number | undefined;
   /** The browser got a page into it, which a process that hung would not. */
@@ -214,6 +217,8 @@ export class SceneHost {
   #request = 0;
   /** Where the scene should be, which a new frame has to catch up with. */
   #wanted: number | undefined;
+  /** How many frames further on are as good, for one that cannot go back. */
+  #near = 0;
   #base: TimeBase | undefined;
   readonly #channels = new Map<string, Readonly<Record<string, unknown>>>();
   /** How many pixels of its pictures a unit of the world should take. */
@@ -309,13 +314,18 @@ export class SceneHost {
     this.#opened?.resolve();
   }
 
-  /** Goes to a frame and stays there. Gives whether it got there. */
-  seek(frame: number): Promise<boolean> {
+  /**
+   * Goes to a frame and stays there. Gives whether it got there. Going back can take it a new page
+   * that goes through everything once more: where that is not worth it, it stays where it is up to
+   * `near` frames further on, and `position` says where that is.
+   */
+  seek(frame: number, near = 0): Promise<boolean> {
     if (!(frame >= 0 && frame <= Number.MAX_SAFE_INTEGER))
       throw new RangeError(`No frame ${frame}`);
     if (!this.#current) return Promise.resolve(false);
     this.#base = undefined;
     this.#wanted = frame;
+    this.#near = near;
     this.#replayWaiting = undefined;
     this.#request += 1;
     const request = this.#request;
@@ -328,7 +338,14 @@ export class SceneHost {
   play(base: TimeBase): void {
     this.#base = base;
     this.#wanted = positionAt(base, base.frame, this.#options.load.fps);
-    this.#send(this.#next ?? this.#current, { type: "play", base });
+    this.#near = 0;
+    this.#sendPlay(this.#next ?? this.#current);
+  }
+
+  #sendPlay(frame: Frame | undefined): void {
+    const base = this.#base;
+    if (!frame || !base) return;
+    this.#send(frame, { type: "play", base: { ...base, at: frame.clock.there(base.at) } });
   }
 
   pause(): void {
@@ -508,6 +525,7 @@ export class SceneHost {
       ready: false,
       position: 0,
       asked: new Map(),
+      clock: new PageClock(),
       firstRequest: undefined,
       loaded: false,
     };
@@ -606,6 +624,7 @@ export class SceneHost {
         this.#hello(frame, message.capture);
         break;
       case "ready":
+        frame.clock.showed(message.clock);
         this.#ready(frame);
         break;
       case "failed":
@@ -664,6 +683,7 @@ export class SceneHost {
         }
         break;
       case "pong":
+        frame.clock.showed(message.clock, message.nonce);
         if (frame.dog.answered(message.nonce)) this.#options.origins.trust(frame.origin);
         break;
       default:
@@ -757,7 +777,7 @@ export class SceneHost {
     }
     // Whether it is new or took over from one that hung, it has to get to where the old one was.
     this.#sendSeek();
-    if (this.#base) this.#send(frame, { type: "play", base: this.#base });
+    this.#sendPlay(frame);
   }
 
   /** A frame that is still starting catches up when it is ready. */
@@ -766,14 +786,16 @@ export class SceneHost {
     const frame = this.#wanted;
     if (frame === undefined || !target?.ready) return;
     const request = this.#request;
-    target.asked.set(request, frame);
+    const near = this.#near;
+    target.asked.set(request, { frame, near });
     target.firstRequest ??= request;
     target.dog.seeking(frame);
-    this.#send(target, { type: "seek", request, frame });
+    this.#send(target, { type: "seek", request, frame, ...(near > 0 && { near }) });
   }
 
   #seeked(frame: Frame, request: number, position: number): void {
-    if (frame.asked.get(request) !== position) return;
+    const asked = frame.asked.get(request);
+    if (!asked || position < asked.frame || position > asked.frame + asked.near) return;
     for (const key of frame.asked.keys()) if (key <= request) frame.asked.delete(key);
     frame.position = position;
     if (frame.asked.size === 0) frame.dog.settled();
@@ -792,7 +814,7 @@ export class SceneHost {
   /** The old frame stays on screen until the new one has got there. */
   #replay(frame: Frame, request: number, target: number): void {
     // Going forward again in the meantime needs no new frame.
-    if (frame.asked.get(request) !== target || request !== this.#request) return;
+    if (frame.asked.get(request)?.frame !== target || request !== this.#request) return;
     frame.asked.clear();
     frame.dog.settled();
     if (request === frame.firstRequest) {
@@ -816,8 +838,10 @@ export class SceneHost {
   }
 
   #position(frame: Frame, position: number): void {
-    if (frame !== this.#current || !this.#base) return;
+    if (frame !== this.#current) return;
     frame.position = position;
+    // What it still says after it was told to stop.
+    if (!this.#base) return;
     this.#wanted = position;
     this.#options.onPosition?.(position);
   }
@@ -923,6 +947,7 @@ export class SceneHost {
       if (verdict === "ping") {
         const nonce = randomNonce();
         frame.dog.pinged(nonce);
+        frame.clock.asked(nonce);
         this.#send(frame, { type: "ping", nonce });
       } else if (verdict === "silent" || verdict === "stuck") {
         this.#fail(frame, verdict);
