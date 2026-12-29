@@ -37,6 +37,7 @@ import {
 } from "../../start/ask.ts";
 import { useWorkbench } from "../context.ts";
 import { Button, IconButton } from "../../parts/Button.tsx";
+import { keyboardInUse } from "../../parts/in-use.ts";
 import { Menu, type MenuItem } from "../../parts/Menu.tsx";
 import { Signal } from "../../parts/Signal.tsx";
 import styles from "./AskBox.module.css";
@@ -90,9 +91,10 @@ export function AskBox({ compact, ref }: { compact: boolean; ref?: Ref<AskBoxHan
     box?.setSelectionRange(box.value.length, box.value.length);
   }, []);
   useImperativeHandle(ref, () => ({ focus }), [focus]);
-  // With nothing else on the page to do, people write right away.
+  // With nothing else on the page to do, people write right away. The box only comes once the
+  // projects are read, and they may be in a menu by then.
   useEffect(() => {
-    if (!compact) focus();
+    if (!compact && !keyboardInUse()) focus();
   }, [compact, focus]);
   // As high as the words are, up to what the style allows. `field-sizing` is not everywhere yet.
   useLayoutEffect(() => {
