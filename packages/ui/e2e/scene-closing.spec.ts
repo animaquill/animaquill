@@ -4,7 +4,6 @@ import {
   canCapture,
   compositor,
   expect,
-  goTo,
   importFolder,
   previewButton,
   projectFolder,
@@ -138,9 +137,9 @@ test("a scene stops with its clip, and goes on where people go back to it", asyn
   const drew = () => frame?.evaluate(() => (window as unknown as { drew: number }).drew);
   await expect.poll(drew).toBeGreaterThan(0);
   const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
-  await previewButton(page, "播放").click();
+  await page.keyboard.press("Space");
   // It stays for three seconds after its clip, and all of this has to fit in there: looking only
-  // once a second would take one of them.
+  // once a second would take one of them, and on a slow computer so does a click.
   await expect
     .poll(() => time.innerText(), { intervals: [100], timeout: 20_000 })
     .toMatch(/0:0[2-9]\//u);
@@ -151,11 +150,11 @@ test("a scene stops with its clip, and goes on where people go back to it", asyn
   await page.waitForTimeout(800);
   expect(await drew()).toBe(before);
 
-  await previewButton(page, "暂停").click();
-  await goTo(page, "0:01/00");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Home");
   await expect.poll(drew).toBeGreaterThan(before);
   const back = (await drew()) ?? 0;
-  await previewButton(page, "播放").click();
+  await page.keyboard.press("Space");
   await expect.poll(drew).toBeGreaterThan(back + 2);
   // It never went: this is the page it was in all along.
   expect(await sceneFrames(page)).toEqual([frame]);
