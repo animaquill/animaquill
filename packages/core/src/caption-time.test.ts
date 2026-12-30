@@ -17,6 +17,18 @@ describe("captions when other clips are edited", () => {
     expect(result.split).toBeUndefined();
   });
 
+  it("keep one that was shorter than a frame, when an edit takes a little of it", () => {
+    const store = withCaptions([["a", "0", "0.02", "很短"]]);
+    const result = done(store, "timeline.removeRange", { from: "0.005", to: "0.01", ripple: true });
+    expect(said(store)).toEqual(["0+0.015 很短"]);
+    expect(result.captionsRemoved).toBeUndefined();
+    expect(result.removed).toEqual([]);
+    const gone = withCaptions([["a", "0", "0.02", "很短"]], [["v", "0", "0.02"]]);
+    const removed = done(gone, "clip.remove", { clips: ["v"], ripple: true });
+    expect(said(gone)).toEqual([]);
+    expect(removed.captionsRemoved).toEqual(["a"]);
+  });
+
   it("go when all of their time is taken out, and the result says so; undo brings them back", () => {
     const store = withCaptions(THREE, [["v", "3.5", "5"]]);
     const before = main(store);

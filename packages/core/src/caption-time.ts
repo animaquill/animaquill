@@ -103,7 +103,9 @@ export function aroundRoom(clip: ClipState, at: Rational, length: Rational): Mom
 
 /** Whether an edit left too little of a caption to keep: one that was that short already stays. */
 export function isCaptionGone(was: Rational, length: Rational, least: Rational): boolean {
-  return compare(length, was) < 0 && (compare(length, ZERO) <= 0 || compare(length, least) < 0);
+  if (compare(length, was) >= 0) return false;
+  if (compare(length, ZERO) <= 0) return true;
+  return compare(was, least) >= 0 && compare(length, least) < 0;
 }
 
 /**
