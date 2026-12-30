@@ -1,7 +1,7 @@
 {
   "name": "animaquill",
   "version": "0.0.0",
-  "description": "让 AI 做视频，你随时能改：AI 写的是时间轴和画面的代码，片段、文字、画面都能拖能改，在浏览器里导出 MP4，也能用 Claude Code、Codex 来改 · Let AI make the video, and change anything any time: AI writes a timeline and scenes in code that you can drag and edit, with MP4 export in the browser and an MCP server for Claude Code and Codex",
+  "description": "让 AI 做视频，你随时能改：AI 写的是时间轴和画面的代码，片段、文字、画面都能拖能改，在浏览器里导出 MP4，也能用 Claude Code、Codex 来改 · Let AI make the video. Change anything, any time: AI writes a timeline and scenes in code you can drag and edit. MP4 export in the browser, MCP for Claude Code and Codex",
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/animaquill/animaquill#readme",
   "bugs": "https://github.com/animaquill/animaquill/issues",

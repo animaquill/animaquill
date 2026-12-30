@@ -1,8 +1,8 @@
 # AnimaQuill
 
-**让 AI 做视频，你随时接手。** 用 HTML、CSS、JavaScript 做动画场景，在时间轴上剪辑、打关键帧、配声音，在浏览器里直接导出 MP4。
+**让 AI 做视频，你随时能改。** 用 HTML、CSS、JavaScript 做动画场景，在时间轴上剪辑、打关键帧、配声音，在浏览器里直接导出 MP4。
 
-An AI-first video editor that runs on your own computer: animated HTML scenes, a timeline with keyframes and audio, MP4 export, and an MCP server for Claude Code and Codex. The interface is in Chinese for now. [English README](https://github.com/animaquill/animaquill/blob/main/README.en.md)
+**Let AI make the video. Change anything, any time.** A video editor that runs on your own computer: animated HTML scenes, a timeline with keyframes and audio, MP4 export, and an MCP server for Claude Code and Codex. The interface is in Chinese for now. [English README](https://github.com/animaquill/animaquill/blob/main/README.en.md)
 
 这个包在你自己的电脑上启动编辑器：一条命令开一个只有这台电脑能访问的网页服务器。不用注册，没有后端。也可以不装，直接打开[网页版](https://app.animaquill.com)。
 
