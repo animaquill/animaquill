@@ -453,8 +453,8 @@ describe("Transport", () => {
         arrived: () => {
           // The screen went on during the first one, so that there is a next frame to go to.
           if (isFirst) {
-            context.timePasses(1000);
-            for (const run of context.screen.splice(0)) run();
+            const now = context.timePasses(1000);
+            for (const run of context.screen.splice(0)) run(now);
           }
           isFirst = false;
           return Promise.resolve();
