@@ -33,18 +33,7 @@ pnpm e2e                            # 浏览器测试，很慢，CI 会跑
 
 ## 目录
 
-| 目录                                                       | 内容                                        |
-| ---------------------------------------------------------- | ------------------------------------------- |
-| `packages/schema`                                          | 项目格式                                    |
-| `packages/core`                                            | 文档模型、命令、撤销，不碰 DOM              |
-| `packages/render`、`packages/audio`、`packages/media`      | 合成画面、混音、素材解码                    |
-| `packages/scene`                                           | 场景运行时和它的沙箱                        |
-| `packages/host`                                            | 编辑器向宿主要的接口，和浏览器里的实现      |
-| `packages/tools`、`packages/agent`                         | AI 的工具集、浏览器里的 AI 助手             |
-| `packages/ui`                                              | 编辑器界面                                  |
-| `packages/web`                                             | 组装成网页应用：静态网页版                  |
-| `packages/local`                                           | npm 包 `animaquill`：本机版、命令行、MCP    |
-| `docs`                                                     | 使用说明，公开的格式                        |
+每个包是做什么的、谁依赖谁，见 README 的[代码结构](README.md#代码结构)。
 
 写代码的规矩在根目录的 [CLAUDE.md](CLAUDE.md) 和各包自己的 `CLAUDE.md` 里，对人和 AI 工具都适用。
 
