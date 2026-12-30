@@ -376,7 +376,8 @@ test.describe("the speed in the properties", () => {
     await talk(page);
     await choose(page, "声音.wav");
     await showTab(page, "properties");
-    const before = [await spans(page), await shown(page)];
+    const whole = await shown(page);
+    const before = [await spans(page), whole];
     const speed = rowOf(page, "倍数");
     const slider = await speed.getByRole("slider").boundingBox();
     if (!slider) throw new Error("No slider");
@@ -391,8 +392,13 @@ test.describe("the speed in the properties", () => {
       await expect(speed.getByRole("spinbutton")).toHaveValue("2×");
     };
     await drag();
+    // The clips follow a frame after the number: the longest is half as long.
+    const longest = (all: readonly number[][]) => Math.max(...all.map(([, width = 0]) => width));
+    const half = longest(whole) / 2;
+    await expect
+      .poll(async () => Math.abs(longest(await shown(page)) - half))
+      .toBeLessThanOrEqual(1);
     const during = await shown(page);
-    expect(during).not.toEqual(before[1]);
     expect(await spans(page)).toEqual(before[0]);
     await page.keyboard.press("Escape");
     await expect.poll(() => shown(page)).toEqual(before[1]);

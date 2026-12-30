@@ -1067,8 +1067,12 @@ test.describe("with changes written right away", () => {
     await page.keyboard.up("Control");
     await expect.poll(height).toBeLessThan(taller);
     expect(await clips(page).first().boundingBox()).toEqual(clip);
-    await page.keyboard.press("Shift+=");
-    await page.keyboard.press("Shift+=");
+    // Each press is on the screen before anything gets measured.
+    for (let press = 0; press < 2; press += 1) {
+      const last = await height();
+      await page.keyboard.press("Shift+=");
+      await expect.poll(height).toBeGreaterThan(last);
+    }
     const tallest = await height();
     expect(tallest).toBeGreaterThan(start);
     // A key is still where its row is.

@@ -57,7 +57,10 @@ async function openHanging(page: Page): Promise<string> {
       { scene: "good", above: true },
     ]),
   );
-  await expect.poll(async () => (await sceneFrames(page)).length).toBeGreaterThan(0);
+  // One test has each page that this takes load for seconds.
+  await expect
+    .poll(async () => (await sceneFrames(page)).length, { timeout: 20_000 })
+    .toBeGreaterThan(0);
   return page.url();
 }
 

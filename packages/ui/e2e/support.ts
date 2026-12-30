@@ -179,7 +179,9 @@ export async function previewAtFullSize(page: Page): Promise<void> {
       const canvas = document.querySelector("canvas");
       return canvas?.width === 1920 && canvas.height === 1080 && canvas.clientWidth === 1920;
     });
-  await expect.poll(isFull).toBe(true);
+  // The picture gets larger once all that is in it is there as large. Of a video that plays
+  // backwards that takes decoding from the key frame before, which can be hundreds of frames.
+  await expect.poll(isFull, { timeout: 30_000 }).toBe(true);
 }
 
 /**

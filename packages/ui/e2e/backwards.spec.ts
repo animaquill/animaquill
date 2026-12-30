@@ -323,19 +323,24 @@ test("far apart key frames are decoded once at a low quality, and the one it sto
 }) => {
   test.setTimeout(150_000);
   await watch(page, { onCard: true });
-  await openFarApart(page, 4);
+  await openFarApart(page, 8);
   await chooseQuality(page, /^1\/4/u);
+  // Frames kept from before that are larger and take all the room. What was being read ahead then
+  // waits for some and goes on once it plays, which would look like decoding it again.
+  const gone = await readAgain(page, "0:07/20");
   const preview = content(page, "preview");
   const { read, settled } = await watchedIn(page);
-  await expect.poll(() => softest(page)).toMatchObject({ width: 1920 });
+  // The one it stands at was decoded once more, to be sharp.
+  await expect.poll(async () => (await softest(page)).most).toBeLessThanOrEqual(2);
   const { given: before } = await settled();
-  expect(before.length).toBeGreaterThan(0);
+  expect(before.length).toBeGreaterThan(gone);
   await preview.getByRole("button", { name: "播放", exact: true }).click();
   await expect.poll(async () => (await softest(page)).width).toBe(480);
   await page.waitForTimeout(2000);
   const { given } = await read();
   await preview.getByRole("button", { name: "暂停", exact: true }).click();
-  expect(repeatedSince(given, before.length)).toEqual([]);
+  expect(given.length).toBeGreaterThan(before.length);
+  expect(repeatedSince(given.slice(gone), before.length - gone)).toEqual([]);
   await expect.poll(async () => (await softest(page)).width).toBe(1920);
   await expect.poll(async () => (await softest(page)).most).toBeLessThanOrEqual(2);
 });
