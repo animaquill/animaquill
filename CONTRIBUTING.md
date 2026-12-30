@@ -3,8 +3,8 @@
 ## 现在欢迎什么
 
 - **反馈问题和建议**：开 [Issue](https://github.com/animaquill/animaquill/issues/new/choose)，中文、English 都可以。安全问题不要开 Issue，见 [SECURITY.md](SECURITY.md)。
-- **场景、效果、转场、模型适配包**：做成你自己的仓库分享，不受下面的限制。适配包的写法见 [docs/model-packs.md](docs/model-packs.md)。
-- **代码**：暂时不合并外部代码。贡献者协议（CLA）准备好后开放，这里会说明怎么签。在那之前请先别花时间写 PR，写在 Issue 里更有用。
+- **场景、效果、转场、模型适配包**：做成你自己的仓库分享，不用合进这里。适配包的写法见 [docs/model-packs.md](docs/model-packs.md)。
+- **代码**：欢迎提 PR。改动大的先开 Issue 说说想法，免得白做。提交的代码按本仓库的 [AGPL-3.0](LICENSE) 授权，不用另外签协议。
 
 大家怎么相处见[行为准则](CODE_OF_CONDUCT.md)。
 

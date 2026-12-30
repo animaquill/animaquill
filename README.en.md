@@ -447,7 +447,7 @@ pnpm dev     # http://localhost:5173
 
 The editor is a set of static files. [packages/web/Dockerfile](packages/web/Dockerfile) builds it for your own addresses and serves it with Caddy; instructions are at the top of the file. If you changed the code and others use your site, say where your source is with the build argument `AQ_SOURCE_URL`, as the AGPL asks.
 
-[Issues](https://github.com/animaquill/animaquill/issues/new/choose) in English are welcome. We cannot merge outside code yet: that needs a contributor agreement, which is not ready ([CONTRIBUTING.md](CONTRIBUTING.md), Chinese). Please report security problems [privately](SECURITY.md). If you like it, a star helps others find it.
+[Issues](https://github.com/animaquill/animaquill/issues/new/choose) and pull requests in English are welcome ([CONTRIBUTING.md](CONTRIBUTING.md), Chinese). Please report security problems [privately](SECURITY.md). If you like it, a star helps others find it.
 
 ## License
 
