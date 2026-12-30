@@ -617,12 +617,12 @@ async function pictureOf(
     if (files.get(source.file) !== file) frame.givenUp = true;
     return picture && photoNow(picture);
   }
-  const startedAt = performance.now();
-  const read = await videoLayerFrame(videoParts, layer, source.file, file, frame);
+  const video = { layer: layer.id, file: source.file, standIn: standIns.has(source.file) };
+  const read = await frame.waitFor(
+    video,
+    videoLayerFrame(videoParts, layer, source.file, file, frame),
+  );
   if (!read) return undefined;
-  const standIn = read.video.standsFor !== undefined;
-  const ms = performance.now() - startedAt;
-  frame.videos.push({ layer: layer.id, file: source.file, ms, standIn });
   if (read.cold) frame.cold.push(coldClipOf(layer, read.video));
   const quick = isQuick(source.file);
   return read.sample && videoPicture(read.sample, { standsFor: read.video.standsFor, quick });
@@ -762,6 +762,8 @@ const isSameFile = (a: Blob, b: Blob): boolean =>
  * frame that was being drawn from it may not get there, so the picture is drawn again after.
  */
 async function forgetRead(id: string): Promise<void> {
+  // Another file plays from here on, or none.
+  health.spoil();
   const image = images.get(id);
   images.delete(id);
   cubes.delete(id);
@@ -1077,7 +1079,11 @@ let playing = false;
 /** Something was drawn less sharp than it can be to be in time, until it stands still. */
 let isLessSharp = false;
 /** How the preview keeps up, which the editor hears of a second of the timeline at a time. */
-const health = new PlaybackHealth((second) => send({ type: "health", second }));
+const health = new PlaybackHealth(
+  (second) => send({ type: "health", second }),
+  () => performance.now(),
+  () => loop.onItsWay && { ...loop.onItsWay.soFar(), frameMs: frameMsOf(plan) },
+);
 /** Set while it goes on at normal speed: at any other, how it keeps up says nothing about that. */
 let screenFrame: number | undefined;
 
@@ -1161,20 +1167,15 @@ const loop = new FrameLoop({
     if (!health.isOpen && isWhole(timing)) health.opened();
     if (newPlace) paintedAt.push(performance.now());
     if (recording) timings.push(timing);
-    if (!askedWhilePlaying.has(frame)) {
-      if (!playing) health.settle();
-      return;
-    }
-    if (!frame.jumped) {
-      health.drew({
-        ms: timing.ms,
-        decodeMs: timing.decodeMs,
-        frameMs: frameMsOf(plan),
-        newPlace,
-        reads: frame.videos,
-        paints: frame.paints,
-      });
-    }
+    health.drew({
+      ms: timing.ms,
+      decodeMs: timing.decodeMs,
+      frameMs: frameMsOf(plan),
+      newPlace,
+      reads: frame.videos,
+      paints: frame.paints,
+    });
+    if (!askedWhilePlaying.has(frame)) return;
     // Moving the playhead starts decoding over anyway: only time going on says how it keeps up.
     if (frame.jumped) {
       slowVideos.startOver();

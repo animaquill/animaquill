@@ -29,11 +29,15 @@ export class PendingFrame {
   readonly videos: LayerRead[] = [];
   /** How long drawing each clip took, see `PlaybackHealth`. */
   readonly paints = new Map<string, number>();
+  readonly startedAt: number;
+  /** The videos whose picture is not there yet, and since when it waits for them. */
+  readonly #waiting = new Map<Omit<LayerRead, "ms">, number>();
   readonly #jumps: number;
   readonly #loop: FrameLoop;
 
   constructor(seconds: number, loop: FrameLoop) {
     this.seconds = seconds;
+    this.startedAt = loop.now();
     this.#loop = loop;
     this.#jumps = loop.jumps;
   }
@@ -41,6 +45,26 @@ export class PendingFrame {
   /** Somebody moved the playhead since it started, so the playhead does not wait for it. */
   get jumped(): boolean {
     return this.#loop.jumps !== this.#jumps;
+  }
+
+  /** Waits for the picture of a video and keeps how long that took, where one comes. */
+  async waitFor<Read>(video: Omit<LayerRead, "ms">, read: Promise<Read | undefined>) {
+    const since = this.#loop.now();
+    this.#waiting.set(video, since);
+    try {
+      const came = await read;
+      if (came !== undefined) this.videos.push({ ...video, ms: this.#loop.now() - since });
+      return came;
+    } finally {
+      this.#waiting.delete(video);
+    }
+  }
+
+  /** How long it takes so far, and how long of that each video took, or takes yet. */
+  soFar(): { readonly ms: number; readonly reads: readonly LayerRead[] } {
+    const now = this.#loop.now();
+    const waiting = [...this.#waiting].map(([video, since]) => ({ ...video, ms: now - since }));
+    return { ms: now - this.startedAt, reads: [...this.videos, ...waiting] };
   }
 }
 
@@ -103,6 +127,15 @@ export class FrameLoop {
     this.#patience = new GiveUpTimer(parts.wait, () => this.#giveUp());
   }
 
+  now(): number {
+    return this.#parts.now();
+  }
+
+  /** The frame that is not drawn yet, while there is one. */
+  get onItsWay(): PendingFrame | undefined {
+    return this.#drawing;
+  }
+
   get wanted(): number {
     return this.#wanted;
   }
@@ -155,7 +188,6 @@ export class FrameLoop {
       this.#again = false;
       const frame = new PendingFrame(this.#wanted, this);
       this.#drawing = frame;
-      const started = this.#parts.now();
       const preparing = this.#preparing;
       let painted = false;
       try {
@@ -179,7 +211,7 @@ export class FrameLoop {
       this.#parts.drew(
         {
           seconds: frame.seconds,
-          ms: this.#parts.now() - started,
+          ms: this.#parts.now() - frame.startedAt,
           decodeMs: frame.decodeMs,
           gettingReady: preparing,
           cold: frame.cold.length,

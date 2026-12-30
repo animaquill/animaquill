@@ -1,7 +1,7 @@
 import type { RenderLayer } from "@animaquill/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { showsAt, type FrameSource, type TimedFrame } from "./cursor.ts";
-import { FrameLoop } from "./frame-loop.ts";
+import { FrameLoop, PendingFrame } from "./frame-loop.ts";
 import type { FrameTiming } from "./index.ts";
 import { SETTLE_MS } from "./patience.ts";
 import { VideoReads } from "./reads.ts";
@@ -168,6 +168,8 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
   const video = new FakeVideo(decoder);
   const reads = new VideoReads<FakeFrame>();
   const drawn: Drawn[] = [];
+  /** The frame on its way each time that messages were heard before a frame. */
+  const whileHearing: (PendingFrame | undefined)[] = [];
   // The same steps as the compositor, with one file for all clips.
   const loop: FrameLoop = new FrameLoop({
     layers: () => layers,
@@ -179,8 +181,11 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
         showing.map(async (layer) => {
           if (frame.jumped) frame.givenUp = true;
           if (frame.givenUp) return;
-          const read = await reads.frameAt(layer, "file", video, seconds);
-          if (read.cold) frame.cold.push({ layer: layer.id, kind: "video" });
+          const read = await frame.waitFor(
+            { layer: layer.id, file: "file", standIn: false },
+            reads.frameAt(layer, "file", video, seconds),
+          );
+          if (read?.cold) frame.cold.push({ layer: layer.id, kind: "video" });
         }),
       );
       return !frame.givenUp;
@@ -191,7 +196,7 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
     },
     giveUpFor: (seconds) => reads.giveUpFor(layers, seconds),
     drew: (timing) => drawn.push({ ...timing, at: Date.now() }),
-    heard: async () => {},
+    heard: async () => void whileHearing.push(loop.onItsWay),
     wait(milliseconds, run) {
       const timer = setTimeout(run, milliseconds);
       return () => clearTimeout(timer);
@@ -218,7 +223,7 @@ function setup(layers: readonly RenderLayer[], frameMs: number) {
     }
   }
 
-  return { loop, decoder, drawn, play };
+  return { loop, decoder, drawn, play, whileHearing };
 }
 
 beforeEach(() => {
@@ -266,6 +271,68 @@ describe("playing a quick cut", () => {
     expect(lost).toBeLessThanOrEqual(2);
     // And on time from then on to the end, without starting a decoder again.
     expect(onTime.at(-1)?.seconds).toBeGreaterThan(15.5);
+  });
+});
+
+describe("a frame on its way", () => {
+  it("says how long it waits for which video, until it is drawn", async () => {
+    const { loop, decoder, drawn } = setup(quickCut(3), 5);
+    expect(loop.onItsWay).toBeUndefined();
+    decoder.stall(500);
+    loop.seek(0.5, true);
+    void loop.refresh();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(loop.onItsWay?.seconds).toBe(0.5);
+    expect(loop.onItsWay?.soFar()).toEqual({
+      ms: 400,
+      reads: [{ layer: "clip0", file: "file", standIn: false, ms: 400 }],
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(drawn.at(-1)).toMatchObject({ seconds: 0.5 });
+    expect(loop.onItsWay).toBeUndefined();
+  });
+
+  // What was said while the last one was drawn is heard then, and it is not on its way any more.
+  it("is none until the next one starts", async () => {
+    const { loop, drawn, whileHearing } = setup(quickCut(3), 5);
+    loop.seek(0.5, true);
+    void loop.refresh();
+    await vi.advanceTimersByTimeAsync(1);
+    loop.seek(0.6, false);
+    void loop.refresh();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(drawn.map(({ seconds }) => seconds)).toEqual([0.5, 0.6]);
+    expect(whileHearing).toEqual([undefined, undefined]);
+  });
+
+  it("keeps how long each video took that came, and nothing of one that did not", async () => {
+    let now = 1000;
+    const frame = new PendingFrame(2, { jumps: 0, now: () => now } as unknown as FrameLoop);
+    const video = (layer: string) => ({ layer, file: layer, standIn: false });
+    let come: (picture: string) => void = () => {};
+    const slow = frame.waitFor(video("sky"), new Promise<string>((resolve) => (come = resolve)));
+    now += 4;
+    await frame.waitFor(video("logo"), Promise.resolve("a picture"));
+    await frame.waitFor(video("gone"), Promise.resolve(undefined));
+    await expect(
+      frame.waitFor(video("bad"), Promise.reject(new Error("读不了"))),
+    ).rejects.toThrow();
+    now += 496;
+    expect(frame.soFar()).toEqual({
+      ms: 500,
+      reads: [
+        { ...video("logo"), ms: 0 },
+        { ...video("sky"), ms: 500 },
+      ],
+    });
+    come("a picture");
+    expect(await slow).toBe("a picture");
+    now += 100;
+    expect(frame.videos).toEqual([
+      { ...video("logo"), ms: 0 },
+      { ...video("sky"), ms: 500 },
+    ]);
+    expect(frame.soFar()).toEqual({ ms: 600, reads: frame.videos });
   });
 });
 

@@ -3,6 +3,7 @@ import {
   PlaybackHealth,
   ScreenRate,
   type DrawnFrame,
+  type FrameOnItsWay,
   type PlayedSecond,
   type SceneNow,
 } from "./health.ts";
@@ -13,15 +14,27 @@ const FRAME_MS = 1000 / 30;
 function player({ isOpen = true } = {}) {
   let now = 0;
   const said: PlayedSecond[] = [];
+  /** What a frame waits for that is on its way, and since when. */
+  let onItsWay: { readonly since: number; readonly videos: readonly string[] } | undefined;
   const health = new PlaybackHealth(
     (second) => said.push(second),
     () => now,
+    (): FrameOnItsWay | undefined => {
+      if (!onItsWay) return undefined;
+      const ms = now - onItsWay.since;
+      const reads = onItsWay.videos.map((layer) => ({ layer, file: layer, ms, standIn: false }));
+      return { ms, frameMs: FRAME_MS, reads };
+    },
   );
   if (isOpen) health.opened();
   const run = {};
   return {
     health,
     said,
+    /** A frame that started some time ago does not get there. */
+    waitFor(video: string, waited = 0) {
+      onItsWay = { since: now - waited, videos: [video] };
+    },
     /** Plays frames from one to another. */
     play(
       from: number,
@@ -30,10 +43,12 @@ function player({ isOpen = true } = {}) {
         scene?: (frame: number) => Partial<SceneNow> | undefined;
         drew?: (frame: number) => Partial<DrawnFrame> | undefined;
         screens?: boolean;
+        /** All of it is heard in the same moment, as what was said while a frame was drawn. */
+        atOnce?: boolean;
       } = {},
     ) {
       for (let frame = from; frame <= to; frame += 1) {
-        now += FRAME_MS;
+        if (!each.atOnce) now += FRAME_MS;
         if (each.screens !== false) {
           health.screenFrame(now - FRAME_MS / 2);
           health.screenFrame(now);
@@ -85,9 +100,6 @@ describe("how the preview keeps up while it plays", () => {
     health.startOver();
     play(300, 325, never);
     health.stop();
-    // The frame on its way may still say something.
-    expect(said).toHaveLength(1);
-    health.settle();
     expect(said).toEqual([
       expect.objectContaining({ from: 0, to: 25 / 30, judged: 0, asked: 0 }),
       expect.objectContaining({ from: 10, to: 325 / 30, judged: 0, asked: 0 }),
@@ -110,7 +122,21 @@ describe("how the preview keeps up while it plays", () => {
       [4, true],
       [5, true],
     ]);
-    expect(said[4]).toMatchObject({ asked: 30, drawn: 30, slow: [] });
+    expect(said[5]).toMatchObject({ asked: 30, drawn: 30, slow: [] });
+  });
+
+  it("says nothing either about what was said while that picture was drawn", () => {
+    const { health, said, play } = player({ isOpen: false });
+    const never = { drew: () => undefined };
+    health.startOver();
+    play(0, 40, never);
+    health.opened();
+    // Without a graphics card, the first one of all takes the longest.
+    play(41, 41, { drew: () => ({ ms: 2500, paints: new Map([["blur", 2490]]) }) });
+    play(42, 115, { ...never, atOnce: true, screens: false });
+    expect(said.map(({ judged }) => judged)).toEqual([0, 0, 0]);
+    play(116, 185);
+    expect(said.at(-1)).toMatchObject({ from: 5, asked: 30, drawn: 30, slow: [] });
   });
 
   it("says how many frames were due where the page itself got to ask for fewer", () => {
@@ -126,7 +152,6 @@ describe("how the preview keeps up while it plays", () => {
     long.startOver();
     for (let at = 0; at <= 11; at += 1) long.asked(at / 5, FRAME_MS, []);
     long.stop();
-    long.settle();
     expect(said[1]).toMatchObject({ from: 1, to: 2, due: 30, asked: 5 });
   });
 
@@ -157,6 +182,97 @@ describe("how the preview keeps up while it plays", () => {
     });
     expect(said[2]).toMatchObject({ asked: 30, drawn: 10, scenes: [] });
     expect(said[2]?.slow).toMatchObject([{ kind: "decode", layer: "sky", standIn: false }]);
+  });
+
+  // The frame may never get there, as where somebody moves the playhead.
+  it("names the video that the frame on its way waits for as soon as a second is over", () => {
+    const { health, said, play, waitFor } = player();
+    const never = { drew: () => undefined };
+    health.startOver();
+    play(0, 62);
+    waitFor("sky");
+    play(63, 121, never);
+    expect(said.slice(2)).toMatchObject([
+      { from: 2, to: 3, drawn: 2, slow: [{ kind: "decode", layer: "sky", standIn: false }] },
+      { from: 3, to: 4, drawn: 0, slow: [{ kind: "decode", layer: "sky", standIn: false }] },
+    ]);
+    expect(said[3]?.slow[0]?.ms).toBeCloseTo(59 * FRAME_MS, 0);
+  });
+
+  it.each([
+    ["stops", ({ health }: ReturnType<typeof player>) => health.stop()],
+    ["goes on elsewhere", ({ health }: ReturnType<typeof player>) => health.startOver()],
+    ["stood still for a while", ({ play }: ReturnType<typeof player>) => play(400, 400)],
+  ])("names it for the last moments as well where playing %s", (_, end) => {
+    const played = player();
+    played.health.startOver();
+    played.play(0, 62);
+    played.waitFor("sky");
+    played.play(63, 80, { drew: () => undefined });
+    expect(played.said).toHaveLength(2);
+    end(played);
+    expect(played.said).toHaveLength(3);
+    expect(played.said[2]).toMatchObject({
+      to: 80 / 30,
+      asked: 20,
+      drawn: 2,
+      slow: [{ kind: "decode", layer: "sky" }],
+    });
+  });
+
+  it.each([
+    ["does not blame", "is not late yet", FRAME_MS - 1, 0],
+    ["blames", "is late by now", FRAME_MS, 1],
+  ])("%s a frame that %s", (_, __, waited, blamed) => {
+    const { health, said, play, waitFor } = player();
+    health.startOver();
+    play(0, 80);
+    waitFor("sky", waited);
+    health.stop();
+    expect(said.at(-1)).toMatchObject({ from: 2, drawn: 20 });
+    expect(said.at(-1)?.slow).toHaveLength(blamed);
+  });
+
+  it("names what was drawn while time went on unheard, also for all of the seconds in between", () => {
+    const { health, said, play, waitFor } = player();
+    health.startOver();
+    play(0, 45);
+    // Without a graphics card a frame can take seconds to draw, and nothing is heard meanwhile.
+    const late = { ms: 2200, decodeMs: 60, paints: new Map([["blur", 2100]]) };
+    play(46, 46, { drew: () => late });
+    play(47, 112, { drew: () => undefined, atOnce: true, screens: false });
+    // The next one waits for a video as it stops, which is not what took the time.
+    waitFor("sky", 100);
+    health.stop();
+    const slow = [{ kind: "draw", layer: "blur" }];
+    expect(said.slice(1)).toMatchObject([
+      { from: 1, slow, drawsLate: true },
+      { from: 2, drawn: 0, slow, drawsLate: true },
+      { from: 3, drawn: 0, slow, drawsLate: true },
+    ]);
+    expect(said.slice(1).map((second) => second.slow.length)).toEqual([1, 1, 1]);
+  });
+
+  // Time goes on while a frame waits, and what is asked for meanwhile is heard.
+  it("does not blame a video that came late for the second after that", () => {
+    const { health, said, play } = player();
+    health.startOver();
+    play(0, 59);
+    const sky = { layer: "sky", file: "sky", ms: 890, standIn: false };
+    play(60, 60, { drew: () => ({ ms: 900, decodeMs: 890, reads: [sky] }) });
+    play(61, 91);
+    expect(said.slice(1).map(({ slow }) => slow.length)).toEqual([1, 0]);
+  });
+
+  it("does not blame a late frame for what is asked for once the next one started", () => {
+    const { health, said, play, waitFor } = player();
+    health.startOver();
+    play(0, 44);
+    play(45, 45, { drew: () => ({ ms: 900, decodeMs: 5, paints: new Map([["blur", 890]]) }) });
+    waitFor("sky");
+    play(46, 91, { drew: () => undefined });
+    expect(said[1]?.slow.map(({ layer }) => layer)).toEqual(["blur", "sky"]);
+    expect(said[2]?.slow.map(({ layer }) => layer)).toEqual(["sky"]);
   });
 
   it("says when drawing alone would be late as well, whatever took longer", () => {

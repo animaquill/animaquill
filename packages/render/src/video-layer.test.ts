@@ -50,7 +50,8 @@ function compositor() {
   };
 }
 
-const frameAt = (seconds: number) => new PendingFrame(seconds, { jumps: 0 } as FrameLoop);
+const frameAt = (seconds: number) =>
+  new PendingFrame(seconds, { jumps: 0, now: () => 0 } as unknown as FrameLoop);
 
 describe("the frame of a video layer", () => {
   it("is read from the file the id reads", async () => {

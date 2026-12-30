@@ -79,7 +79,7 @@ export interface SceneNow {
   readonly pictures: number;
 }
 
-/** A frame asked for while playing that was drawn, or given up on. */
+/** A frame that was drawn. */
 export interface DrawnFrame {
   readonly ms: number;
   readonly decodeMs: number;
@@ -90,6 +90,9 @@ export interface DrawnFrame {
   /** How long drawing each clip took. */
   readonly paints: ReadonlyMap<string, number>;
 }
+
+/** One that is not drawn yet, with what it waited for so far. */
+export type FrameOnItsWay = Pick<DrawnFrame, "ms" | "frameMs" | "reads">;
 
 export const HEALTH_RULES = {
   /** The first moment of playing says how it starts. */
@@ -106,6 +109,8 @@ export const HEALTH_RULES = {
 
 /** A moment that floats put just before a second is in that second. */
 const TINY = 1e-6;
+/** What was drawn of a frame that is not drawn yet. */
+const NOTHING: DrawnFrame["paints"] = new Map();
 
 /**
  * How many frames a second the screen shows, by when they came. The shortest times between two are
@@ -177,6 +182,8 @@ const cellAt = (seconds: number): Cell => ({
   scenes: new Map(),
 });
 
+const drawOverMs = ({ ms, decodeMs, frameMs }: DrawnFrame): number => ms - decodeMs - frameMs;
+
 function resultOf(cell: Cell): PlayedSecond {
   const { from, to } = cell;
   if (cell.spoiled || cell.judged < HEALTH_RULES.leastSeconds - TINY) {
@@ -207,24 +214,42 @@ function resultOf(cell: Cell): PlayedSecond {
   };
 }
 
-/** Puts together what `PlayedSecond` says. Whoever feeds this leaves out all but normal speed. */
+/**
+ * Puts together what `PlayedSecond` says. Whoever feeds this leaves out all but normal speed.
+ *
+ * A second is told as soon as it is over, with what is known by then of the frame on its way. That one
+ * may never get drawn, as where somebody moves the playhead, and then nobody would say what held it
+ * back. And told later, a second would be taken for how it plays by then, when a proxy may have taken
+ * the place of the video.
+ */
 export class PlaybackHealth {
   readonly #tell: (second: PlayedSecond) => void;
   readonly #now: () => number;
+  readonly #onItsWay: () => FrameOnItsWay | undefined;
   readonly #screen = new ScreenRate();
   #isOpen = false;
   /** When playing started, or the playhead was moved last. Undefined while nothing plays. */
   #since: number | undefined;
   #last: { readonly seconds: number; readonly scenes: ReadonlyMap<string, SceneNow> } | undefined;
   #cell: Cell | undefined;
-  /** Seconds that are over, while the frame that was on its way then may still say why it is late. */
-  #over: Cell[] = [];
-  /** A frame that was asked for is not done yet, which may say why the last second is late. */
-  #waiting = false;
+  /**
+   * The last frame, where drawing it took too long, until the next one starts. Nothing is heard while
+   * a frame is drawn, so all that is heard right after it had to wait for it.
+   */
+  #slowPaint: DrawnFrame | undefined;
 
-  constructor(tell: (second: PlayedSecond) => void, now: () => number = () => performance.now()) {
+  /**
+   * `onItsWay` is the frame that is not drawn yet, if there is one. It may be from before playing
+   * started, or before somebody moved the playhead: nothing else gets to the screen until it is done.
+   */
+  constructor(
+    tell: (second: PlayedSecond) => void,
+    now: () => number = () => performance.now(),
+    onItsWay: () => FrameOnItsWay | undefined = () => undefined,
+  ) {
     this.#tell = tell;
     this.#now = now;
+    this.#onItsWay = onItsWay;
   }
 
   /** Whether this page showed a first whole picture. */
@@ -234,35 +259,29 @@ export class PlaybackHealth {
 
   /**
    * The first picture with everything on it is there. Before that, all that plays is only opening,
-   * which can take seconds: as in a page that takes the place of one while it plays. What comes to
-   * the rest of this second is still part of that.
+   * which can take seconds: as in a page that takes the place of one while it plays. So this is when
+   * playing starts there.
    */
   opened(): void {
     this.#isOpen = true;
-    this.spoil();
+    if (this.#since !== undefined) this.#since = this.#now();
   }
 
   /** Playing starts, or the playhead was moved while playing. */
   startOver(): void {
     this.#close();
-    this.#flush();
+    this.#slowPaint = undefined;
     this.#since = this.#now();
     this.#last = undefined;
   }
 
-  /** Playing stopped. A frame still on its way has its say yet, see `settle`. */
+  /** Playing stopped. */
   stop(): void {
     this.#close();
-    if (!this.#waiting) this.#flush();
+    this.#slowPaint = undefined;
     this.#since = undefined;
     this.#last = undefined;
     this.#screen.pause();
-  }
-
-  /** Whatever was on its way while playing is done. */
-  settle(): void {
-    this.#waiting = false;
-    this.#flush();
   }
 
   /** What plays changed, so that this second is neither how it was nor how it is. */
@@ -280,19 +299,19 @@ export class PlaybackHealth {
   asked(seconds: number, frameMs: number, scenes: readonly SceneNow[]): void {
     const since = this.#since;
     if (since === undefined) return;
+    // The next frame only starts once all that waited for this one has been heard.
+    if (this.#slowPaint && this.#onItsWay()) this.#slowPaint = undefined;
     const last = this.#last;
     if (last && seconds <= last.seconds) return;
-    const wasWaiting = this.#waiting;
-    this.#waiting = true;
     this.#last = { seconds, scenes: new Map(scenes.map((scene) => [scene.layer, scene])) };
     if (!last) return;
     const passed = seconds - last.seconds;
     if (passed > HEALTH_RULES.gapSeconds) {
-      this.#skip(seconds, passed, wasWaiting);
+      this.#skip(seconds, passed);
       return;
     }
     if (this.#cell && this.#cell.index !== Math.floor(last.seconds + TINY)) this.#close();
-    const cell = (this.#cell ??= cellAt(last.seconds));
+    const cell = (this.#cell ??= this.#open(last.seconds));
     cell.to = seconds;
     if (!this.#isOpen || this.#now() - since < HEALTH_RULES.warmMs) return;
     cell.judged += passed;
@@ -319,10 +338,8 @@ export class PlaybackHealth {
   }
 
   /** The editor stood still while time went on to here: none of what is in between played. */
-  #skip(seconds: number, passed: number, isWaiting: boolean): void {
+  #skip(seconds: number, passed: number): void {
     this.#close();
-    // The frame of here is late for the way it had to come, and not for what played before.
-    if (!isWaiting) this.#flush();
     if (passed * 1000 >= HEALTH_RULES.warmMs) {
       // As when somebody moved the playhead.
       this.#since = this.#now();
@@ -332,19 +349,24 @@ export class PlaybackHealth {
     this.#cell.spoiled = true;
   }
 
-  /** A frame asked for while playing is done. */
+  /** A frame is drawn, whenever it was asked for. */
   drew(frame: DrawnFrame): void {
-    const cells = this.#cell ? [...this.#over, this.#cell] : this.#over;
-    for (const cell of cells) {
-      cell.drawOverMs += frame.ms - frame.decodeMs - frame.frameMs;
-      if (frame.ms >= frame.frameMs) this.#blame(cell, frame);
-    }
-    if (frame.newPlace && this.#cell && this.#cell.asked > 0) this.#cell.drawn += 1;
-    this.settle();
+    const cell = this.#cell;
+    if (cell) this.#count(cell, frame);
+    if (cell && frame.newPlace && cell.asked > 0) cell.drawn += 1;
+    this.#slowPaint = drawOverMs(frame) > 0 ? frame : undefined;
+  }
+
+  #count(cell: Cell, frame: DrawnFrame): void {
+    cell.drawOverMs += drawOverMs(frame);
+    if (frame.ms >= frame.frameMs) this.#blame(cell, frame);
   }
 
   /** Whichever took longer of waiting and drawing is what made it late. */
-  #blame(cell: Cell, { ms, decodeMs, reads, paints }: DrawnFrame): void {
+  #blame(
+    cell: Cell,
+    { ms, decodeMs, reads, paints }: Pick<DrawnFrame, "ms" | "decodeMs" | "reads" | "paints">,
+  ): void {
     const add = (slow: SlowLayer) => {
       const key = `${slow.kind}\n${slow.standIn ?? ""}\n${slow.layer ?? ""}`;
       cell.blame.set(key, { ...slow, ms: slow.ms + (cell.blame.get(key)?.ms ?? 0) });
@@ -362,14 +384,21 @@ export class PlaybackHealth {
     add({ kind: "draw", ...(isOne && { layer: slowest[0] }), ms: drawMs });
   }
 
-  #close(): void {
-    if (this.#cell && this.#cell.to > this.#cell.from) this.#over.push(this.#cell);
-    this.#cell = undefined;
+  #open(seconds: number): Cell {
+    const cell = cellAt(seconds);
+    if (this.#slowPaint) this.#count(cell, this.#slowPaint);
+    return cell;
   }
 
-  #flush(): void {
-    const over = this.#over;
-    this.#over = [];
-    for (const cell of over) this.#tell(resultOf(cell));
+  /** The second is over, or what played of it. */
+  #close(): void {
+    const cell = this.#cell;
+    this.#cell = undefined;
+    if (!cell || cell.to <= cell.from) return;
+    const frame = this.#onItsWay();
+    if (frame && frame.ms >= frame.frameMs) {
+      this.#blame(cell, { ...frame, decodeMs: frame.ms, paints: NOTHING });
+    }
+    this.#tell(resultOf(cell));
   }
 }

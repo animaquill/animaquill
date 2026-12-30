@@ -97,6 +97,54 @@ async function quality(page: Page, name: string) {
   await page.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
 }
 
+/**
+ * The decoder of the preview takes so long for each frame of a large video, as on a computer that 4K
+ * is too much for, and no time for those of a proxy, which are no wider than `proxyWidth`. See
+ * `holdDecoder` for one that gives nothing at all.
+ */
+const slowDecoder = (page: Page, frameMs: number, proxyWidth = 400) =>
+  page.addInitScript(
+    ({ each, small }) => {
+      if (window === window.top || typeof VideoDecoder === "undefined") return;
+      const Real = VideoDecoder;
+      window.VideoDecoder = class extends Real {
+        constructor(init: VideoDecoderInit) {
+          let line: Promise<unknown> = Promise.resolve();
+          super({
+            ...init,
+            output: (decoded) => {
+              const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+              const isHeld = () => document.documentElement.hasAttribute("data-held");
+              line = line
+                .then(async () => {
+                  if (decoded.codedWidth <= small) return;
+                  if (each > 0) await pause(each);
+                  while (isHeld() && this.state !== "closed") await pause(20);
+                })
+                .then(() => {
+                  if (this.state === "closed") decoded.close();
+                  else init.output(decoded);
+                });
+            },
+          });
+          Object.assign(this, { aqLine: () => line });
+        }
+
+        override async flush() {
+          await super.flush();
+          await (this as unknown as { aqLine: () => Promise<unknown> }).aqLine();
+        }
+      };
+    },
+    { each: frameMs, small: proxyWidth },
+  );
+
+/** After `slowDecoder`: the preview gets nothing more of a large video, until it is let go. */
+async function holdDecoder(page: Page, isHeld: boolean) {
+  const frame = await findCompositor(page);
+  await frame?.evaluate((on) => document.documentElement.toggleAttribute("data-held", on), isHeld);
+}
+
 const proxyPath = (disk: string, hash: string) => join(disk, PROXY_FOLDER, proxyName(hash, SPEC));
 const inFolder = (disk: string) =>
   existsSync(join(disk, PROXY_FOLDER)) ? readdirSync(join(disk, PROXY_FOLDER)).toSorted() : [];
@@ -295,35 +343,7 @@ test.describe("the proxy of a large video", () => {
   test("ends what the ruler shows of a video that is too large to decode in time", async ({
     page,
   }) => {
-    // The decoder of the preview takes 40 milliseconds for each frame of a large video, as on a
-    // computer that 4K is too much for, and no time for those of the proxy.
-    await page.addInitScript(() => {
-      if (window === window.top || typeof VideoDecoder === "undefined") return;
-      const Real = VideoDecoder;
-      window.VideoDecoder = class extends Real {
-        constructor(init: VideoDecoderInit) {
-          let line: Promise<unknown> = Promise.resolve();
-          super({
-            ...init,
-            output: (decoded) => {
-              const ms = decoded.codedWidth > 400 ? 40 : 0;
-              line = line
-                .then(() => (ms > 0 ? new Promise((done) => setTimeout(done, ms)) : undefined))
-                .then(() => {
-                  if (this.state === "closed") decoded.close();
-                  else init.output(decoded);
-                });
-            },
-          });
-          Object.assign(this, { aqLine: () => line });
-        }
-
-        override async flush() {
-          await super.flush();
-          await (this as unknown as { aqLine: () => Promise<unknown> }).aqLine();
-        }
-      };
-    });
+    await slowDecoder(page, 40);
     const { disk, hash } = projectWith(await encodeIn(page, VIDEO, 360), {
       seconds: 6,
       format: FORMAT,
@@ -364,6 +384,108 @@ test.describe("the proxy of a large video", () => {
       expect((await shown(page)).standIns).toBe("1");
       await expect(bar).toHaveCount(0, { timeout: 2000 });
     }).toPass({ timeout: 60_000 });
+  });
+
+  for (const [what, waits, stops] of [
+    ["stops and goes elsewhere", true, true],
+    ["goes elsewhere while it plays", true, false],
+    ["does not wait for the picture of there to play", false, true],
+  ] as const) {
+    test(`is offered for all that plays badly where somebody ${what}`, async ({ page }) => {
+      await slowDecoder(page, 0);
+      const shape = { ...VIDEO, fps: 10 };
+      const { disk, hash } = projectWith(await encodeIn(page, shape, 60), {
+        seconds: 6,
+        format: FORMAT,
+        shape,
+      });
+      await openProject(page, disk);
+      await expect.poll(() => kindIn(page, hash)).toBe("none");
+      // The automatic one goes down meanwhile, and a second in which it does says nothing.
+      await quality(page, "1/2");
+      const preview = content(page, "preview");
+      const pause = preview.getByRole("button", { name: "暂停", exact: true });
+      const lines = content(page, "timeline")
+        .getByRole("group", { name: "播放得不好的地方" })
+        .getByRole("button");
+      await expect(async () => {
+        await holdDecoder(page, false);
+        await goTo(page, "0:00/05");
+        await expect.poll(async () => (await shown(page)).index).toBe(1);
+        await holdDecoder(page, true);
+        if (!waits) await goTo(page, "0:01/00");
+        await preview.getByRole("button", { name: "播放", exact: true }).click();
+        // Until more than half of a second is over: nothing is said of less.
+        await page.waitForTimeout(3500);
+        // On a busy computer it may have got to the end by itself, and then it plays again.
+        if (stops) await pause.click({ timeout: 1000 });
+        await goTo(page, "0:00/10");
+        if (!stops) await pause.click({ timeout: 1000 });
+        // Seconds in which the page stood still say nothing, which may be all on a busy computer.
+        await expect(lines.first()).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 60_000 });
+      const words = page.getByRole("dialog", { name: /^掉帧/ });
+      for (const line of await lines.all()) {
+        await line.press("Enter");
+        await expect(words.getByText("数字.mp4 解码跟不上")).toBeVisible();
+        await expect(words.getByRole("button")).toHaveText(["生成代理"]);
+        await page.keyboard.press("Escape");
+        await expect(words).toHaveCount(0);
+      }
+    });
+  }
+
+  test("leaves nothing on the ruler where somebody turns to it while the video plays", async ({
+    page,
+  }) => {
+    // Where the playhead is as the preview hears of the other file.
+    await page.addInitScript(() => {
+      let at = 0;
+      addEventListener("message", ({ data }) => {
+        if (data?.type === "seek") at = data.seconds;
+        if (data?.type === "file" && data.standIn)
+          document.documentElement.dataset["turnedAt"] = String(at);
+      });
+    });
+    await slowDecoder(page, 0, 800);
+    // Half of this is more than the preview has room for, so only the file changes with the quality.
+    const format = { ...FORMAT, width: 1600, height: 900 };
+    const shape = { width: 1920, height: 1080, fps: 10 };
+    const { disk, hash } = projectWith(await encodeIn(page, shape, 60, { codec: "avc1.640028" }), {
+      seconds: 6,
+      format,
+      shape,
+    });
+    await openProject(page, disk);
+    await expect.poll(() => kindIn(page, hash)).toBe("none");
+    await askForProxy(page);
+    await expect.poll(() => kindIn(page, hash), { timeout: 60_000 }).toBe("ready");
+    const preview = content(page, "preview");
+    const play = preview.getByRole("button", { name: "播放", exact: true });
+    const time = page.getByRole("contentinfo").getByRole("button", { name: "当前时间和总时长" });
+    let turnedAt = 0;
+    await expect(async () => {
+      await holdDecoder(page, false);
+      await quality(page, "全分辨率");
+      await goTo(page, "0:00/05");
+      await expect.poll(() => shown(page)).toMatchObject({ index: 1, standIns: "0" });
+      await holdDecoder(page, true);
+      await play.click();
+      await preview.getByRole("button", { name: "预览画质" }).click();
+      await expect
+        .poll(() => time.innerText(), { intervals: [50], timeout: 5000 })
+        .toMatch(/^0:02\/(0[7-9]|1\d)/);
+      await page.getByRole("radio", { name: /^1\/2/ }).click();
+      await expect(play).toBeVisible({ timeout: 10_000 });
+      const frame = await findCompositor(page);
+      turnedAt = Number(await frame?.evaluate(() => document.documentElement.dataset["turnedAt"]));
+      // Nothing got to the screen for so much of that second that it would show.
+      expect(turnedAt % 1).toBeGreaterThan(0.25);
+    }).toPass({ timeout: 90_000 });
+    // On a computer that is busy with other tests even the proxy is late, and that is said of it.
+    const ofThen = new RegExp(`^掉帧 · 0:0${Math.floor(turnedAt)}`);
+    const bar = content(page, "timeline").getByRole("group", { name: "播放得不好的地方" });
+    await expect(bar.getByRole("button", { name: ofThen })).toHaveCount(0);
   });
 
   test("is offered also when one frame takes longer than playing lasts, as on a busy computer", async ({
