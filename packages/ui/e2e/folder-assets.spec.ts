@@ -24,7 +24,16 @@ import type { Page } from "@playwright/test";
 import { dialog, drop, footer, openDropped, projectOnDisk, put, text } from "./folder-support.ts";
 import { png } from "./property-helpers.ts";
 import { canCapture, pixelsOf, projectFolder } from "./scene-support.ts";
-import { content, expect, findCompositor, resourcesIn, tab, test, showTab } from "./support.ts";
+import {
+  content,
+  expect,
+  findCompositor,
+  needsDevPage,
+  resourcesIn,
+  showTab,
+  tab,
+  test,
+} from "./support.ts";
 
 test.use({
   folders: true,
@@ -384,6 +393,70 @@ test.describe("the small picture of a scene on the timeline, in a project folder
     putFile(disk, "assets/pic.png", picture);
     await toTheFront(page);
     await expect.poll(() => isAllOf(page, RED_ONE), { timeout: 30_000 }).toBe(true);
+    await page.reload();
+    await expect.poll(() => isAllOf(page, RED_ONE), { timeout: 30_000 }).toBe(true);
+  });
+
+  test("has the image it is of, also when people undid and redid it while it was drawn", async ({
+    page,
+    devPage,
+  }) => {
+    test.skip(!devPage, needsDevPage("window.aqExecute"));
+    test.setTimeout(120_000);
+    const html = `<!doctype html><style>
+      html, body { margin: 0; height: 100%; background: rgb(${BLUE_ONE.join(" ")}) }
+      img { width: 100%; height: 100% }
+    </style><img><script>document.querySelector("img").src = aq.asset("pic")</script>`;
+    const disk = projectFolder({ a: { "index.html": html } }, [{ duration: "5" }]);
+    mkdirSync(join(disk, "assets"), { recursive: true });
+    const [first, second] = [
+      ["first.png", [32, 160, 32]] as const,
+      ["second.png", RED_ONE] as const,
+    ].map(([name, color]) => {
+      const path = `assets/${name}`;
+      writeFileSync(join(disk, path), Buffer.from(png(64, 36, () => [...color])));
+      return { path, hash: hashOf(join(disk, path)) };
+    }) as [{ path: string; hash: string }, { path: string; hash: string }];
+    const pic = { kind: "image", ...first, info: { width: 64, height: 36 } };
+    put(disk, "assets.json", JSON.stringify({ assets: { pic } }));
+    await openDropped(page, disk);
+    await expect
+      .poll(() => pixelsOf(page, [32, 160, 32]), { timeout: 30_000 })
+      .toBeGreaterThan(500);
+
+    // Back to the first one as soon as the small picture gets its compositor, which has yet to ask
+    // for its files, and to the second one again once that is done.
+    await page.evaluate(
+      ([one, other]) => {
+        const editor = window as unknown as {
+          aqExecute(call: unknown): { readonly ok: boolean };
+          undone: number;
+        };
+        const use = (changes: unknown) => {
+          const params = { asset: "pic", changes };
+          if (!editor.aqExecute({ type: "asset.update", params }).ok) throw new Error("Refused");
+        };
+        const isDrawn = () => document.querySelector('iframe[data-compositor="clips"]') !== null;
+        editor.undone = 0;
+        const observer = new MutationObserver(() => {
+          if (editor.undone === 0 && isDrawn()) {
+            editor.undone = 1;
+            use(one);
+          } else if (editor.undone === 1 && !isDrawn()) {
+            editor.undone = 2;
+            observer.disconnect();
+            use(other);
+          }
+        });
+        observer.observe(document, { childList: true, subtree: true });
+        use(other);
+      },
+      [first, second] as const,
+    );
+    const undone = () => page.evaluate(() => (window as unknown as { undone: number }).undone);
+    await expect.poll(undone, { timeout: 30_000 }).toBe(2);
+    await expect.poll(() => isAllOf(page, RED_ONE), { timeout: 30_000 }).toBe(true);
+    await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
     await page.reload();
     await expect.poll(() => isAllOf(page, RED_ONE), { timeout: 30_000 }).toBe(true);
   });

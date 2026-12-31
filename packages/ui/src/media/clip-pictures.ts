@@ -37,7 +37,9 @@ import { Emitter } from "../workbench/emitter.ts";
  * A key says which files a scene is drawn from, not whether they were there and could be read. So a
  * picture without one of them shows, as in the preview, but is not kept, and is made again once the
  * file comes. One whose files changed while it was drawn is not even shown: the scene may have had
- * one that it could not read any more, and nothing else would tell.
+ * one that it could not read any more, and nothing else would tell. The compositor is given the very
+ * files that this looks at. Were it to get its own, the project may have changed since, and with it
+ * where a file is: this would find all of them there, and the compositor draw without one.
  *
  * A scene that hangs costs the page the origin it ran on, see `OriginPool`, and there are few for
  * the preview, exports and AI. Pictures on clips are only a help, so they cost one at most: they all
@@ -104,15 +106,20 @@ export interface ClipPicturesOptions {
   };
   /** The timeline on screen, by id. */
   readonly timeline: () => string | undefined;
-  /** What this browser keeps of the open project, and the files of its assets. */
-  readonly media: (store: ProjectStore) => Pick<MediaStore, "get" | "put">;
+  /**
+   * What this browser keeps of the open project, and the files of its assets: those that `state`
+   * has, where it is given, and else those of the project as it is now.
+   */
+  readonly media: (store: ProjectStore, state?: ProjectState) => Pick<MediaStore, "get" | "put">;
   /**
    * A compositor of its own that nobody sees, for the project as it is in `state`, with one origin
-   * for scenes, see `pictureOrigin`. It calls `hung` when that is lost. Nothing when there is none.
+   * for scenes, see `pictureOrigin`. It takes files from `files` and nowhere else, however often it
+   * asks for one, and calls `hung` when the origin is lost. Nothing when there is none.
    */
   readonly compositor: (
     state: ProjectState,
     plan: RenderPlan,
+    files: (hash: string) => Promise<Blob | undefined>,
     hung: () => void,
   ) => ScenePictures | undefined;
   /** People need the computer, or scenes may not run or draw now: nothing is rendered meanwhile. */
@@ -272,13 +279,18 @@ class Recent {
     return strip;
   }
 
-  set(key: string, strip: ClipStrip): void {
+  /** Whether it took the place of another one, which whoever shows that has to hear of at once. */
+  set(key: string, strip: ClipStrip): boolean {
+    const before = this.#strips.get(key);
+    const isAnother = before !== undefined && before.image !== strip.image;
+    if (isAnother) before.image.close();
     this.#strips.set(key, strip);
-    if (this.#strips.size <= KEPT) return;
+    if (this.#strips.size <= KEPT) return isAnother;
     const [oldest] = this.#strips.keys();
-    if (oldest === undefined) return;
+    if (oldest === undefined) return isAnother;
     this.#strips.get(oldest)?.image.close();
     this.#strips.delete(oldest);
+    return isAnother;
   }
 
   clear(): void {
@@ -476,21 +488,22 @@ export class ClipPictures {
 
   #imageOf(clip: ClipState): ClipStrip | undefined {
     const store = this.#store;
+    const state = store?.getState();
     const { media } = clip.source as { media?: { asset?: string } };
-    const hash =
-      media?.asset === undefined ? undefined : store?.getState().assets?.[media.asset]?.hash;
-    if (!store || hash === undefined) return undefined;
+    const hash = media?.asset === undefined ? undefined : state?.assets?.[media.asset]?.hash;
+    if (!store || !state || hash === undefined) return undefined;
     if (!this.#images.has(hash)) {
       this.#images.set(hash, undefined);
-      this.#imageQueue = this.#imageQueue.then(() => this.#loadImage(store, hash));
+      this.#imageQueue = this.#imageQueue.then(() => this.#loadImage(store, state, hash));
     }
     return this.#images.get(hash);
   }
 
-  async #loadImage(store: ProjectStore, hash: string): Promise<void> {
+  /** Of the project as it was when this was asked for: its turn may only come after a change. */
+  async #loadImage(store: ProjectStore, state: ProjectState, hash: string): Promise<void> {
     if (store !== this.#store) return;
     try {
-      const file = await this.#options.media(store).get(hash);
+      const file = await this.#options.media(store, state).get(hash);
       const image = file && (await (this.#options.shrink ?? shrinkImage)(file, PICTURE_HEIGHT));
       if (!image) return;
       if (store !== this.#store) {
@@ -625,7 +638,8 @@ export class ClipPictures {
       }
     } finally {
       this.#running = undefined;
-      if (this.#waiting.size > 0 && store === this.#store && !this.#options.isBusy()) this.#soon();
+      // Also for another project, which could not begin while this ran: what waits is of that one.
+      if (this.#waiting.size > 0 && !this.#options.isBusy()) this.#soon();
     }
   }
 
@@ -667,10 +681,12 @@ export class ClipPictures {
         this.#shown.has(id) && key === undefined ? undefined : await this.#read(store, id);
       if (store !== this.#store) return new Map();
       if (kept && (key === undefined || kept.key === key || !this.#shown.has(id))) {
-        this.#made.set(kept.key, kept.strip);
+        const isAnother = this.#made.set(kept.key, kept.strip);
         this.#lacking.delete(kept.key);
         this.#shown.set(id, kept.key);
         found = true;
+        // What shows the one before may not draw it again, and the next clip takes a moment.
+        if (isAnother) this.#emitter.emit();
         if (key === undefined || kept.key === key) continue;
       } else kept?.strip.image.close();
       if (subject && this.#isLeftOut(subject.layer)) {
@@ -693,9 +709,7 @@ export class ClipPictures {
     const left = new Map(batch);
     for (const [key, { subject, ids }] of batch) {
       running.came.clear();
-      // Before the compositor asks for them: these going bad has to tell that its own did, and a
-      // newer file than the one it has would not.
-      const files = await this.#filesOf(store, subject.layer);
+      const files = await this.#filesOf(store, subject);
       if (store !== this.#store) return;
       // Asked after that, as people may have gone on meanwhile.
       if (this.#hung || !this.#isStill(state) || this.#options.isBusy()) break;
@@ -707,21 +721,20 @@ export class ClipPictures {
     for (const { ids } of left.values()) for (const id of ids) this.#again(id);
   }
 
-  /** The files a scene is drawn from, as they are now. */
-  async #filesOf(store: ProjectStore, { source }: RenderLayer): Promise<SceneFiles> {
+  /** The files a scene is drawn from in that state of the project, as they are now. */
+  async #filesOf(store: ProjectStore, { state, layer }: Subject): Promise<SceneFiles> {
+    const { source } = layer;
     // A clip can show something else by now.
-    if (source.kind !== "scene") return { all: [], here: [], missing: [] };
+    if (source.kind !== "scene") return { all: [], here: new Map(), missing: [] };
     const all = [...new Set(filesOfScene(source))];
     const assets = new Set(source.assets.map(({ file }) => file));
-    const here: Blob[] = [];
+    const here = new Map<string, Blob>();
+    const media = this.#options.media(store, state);
     const missing: string[] = [];
     await Promise.all(
       all.map(async (hash) => {
-        const file = await this.#options
-          .media(store)
-          .get(hash)
-          .catch(() => undefined);
-        if (file && (await canRead(file))) here.push(file);
+        const file = await media.get(hash).catch(() => undefined);
+        if (file && (await canRead(file))) here.set(hash, file);
         // A font that is not there comes from the editor, or there is no picture at all.
         else if (file || assets.has(hash)) missing.push(hash);
       }),
@@ -749,7 +762,15 @@ export class ClipPictures {
     const { store } = running;
     const sheet = sheetOf(plan, layer);
     this.#options.starting?.(sceneOf(layer));
-    const compositor = this.#options.compositor(state, sheet.plan, () => (this.#hung = true));
+    const compositor = this.#options.compositor(
+      state,
+      sheet.plan,
+      async (hash) =>
+        files.all.includes(hash)
+          ? files.here.get(hash)
+          : this.#options.media(store, state).get(hash),
+      () => (this.#hung = true),
+    );
     if (!compositor) {
       this.#hung = true;
       return true;
@@ -772,7 +793,7 @@ export class ClipPictures {
         from: layer.offset,
       };
       const decoded = await (this.#options.decode ?? createImageBitmap)(image);
-      const isSame = await canReadAll(files.here);
+      const isSame = await canReadAll([...files.here.values()]);
       if (store !== this.#store) {
         decoded.close();
         return true;
@@ -783,8 +804,7 @@ export class ClipPictures {
         this.#redo(ids);
         return true;
       }
-      // The one that was drawn without a file that is there now.
-      this.#made.get(key)?.image.close();
+      // It may take the place of one that was drawn without a file that is there now.
       this.#made.set(key, { ...strip, image: decoded, gap: SHEET_GAP });
       const { missing } = files;
       if (missing.length > 0) this.#lacking.set(key, { files: missing, came: false });
@@ -802,7 +822,7 @@ export class ClipPictures {
       if (running.stopped) return false;
       const { reason } = failureOf(error);
       if (reason !== "graphics-lost" && reason !== "compositor") {
-        const isSame = await canReadAll(files.here);
+        const isSame = await canReadAll([...files.here.values()]);
         if (store !== this.#store) return true;
         // It may have failed for want of what is there now.
         if (!isSame || hasCome()) {
@@ -891,8 +911,8 @@ interface Running {
 /** What a scene is drawn from, by hash, as it was right before. */
 interface SceneFiles {
   readonly all: readonly string[];
-  /** Those that could be read. */
-  readonly here: readonly Blob[];
+  /** Those that could be read, by hash: the compositor gets these very ones. */
+  readonly here: ReadonlyMap<string, Blob>;
   /** Those that a picture goes without. */
   readonly missing: readonly string[];
 }

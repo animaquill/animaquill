@@ -3424,8 +3424,12 @@ export class Workbench {
     const pictures = new ClipPictures({
       session: this.session,
       timeline: () => this.timeline.model?.id,
-      media: (store) => this.projects.media(projectKeyOf(store)),
-      compositor: (state, plan, hung) => {
+      media: (store, state) => {
+        const key = projectKeyOf(store);
+        const folder = state && this.projectFolders?.mediaFor(key, undefined, () => state.assets);
+        return folder ?? this.projects.media(key);
+      },
+      compositor: (state, plan, files, hung) => {
         const key = this.session.getSnapshot().key ?? "";
         const options = withoutHung(this.preview, exportCompositorOptions(this, state, key, plan));
         const origin = pictureOrigin(this.sceneOrigins, this.preview.retiredOrigins);
@@ -3433,6 +3437,7 @@ export class Workbench {
         return new ExportCompositor({
           ...options,
           setup: { ...options.setup, origins: [origin] },
+          media: files,
           onRetired: (retired) => {
             options.onRetired?.(retired);
             hung();
