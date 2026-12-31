@@ -107,6 +107,20 @@ function projectWithLogo(): ProjectStore {
 }
 const LOGO = "sha256-logo";
 
+/** The same, with a clip of that image by itself. */
+function projectWithImage(): ProjectStore {
+  const store = projectWithLogo();
+  runOn(store, "clip.add", {
+    timeline: "main",
+    track: videoTrackOf(store),
+    id: "still",
+    start: "20",
+    duration: "4",
+    source: { kind: "image", media: { asset: "logo" } },
+  });
+  return store;
+}
+
 /** One scene, with a font of the project. */
 function projectWithFont(): ProjectStore {
   const store = projectWithScenes(1);
@@ -1249,15 +1263,7 @@ describe("the pictures of scenes", () => {
     });
 
     it("and an image by itself once, also where its file comes before its turn", async () => {
-      const store = projectWithLogo();
-      runOn(store, "clip.add", {
-        timeline: "main",
-        track: videoTrackOf(store),
-        id: "still",
-        start: "20",
-        duration: "4",
-        source: { kind: "image", media: { asset: "logo" } },
-      });
+      const store = projectWithImage();
       const { pictures, files, reads } = setup(store);
       const ask = () => pictures.stripOf(clipOf(store, "still"))?.image;
       const shown: (ImageBitmap | undefined)[] = [];
@@ -1272,16 +1278,8 @@ describe("the pictures of scenes", () => {
     });
 
     it("and so has an image by itself, whose turn comes after people undid it", async () => {
-      const store = projectWithLogo();
+      const store = projectWithImage();
       const { media, use } = await logosInFolder(store);
-      runOn(store, "clip.add", {
-        timeline: "main",
-        track: videoTrackOf(store),
-        id: "still",
-        start: "20",
-        duration: "4",
-        source: { kind: "image", media: { asset: "logo" } },
-      });
       await use("b");
       const { pictures } = setup(store, undefined, media);
       const ask = () => pictures.stripOf(clipOf(store, "still"));
@@ -1415,6 +1413,30 @@ describe("the pictures of scenes", () => {
       expect(plans).toHaveLength(before + 2);
     },
   );
+
+  it("do not wait either for an image of the project before that is still being read", async () => {
+    const store = projectWithImage();
+    const { pictures, state, files, goTo } = setup(store);
+    files.set(LOGO, new Blob(["logo"]));
+    const slow = Promise.withResolvers<void>();
+    state.reading = () => slow.promise;
+    pictures.stripOf(clipOf(store, "still"));
+    await settle();
+
+    const other = projectWithImage();
+    state.reading = undefined;
+    goTo(other);
+    const ask = () => pictures.stripOf(clipOf(other, "still"))?.image;
+    expect(ask()).toBeUndefined();
+    await settle();
+    const shown = ask();
+    expect(shown).toBeDefined();
+    // Nothing of the project before takes its place later.
+    slow.resolve();
+    await settle();
+    expect(ask()).toBe(shown);
+    expect(shown?.close).not.toHaveBeenCalled();
+  });
 
   it("forget with the project which files they were drawn without", async () => {
     const store = projectWithLogo();

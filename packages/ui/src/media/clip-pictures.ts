@@ -467,8 +467,9 @@ export class ClipPictures {
     clearTimeout(this.#timer);
     this.#timer = undefined;
     this.#running?.compositor?.dispose();
-    // The next one does not wait for it: it may be at a large file yet, and nothing comes of it.
+    // The next one waits for neither: they may be at a large file yet, and nothing comes of them.
     this.#running = undefined;
+    this.#imageQueue = Promise.resolve();
     for (const strip of this.#images.values()) strip?.image.close();
     this.#images.clear();
     this.#made.clear();
