@@ -276,7 +276,8 @@ export class MediaLibrary {
 
   /**
    * Whether this is still the open project. What takes a while asks before it keeps anything and
-   * before it says anything: people may have closed the project, and removed it.
+   * before it says anything: people may have closed the project, and removed it. Only a file that
+   * the project lacks is kept all the same, see `#restore`.
    */
   #isOpen(store: ProjectStore): boolean {
     return this.#session.store === store;
@@ -472,6 +473,7 @@ export class MediaLibrary {
     let place: { readonly path: string; readonly hash: string } | undefined;
     if ("path" in source) {
       const found = folder && (await folder.fileAt(source.path));
+      if (!this.#isOpen(store)) return false;
       if (found?.kind !== "there") {
         this.#messages.failed({ name: source.path, problem: { reason: "not-read" } });
         return false;
@@ -482,6 +484,7 @@ export class MediaLibrary {
       file = source.file;
     }
     const facts = await this.#factsOf(file, file.name);
+    if (!this.#isOpen(store)) return false;
     if ("reason" in facts) {
       this.#messages.failed({ name: file.name, problem: facts });
       return false;
@@ -509,7 +512,7 @@ export class MediaLibrary {
       }
       return false;
     }
-    if (!place || this.#session.store !== store) return false;
+    if (!place || !this.#isOpen(store)) return false;
     const result = store.executeBatch([
       ...(sound === "keep" ? this.#keepSound(store, assetId, folder !== undefined) : []),
       {
@@ -547,10 +550,11 @@ export class MediaLibrary {
       isApart &&
       asset?.hash !== undefined &&
       (folder ? await hasItsFile(folder, asset.path, asset.hash) : await this.hasFile(assetId));
+    if (!this.#isOpen(store)) return undefined;
     // What only a version plays is not a clip of its own to give another file.
     const canKeep = isThere && uses.every(({ version }) => version === undefined);
     const choice = await this.#messages.losesSound(assetId, uses, canKeep);
-    return this.#session.store === store ? choice : undefined;
+    return this.#isOpen(store) ? choice : undefined;
   }
 
   /** The file of before becomes an asset of its own, for what plays its sound. */
@@ -619,7 +623,7 @@ export class MediaLibrary {
     try {
       show(0);
       const copied = await folder.copyIn(file, { signal: stopper.signal, onProgress: show });
-      if (this.#session.store !== store) {
+      if (!this.#isOpen(store)) {
         await folder.remove(copied.path, copied.written);
         return undefined;
       }
@@ -674,18 +678,18 @@ export class MediaLibrary {
       ];
       for (const { name, bringIn } of all) {
         // Another project opened meanwhile, or people stopped it: what is left does not come in.
-        if (batch.stopper.signal.aborted || this.#session.store !== store) break;
+        if (batch.stopper.signal.aborted || !this.#isOpen(store)) break;
         batch.name = name;
         this.#showProgress();
         const id = await bringIn();
-        if (id !== undefined && this.#session.store === store) ids.push(id);
+        if (id !== undefined && this.#isOpen(store)) ids.push(id);
         batch.done += 1;
       }
     } finally {
       this.#batches.delete(batch);
       this.#showProgress();
     }
-    if (this.#session.store === store) this.#messages.imported(batch.found);
+    if (this.#isOpen(store)) this.#messages.imported(batch.found);
     return ids;
   }
 
@@ -707,7 +711,7 @@ export class MediaLibrary {
     try {
       if (folder) {
         const { path, hash, written } = await folder.copyIn(file);
-        if (this.#session.store !== store) {
+        if (!this.#isOpen(store)) {
           await folder.remove(path, written);
           return undefined;
         }
@@ -726,7 +730,7 @@ export class MediaLibrary {
       this.#messages.failed({ name: file.name, problem });
       return undefined;
     }
-    if (this.#session.store !== store) return undefined;
+    if (!this.#isOpen(store)) return undefined;
     // It showed while people spoke, so it does not have to be worked out again.
     this.#peaks.set(place.hash, peaks);
     const saving = this.#media(store).put(
@@ -807,7 +811,7 @@ export class MediaLibrary {
       failed.push({ name: file.file.name, problem: facts });
       return undefined;
     }
-    if (this.#session.store !== store) return undefined;
+    if (!this.#isOpen(store)) return undefined;
     return this.#add(store, file.file, path, file.hash, facts, batch);
   }
 
@@ -825,7 +829,6 @@ export class MediaLibrary {
     }
     if (folder) return this.#bringIntoFolder(store, folder, file, facts, batch);
     const hash = await hashOf(file);
-    if (!this.#isOpen(store)) return undefined;
     const assets = Object.entries(store.getState().assets ?? {});
     const known = assets.filter(
       ([, asset]) => asset.hash !== undefined && isSameHash(asset.hash, hash),
@@ -840,6 +843,8 @@ export class MediaLibrary {
         else found.known.push({ id, name, file: file.name });
         return id;
       }
+      // A new file cannot get into a project that is closed, and would only take up room.
+      if (!this.#isOpen(store)) return undefined;
       await this.#media(store).put(hash, file);
     } catch (error) {
       console.warn("A file could not be saved", error);
@@ -857,7 +862,9 @@ export class MediaLibrary {
 
   /**
    * A project can know a file that is not here, for example after an import without it. Bringing in
-   * that very file is how it gets back, and whatever looked for it has to look again.
+   * that very file is how it gets back, and whatever looked for it has to look again. People may
+   * have left the project by then: it knows the file already, and has it when they come back. One
+   * that was removed takes no files, see `MediaStore.put`.
    */
   async #restore(
     store: ProjectStore,
@@ -868,7 +875,6 @@ export class MediaLibrary {
     let back = false;
     for (const [id, { hash }] of assets) {
       if (hash === undefined || (await media.get(hash))) continue;
-      if (!this.#isOpen(store)) break;
       await media.put(hash, file);
       back = true;
       this.#dropUrl(id);
@@ -942,7 +948,7 @@ export class MediaLibrary {
         onProgress: (bytes) => show("copying", bytes),
       });
       // The project closed meanwhile: the copy came for nothing.
-      if (this.#session.store !== store) {
+      if (!this.#isOpen(store)) {
         await folder.remove(copied.path, copied.written);
         return undefined;
       }

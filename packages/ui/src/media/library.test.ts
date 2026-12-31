@@ -1,6 +1,6 @@
 import { computePeaks } from "@animaquill/audio";
 import { USER } from "@animaquill/core";
-import { hashFile } from "@animaquill/media";
+import { hashFile, probeMedia, type MediaFacts } from "@animaquill/media";
 import type { Asset } from "@animaquill/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLibrary, memoryAddress } from "../workbench/memory-library.ts";
@@ -8,14 +8,16 @@ import { ProjectSession } from "../workbench/session.ts";
 import type { MediaMessages } from "./library.ts";
 import type { FailedFile, ImportReport } from "./import-report.ts";
 import { MediaLibrary } from "./library.ts";
-import { StripMaker } from "./strips.ts";
+import type { FolderAssets } from "../folder/assets.ts";
+import { encodeStrip, StripMaker } from "./strips.ts";
 
 vi.mock("@animaquill/media", async (original) => ({
   ...(await original<typeof import("@animaquill/media")>()),
-  probeMedia: async (file: File) =>
+  probeMedia: vi.fn(async (file: File) =>
     file.type.startsWith("video/")
       ? { kind: "video", duration: 4, width: 2, height: 2, hasAudio: file.name.includes("有声") }
       : { kind: "image", width: 1, height: 1 },
+  ),
 }));
 
 vi.mock("@animaquill/audio", async (original) => ({
@@ -23,9 +25,14 @@ vi.mock("@animaquill/audio", async (original) => ({
   computePeaks: vi.fn(async () => new Uint8Array([1])),
 }));
 
+vi.mock("./strips.ts", async (original) => ({
+  ...(await original<typeof import("./strips.ts")>()),
+  encodeStrip: vi.fn(async () => new Blob(["缩略图条"])),
+}));
+
 const CONTENT = new File(["这是一张图片"], "封面.png", { type: "image/png" });
 
-async function setup() {
+async function setup(folder?: FolderAssets) {
   const projects = new MemoryLibrary();
   const silent = () => {};
   const session = new ProjectSession(projects, memoryAddress(), {
@@ -44,7 +51,7 @@ async function setup() {
     otherKind: vi.fn<(name: string) => void>(),
     losesSound: vi.fn<MediaMessages["losesSound"]>(async () => undefined),
   };
-  const library = new MediaLibrary(session, projects, messages, "");
+  const library = new MediaLibrary(session, projects, messages, "", () => folder);
   await session.create("我的项目");
   const store = session.store;
   if (!store) throw new Error("No project");
@@ -68,6 +75,42 @@ const settle = async () => {
     await new Promise((resolve) => setTimeout(resolve, 2));
   }
 };
+
+/** Whatever takes that long on a file waits for `goOn`, and says so with `begun`. */
+function held() {
+  const [begun, going] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const wait = async () => {
+    begun.resolve();
+    await going.promise;
+  };
+  return { begun: begun.promise, goOn: () => going.resolve(), wait };
+}
+
+/** What asks for a file of the project waits, once it has it. */
+function holdReading(projects: MemoryLibrary, id: string) {
+  const hold = held();
+  const media = projects.media(id);
+  const read = vi.fn(media.get);
+  vi.spyOn(projects, "media").mockImplementation(() => ({
+    ...media,
+    get: async (hash) => {
+      const kept = await read(hash);
+      await hold.wait();
+      return kept;
+    },
+  }));
+  return { ...hold, read };
+}
+
+/** Looking into the next file waits, and finds this. */
+function holdFacts(facts: MediaFacts | undefined) {
+  const hold = held();
+  vi.mocked(probeMedia).mockImplementationOnce(async () => {
+    await hold.wait();
+    return facts;
+  });
+  return hold;
+}
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -206,16 +249,6 @@ describe("a file the project knows but this browser does not have", () => {
 describe("a project that people close meanwhile", () => {
   const VIDEO = new File(["有声的视频"], "有声.mp4", { type: "video/mp4" });
 
-  /** Whatever takes that long on a file waits for `goOn`, and says so with `begun`. */
-  function held() {
-    const [begun, going] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const wait = async () => {
-      begun.resolve();
-      await going.promise;
-    };
-    return { begun: begun.promise, goOn: () => going.resolve(), wait };
-  }
-
   /** Working out the next hash waits. */
   function holdHash() {
     const hold = held();
@@ -230,22 +263,6 @@ describe("a project that people close meanwhile", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
-  /** What asks for a file of the project waits, once it has it. */
-  function holdReading(projects: MemoryLibrary, id: string) {
-    const hold = held();
-    const media = projects.media(id);
-    const read = vi.fn(media.get);
-    vi.spyOn(projects, "media").mockImplementation(() => ({
-      ...media,
-      get: async (hash) => {
-        const kept = await read(hash);
-        await hold.wait();
-        return kept;
-      },
-    }));
-    return { ...hold, read };
-  }
 
   it("gets no frames and no waveforms of videos whose turn had not come", async () => {
     const { library, session, projects, id } = await setup();
@@ -287,6 +304,48 @@ describe("a project that people close meanwhile", () => {
     expect([...projects.files.keys()]).toEqual(before);
   });
 
+  /** A video whose frames are asked for, with what they come as. */
+  async function withStrip() {
+    const all = await setup();
+    const [video = ""] = await all.library.importFiles([VIDEO]);
+    const before = [...all.projects.files.keys()];
+    const image = { close: vi.fn<() => void>() } as unknown as ImageBitmap;
+    const make = vi.spyOn(StripMaker.prototype, "make").mockResolvedValue(image);
+    vi.mocked(encodeStrip).mockClear();
+    return { ...all, video, before, image, make };
+  }
+
+  it("does not get the frames that were being made", async () => {
+    const { library, session, projects, video, before, image, make } = await withStrip();
+    const hold = held();
+    make.mockImplementationOnce(async () => {
+      await hold.wait();
+      return image;
+    });
+    library.stripOf(video);
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    await vi.waitFor(() => expect(image.close).toHaveBeenCalledOnce());
+    expect(encodeStrip).not.toHaveBeenCalled();
+    expect([...projects.files.keys()]).toEqual(before);
+  });
+
+  it("does not get the frames that were being written down", async () => {
+    const { library, session, projects, video, before, image } = await withStrip();
+    const hold = held();
+    vi.mocked(encodeStrip).mockImplementationOnce(async () => {
+      await hold.wait();
+      return new Blob(["缩略图条"]);
+    });
+    library.stripOf(video);
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    await vi.waitFor(() => expect(image.close).toHaveBeenCalledOnce());
+    expect([...projects.files.keys()]).toEqual(before);
+  });
+
   it("does not get a file whose hash was still being worked out", async () => {
     const { library, session, projects, messages } = await setup();
     const hold = holdHash();
@@ -299,16 +358,50 @@ describe("a project that people close meanwhile", () => {
     expect(messages.imported).not.toHaveBeenCalled();
   });
 
-  it("does not get back a file it lacked, though the look for it had begun", async () => {
+  it("has a file it lacked when people come back, though they left while its hash was worked out", async () => {
+    const { library, session, knowFile, id } = await setup();
+    const hash = await hashFile(CONTENT);
+    knowFile(hash);
+    const hold = holdHash();
+    const importing = library.importFiles([CONTENT]);
+    await hold.begun;
+    await session.close();
+    expect(await session.open(id)).toBe(true);
+    expect(await library.urlOf("cover")).toBeUndefined();
+    hold.goOn();
+    await importing;
+    expect(await (await library.fileOf(hash))?.text()).toBe("这是一张图片");
+    expect(await library.urlOf("cover")).toMatch(/^blob:/);
+  });
+
+  it("has a file it lacked when people come back, though they left while it was looked for", async () => {
     const { library, session, projects, knowFile, id } = await setup();
-    knowFile(await hashFile(CONTENT));
+    const hash = await hashFile(CONTENT);
+    knowFile(hash);
     const hold = holdReading(projects, id);
     const importing = library.importFiles([CONTENT]);
     await hold.begun;
     await session.close();
     hold.goOn();
     await importing;
+    expect(await session.open(id)).toBe(true);
+    expect(await (await library.fileOf(hash))?.text()).toBe("这是一张图片");
+    expect(await library.urlOf("cover")).toMatch(/^blob:/);
+  });
+
+  it("does not get back a file it lacked once it is removed, and says nothing", async () => {
+    const { library, session, projects, messages, knowFile, id } = await setup();
+    knowFile(await hashFile(CONTENT));
+    const hold = holdReading(projects, id);
+    const importing = library.importFiles([CONTENT]);
+    await hold.begun;
+    await session.close();
+    await projects.remove(id);
+    hold.goOn();
+    expect(await importing).toEqual([]);
     expect([...projects.files.keys()]).toEqual([]);
+    expect(messages.imported).not.toHaveBeenCalled();
+    expect(messages.failed).not.toHaveBeenCalled();
   });
 
   it("does not get another file for an asset, and says nothing", async () => {
@@ -322,6 +415,40 @@ describe("a project that people close meanwhile", () => {
     expect(await replacing).toBe(false);
     expect([...projects.files.keys()]).toEqual([]);
     expect(messages.failed).not.toHaveBeenCalled();
+  });
+
+  it("does not hear of a file in its folder that cannot be read", async () => {
+    const hold = held();
+    const fileAt = async () => {
+      await hold.wait();
+      return { kind: "missing" };
+    };
+    const { library, session, messages, knowFile } = await setup({
+      fileAt,
+    } as unknown as FolderAssets);
+    knowFile(await hashFile(CONTENT));
+    const replacing = library.replaceFile("cover", { path: "assets/没有.png" });
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    expect(await replacing).toBe(false);
+    expect(messages.failed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["that cannot be read", undefined],
+    ["of another kind", { kind: "video", duration: 4 } as const],
+  ])("does not hear of a file for an asset %s", async (_, facts) => {
+    const { library, session, messages, knowFile } = await setup();
+    knowFile(await hashFile(CONTENT));
+    const hold = holdFacts(facts);
+    const replacing = library.replaceFile("cover", { file: CONTENT });
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    expect(await replacing).toBe(false);
+    expect(messages.failed).not.toHaveBeenCalled();
+    expect(messages.otherKind).not.toHaveBeenCalled();
   });
 
   it("does not get a voice, and says nothing", async () => {
@@ -366,6 +493,30 @@ describe("a project that people close meanwhile", () => {
     const take = new File(["声音"], "录音.wav");
     expect(await library.keepTake(take, new Uint8Array([1]))).toBeUndefined();
     expect(messages.failed).not.toHaveBeenCalled();
+  });
+});
+
+describe("what cannot be kept while the project is open", () => {
+  it("is named when it is another file for an asset", async () => {
+    const { library, projects, messages, knowFile } = await setup();
+    knowFile(await hashFile(CONTENT));
+    projects.failing = true;
+    expect(await library.replaceFile("cover", { file: CONTENT })).toBe(false);
+    expect(messages.failed).toHaveBeenCalledExactlyOnceWith({
+      name: "封面.png",
+      problem: { reason: "not-kept" },
+    });
+  });
+
+  it("is named when it is a voice", async () => {
+    const { library, projects, messages } = await setup();
+    projects.failing = true;
+    const take = new File(["声音"], "录音.wav");
+    expect(await library.keepTake(take, new Uint8Array([1]))).toBeUndefined();
+    expect(messages.failed).toHaveBeenCalledExactlyOnceWith({
+      name: "录音.wav",
+      problem: { reason: "not-kept" },
+    });
   });
 });
 
@@ -456,6 +607,28 @@ describe("another file for an asset", () => {
       const uses = [{ timeline: "main", clip: "a-clip" }];
       expect(messages.losesSound).toHaveBeenCalledWith(asset, uses, true);
       expect(store.getState()).toEqual(before);
+    });
+
+    it("does not ask once people left the project while the file was looked into", async () => {
+      const { library, session, messages, asset } = await withSound();
+      const hold = holdFacts({ kind: "video", duration: 4, hasAudio: false });
+      const replacing = library.replaceFile(asset, { file: video("默片.mp4") });
+      await hold.begun;
+      await session.close();
+      hold.goOn();
+      expect(await replacing).toBe(false);
+      expect(messages.losesSound).not.toHaveBeenCalled();
+    });
+
+    it("does not ask once people left the project while the file of before was looked for", async () => {
+      const { library, session, projects, messages, asset, id } = await withSound();
+      const hold = holdReading(projects, id);
+      const replacing = library.replaceFile(asset, { file: video("默片.mp4") });
+      await hold.begun;
+      await session.close();
+      hold.goOn();
+      expect(await replacing).toBe(false);
+      expect(messages.losesSound).not.toHaveBeenCalled();
     });
 
     it("keeps the sound of the file of before", async () => {

@@ -484,8 +484,8 @@ describe("files left behind by projects that are gone", () => {
   /** The last by its name, so that all the others were looked at once it went. */
   const GONE = "project_z";
 
-  async function withLeft() {
-    const setup = browser();
+  async function withLeft(locks?: Locks) {
+    const setup = browser(locks);
     await setup.library.create(PROJECT, STATE);
     await setup.library.media(PROJECT.id).put("early", file("早就在的"));
     await setup.leave(GONE, "one", "two");
@@ -567,15 +567,22 @@ describe("files left behind by projects that are gone", () => {
     const half = await window().receive({ id: "project_b", name: "半路" });
     await half?.media.put("in", file("半个"));
     locks?.dropAll();
-    const whole = await window().receive({ id: "project_c", name: "路上的" });
-    await whole?.media.put("in", file("在"));
+    await window().list();
+    await vi.waitFor(async () => expect(await files()).toEqual(["project_a early"]));
+    expect((await records()).map(({ id }) => id)).toEqual([PROJECT.id]);
+  });
+
+  it("go without locks too, but not a project that may be coming in", async () => {
+    const { window, files, records } = await withLeft(null as unknown as undefined);
+    const incoming = await window().receive({ id: "project_b", name: "路上的" });
+    await incoming?.media.put("in", file("在"));
     await window().list();
     await vi.waitFor(async () =>
-      expect(await files()).toEqual(["project_a early", "project_c in"]),
+      expect(await files()).toEqual(["project_a early", "project_b in"]),
     );
-    expect((await records()).map(({ id }) => id)).toEqual([PROJECT.id, "project_c"]);
-    await whole?.finish(STATE);
-    expect(await files()).toEqual(["project_a early", "project_c in"]);
+    expect((await records()).map(({ id }) => id)).toEqual([PROJECT.id, "project_b"]);
+    await incoming?.finish(STATE);
+    expect(await ids(window())).toContain("project_b");
   });
 
   it("do not make the list of projects wait", async () => {
