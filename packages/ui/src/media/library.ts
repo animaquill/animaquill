@@ -938,6 +938,8 @@ export class MediaLibrary {
       }
       this.#copying = undefined;
       this.#emitter.emit();
+      // People may have stopped it, or left the project, while the file was looked into.
+      signal.throwIfAborted();
       if (
         file.size >= ASK_BEFORE_COPYING_BYTES &&
         !(await this.#messages.confirmCopy(file.name, file.size))

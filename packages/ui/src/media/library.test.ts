@@ -470,6 +470,25 @@ describe("a project that people close meanwhile", () => {
     });
   });
 
+  it.each([
+    ["left", (all: Awaited<ReturnType<typeof setup>>) => all.session.close()],
+    ["stopped it", async ({ library }: { library: MediaLibrary }) => library.getProgress()?.stop()],
+  ])("asks about no large file where people %s while it was looked into", async (_, leave) => {
+    const copyIn = vi.fn();
+    const all = await setup(() => ({ copyIn }) as unknown as FolderAssets);
+    const hold = holdFacts({ kind: "image", width: 1, height: 1 });
+    const large = new File(["很大的图片"], "大图.png", { type: "image/png" });
+    Object.defineProperty(large, "size", { value: ASK_BEFORE_COPYING_BYTES });
+    const importing = all.library.importFiles([large]);
+    await hold.begun;
+    await leave(all);
+    hold.goOn();
+    expect(await importing).toEqual([]);
+    expect(all.messages.confirmCopy).not.toHaveBeenCalled();
+    expect(copyIn).not.toHaveBeenCalled();
+    expect(all.messages.failed).not.toHaveBeenCalled();
+  });
+
   it("does not get a large file that people agree to copy only then", async () => {
     const copyIn = vi.fn();
     const { library, session, messages, knowFile } = await setup(

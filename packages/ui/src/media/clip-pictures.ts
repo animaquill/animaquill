@@ -467,6 +467,8 @@ export class ClipPictures {
     clearTimeout(this.#timer);
     this.#timer = undefined;
     this.#running?.compositor?.dispose();
+    // The next one does not wait for it: it may be at a large file yet, and nothing comes of it.
+    this.#running = undefined;
     for (const strip of this.#images.values()) strip?.image.close();
     this.#images.clear();
     this.#made.clear();
@@ -638,15 +640,22 @@ export class ClipPictures {
         await this.#render(running, state, batch);
       }
     } finally {
-      this.#running = undefined;
-      // Also for another project, which could not begin while this ran: what waits is of that one.
-      if (this.#waiting.size > 0 && !this.#options.isBusy()) this.#soon();
+      // What waits is of another project by now where this one was left.
+      if (this.#running === running) {
+        this.#running = undefined;
+        if (this.#waiting.size > 0 && !this.#options.isBusy()) this.#soon();
+      }
     }
   }
 
   /** Nobody changes anything or moves around in the timeline. */
   #isStill(state: ProjectState): boolean {
-    return !this.#moving && (this.#state === undefined || this.#state === state);
+    return !this.#moving && !this.#hasChanged(state);
+  }
+
+  /** Whether clips were asked for since then in a later state of the project. */
+  #hasChanged(state: ProjectState): boolean {
+    return this.#state !== undefined && this.#state !== state;
   }
 
   /** The next clips to render, by what they show, without those there is a picture of already. */
@@ -660,7 +669,9 @@ export class ClipPictures {
       asked.filter((id) => id.startsWith(CARD) === card),
     ) as [string[], string[]];
     for (const id of [...clips, ...cards]) {
-      if (batch.size >= BATCH) break;
+      // Reading takes a moment. Those that wait were asked for already as the project is by now:
+      // looked at as it was, they would keep a picture of before, and nobody asks for them again.
+      if (batch.size >= BATCH || this.#hasChanged(state)) break;
       this.#waiting.delete(id);
       this.#checked.add(id);
       const subject = this.#subjectOf(state, id);

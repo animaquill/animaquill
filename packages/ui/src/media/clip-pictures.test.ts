@@ -40,6 +40,15 @@ async function wait(ms: number = CLIP_PICTURE_TIMING.settleMs): Promise<void> {
   await settle();
 }
 
+/** For what takes as long as the computer takes, such as working out a hash. */
+async function waitUntil(isSo: () => boolean): Promise<void> {
+  for (let round = 0; round < 300 && !isSo(); round++) await wait();
+}
+
+/** The clips whose pictures the browser keeps, by their names there. */
+const keptOf = (files: Map<string, Blob>) =>
+  [...files.keys()].filter((key) => key.startsWith("scene-strip-1:")).toSorted();
+
 function runOn(store: ProjectStore, type: string, params: object): void {
   const result = store.execute({ type, params });
   if (!result.ok) throw new Error(`${result.error.code} ${JSON.stringify(result.error.params)}`);
@@ -162,7 +171,7 @@ function setup(
     /** What happens while a picture gets made, with where its compositor has files from. */
     during: undefined as ((files: Files) => void | Promise<void>) | undefined,
     /** What happens while something kept, or the file of an asset, is read. */
-    reading: undefined as ((key: string) => void) | undefined,
+    reading: undefined as ((key: string) => void | Promise<void>) | undefined,
     /** What tells the pictures that are drawn now from others of the same clip. */
     drawn: "",
   };
@@ -182,7 +191,7 @@ function setup(
       ((_, of) => ({
         get: async (key) => {
           reads.push({ key, of });
-          state.reading?.(key);
+          await state.reading?.(key);
           return files.get(key);
         },
         put: async (key, data) => void files.set(key, data as Blob),
@@ -784,9 +793,6 @@ describe("the pictures of scenes", () => {
   });
 
   describe("without a file that the scene is drawn with", () => {
-    const keptOf = (files: Map<string, Blob>) =>
-      [...files.keys()].filter((key) => key.startsWith("scene-strip-1:"));
-
     it("show and are not kept, and are made again once it is there", async () => {
       const store = projectWithLogo();
       const { pictures, state, plans, files } = setup(store);
@@ -814,7 +820,7 @@ describe("the pictures of scenes", () => {
       expect(plans.map(({ layers }) => layers[0]?.id)).toEqual(["c0"]);
       expect(ask()).toMatchObject([{ name: "picture c0 with" }, { name: "picture c1 without" }]);
       expect(before?.close).toHaveBeenCalled();
-      expect(keptOf(files).toSorted()).toEqual(["scene-strip-1:c0", "scene-strip-1:c1"]);
+      expect(keptOf(files)).toEqual(["scene-strip-1:c0", "scene-strip-1:c1"]);
 
       const later = setup(store, files);
       for (const id of ["c0", "c1"]) later.pictures.stripOf(clipOf(store, id));
@@ -1206,8 +1212,10 @@ describe("the pictures of scenes", () => {
     it("where people undo and redo the change of a file in a project folder meanwhile", async () => {
       const store = projectWithLogo();
       const { media, use } = await logosInFolder(store);
-      const { pictures, state, plans, looks } = setup(store, undefined, media);
+      const { pictures, state, plans, looks, disposed } = setup(store, undefined, media);
       const ask = () => pictures.stripOf(clipOf(store, "c0"))?.image;
+      const shows = (name: string) => () =>
+        (ask() as { readonly name?: string } | undefined)?.name === name;
       pictures.subscribe(ask);
       let meanwhile = () => {};
       state.during = async (given) => {
@@ -1215,11 +1223,7 @@ describe("the pictures of scenes", () => {
         const { assets } = plans.at(-1)!.layers[0]!.source as SceneSource;
         state.drawn = ` with ${await (await given(assets[0]!.file))?.text()}`;
       };
-      const rest = async () => {
-        ask();
-        for (let round = 0; round < 3; round++) await wait();
-      };
-      await rest();
+      await waitUntil(shows("picture c0 with a"));
       expect(ask()).toMatchObject({ name: "picture c0 with a" });
 
       await use("b");
@@ -1228,20 +1232,20 @@ describe("the pictures of scenes", () => {
         store.undo();
         ask();
       };
-      await rest();
-      expect(looks).toHaveLength(2);
+      ask();
+      await waitUntil(() => disposed.mock.calls.length === 2);
+      await waitUntil(shows("picture c0 with a"));
       expect(ask()).toMatchObject({ name: "picture c0 with a" });
       store.redo();
-      await rest();
+      await waitUntil(shows("picture c0 with b"));
       expect(ask()).toMatchObject({ name: "picture c0 with b" });
+      expect(looks).toHaveLength(2);
 
       const later = setup(store, undefined, media);
-      later.pictures.stripOf(clipOf(store, "c0"));
-      await wait();
+      const askLater = () => later.pictures.stripOf(clipOf(store, "c0"))?.image;
+      await waitUntil(() => askLater() !== undefined);
       expect(later.looks).toHaveLength(0);
-      expect(later.pictures.stripOf(clipOf(store, "c0"))?.image).toMatchObject({
-        name: "picture c0 with b",
-      });
+      expect(askLater()).toMatchObject({ name: "picture c0 with b" });
     });
 
     it("and an image by itself once, also where its file comes before its turn", async () => {
@@ -1285,10 +1289,34 @@ describe("the pictures of scenes", () => {
       store.undo();
       await settle();
       store.redo();
-      ask();
-      await settle();
+      await waitUntil(() => ask() !== undefined);
       expect(ask()).toBeDefined();
     });
+  });
+
+  it("are not those of before where a scene changed while the kept ones of others were read", async () => {
+    const store = projectWithScenes(2);
+    const first = setup(store);
+    const all = () => ["c0", "c1"].map((id) => clipOf(store, id));
+    for (const clip of all()) first.pictures.stripOf(clip);
+    for (let round = 0; round < 2; round++) await wait();
+    expect(keptOf(first.files)).toEqual(["scene-strip-1:c0", "scene-strip-1:c1"]);
+
+    const { pictures, state, looks } = setup(store, first.files);
+    // As the timeline does, when something is new and when the project changed.
+    const ask = () => all().map((clip) => pictures.stripOf(clip)?.image);
+    pictures.subscribe(ask);
+    state.drawn = " again";
+    state.reading = (key) => {
+      if (key !== "scene-strip-1:c1") return;
+      state.reading = undefined;
+      runOn(store, "file.write", { path: "scenes/s0/index.html", text: "<h1>new</h1>" });
+      ask();
+    };
+    ask();
+    for (let round = 0; round < 4; round++) await wait();
+    expect(ask()).toMatchObject([{ name: "picture c0 again" }, { name: "picture c1" }]);
+    expect(looks).toHaveLength(1);
   });
 
   it("are closed where people open another project while a kept one is read", async () => {
@@ -1355,27 +1383,38 @@ describe("the pictures of scenes", () => {
     expect([...files.keys()]).toEqual([FONT]);
   });
 
-  it("come for another project by themselves, that people open while one is drawn", async () => {
-    const store = projectWithScenes(1);
-    const { pictures, state, looks, goTo } = setup(store);
-    let finish = () => {};
-    state.during = () => new Promise<void>((resolve) => (finish = resolve));
-    pictures.stripOf(clipOf(store, "c0"));
-    await wait();
-    expect(looks).toHaveLength(1);
-    state.during = undefined;
-    const other = projectWithScenes(1);
-    goTo(other);
-    expect(pictures.stripOf(clipOf(other, "c0"))).toBeUndefined();
-    // The one of the project before is slow to stop.
-    await wait();
-    expect(looks).toHaveLength(1);
-    finish();
-    await settle();
-    await wait();
-    expect(looks).toHaveLength(2);
-    expect(pictures.stripOf(clipOf(other, "c0"))).toBeDefined();
-  });
+  it.each(["drawn", "read"])(
+    "do not wait for one of the project before that is still being %s",
+    async (busyWith) => {
+      const store = projectWithLogo();
+      const { pictures, state, plans, files, goTo } = setup(store);
+      files.set(LOGO, new Blob(["logo"]));
+      const [slow, next] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      if (busyWith === "drawn") state.during = () => slow.promise;
+      else state.reading = (key) => (key === LOGO ? slow.promise : undefined);
+      pictures.stripOf(clipOf(store, "c0"));
+      await wait();
+
+      const other = projectWithScenes(1);
+      state.during = () => next.promise;
+      goTo(other);
+      const ask = () => pictures.stripOf(clipOf(other, "c0"));
+      const before = plans.length;
+      expect(ask()).toBeUndefined();
+      await wait();
+      expect(plans).toHaveLength(before + 1);
+      // Nor does another one begin next to it once that of the project before is over.
+      pictures.stripOfScene("s0");
+      slow.resolve();
+      for (let round = 0; round < 3; round++) await wait();
+      expect(plans).toHaveLength(before + 1);
+      next.resolve();
+      for (let round = 0; round < 3; round++) await wait();
+      expect(ask()).toBeDefined();
+      expect(pictures.stripOfScene("s0")).toBeDefined();
+      expect(plans).toHaveLength(before + 2);
+    },
+  );
 
   it("forget with the project which files they were drawn without", async () => {
     const store = projectWithLogo();
