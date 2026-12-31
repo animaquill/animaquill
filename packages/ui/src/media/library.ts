@@ -613,6 +613,7 @@ export class MediaLibrary {
     ) {
       return undefined;
     }
+    if (!this.#isOpen(store)) return undefined;
     const stopper = new AbortController();
     const show = (bytes: number) => {
       const percent = file.size > 0 ? Math.floor((bytes / file.size) * 100) : 100;
@@ -851,6 +852,7 @@ export class MediaLibrary {
       found.failed.push({ name: file.name, problem: { reason: "not-kept" } });
       return undefined;
     }
+    if (!this.#isOpen(store)) return undefined;
     // The project became a folder meanwhile, which has to have the file.
     const now = this.#folder();
     if (now) return this.#bringIntoFolder(store, now, file, facts, batch);
@@ -1052,11 +1054,13 @@ export class MediaLibrary {
     if (!store || !folder || !asset) return false;
     const name = asset.name ?? asset.path;
     const found = await folder.fileAt(asset.path);
+    if (!this.#isOpen(store)) return false;
     if (found.kind !== "there") {
       this.#messages.failed({ name: asset.path, problem: { reason: "not-read" } });
       return false;
     }
     const facts = await this.#factsOf(found.file, found.file.name);
+    if (!this.#isOpen(store)) return false;
     if ("reason" in facts) {
       this.#messages.failed({ name, problem: facts });
       return false;
@@ -1094,6 +1098,7 @@ export class MediaLibrary {
     const asset = store?.getState().assets?.[assetId];
     if (!store || !folder || !asset?.hash) return false;
     const found = await folder.fileAt(path);
+    if (!this.#isOpen(store)) return false;
     if (found.kind !== "there" || !isSameHash(found.hash, asset.hash)) {
       this.#messages.failed({ name: path, problem: { reason: "not-read" } });
       return false;

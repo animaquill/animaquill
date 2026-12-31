@@ -501,7 +501,8 @@ export class ClipPictures {
 
   /** Of the project as it was when this was asked for: its turn may only come after a change. */
   async #loadImage(store: ProjectStore, state: ProjectState, hash: string): Promise<void> {
-    if (store !== this.#store) return;
+    // It was asked for once more where the file came before its turn, see `fileCame`.
+    if (store !== this.#store || this.#images.get(hash)) return;
     try {
       const file = await this.#options.media(store, state).get(hash);
       const image = file && (await (this.#options.shrink ?? shrinkImage)(file, PICTURE_HEIGHT));
@@ -679,7 +680,10 @@ export class ClipPictures {
       }
       const kept =
         this.#shown.has(id) && key === undefined ? undefined : await this.#read(store, id);
-      if (store !== this.#store) return new Map();
+      if (store !== this.#store) {
+        kept?.strip.image.close();
+        return new Map();
+      }
       if (kept && (key === undefined || kept.key === key || !this.#shown.has(id))) {
         const isAnother = this.#made.set(kept.key, kept.strip);
         this.#lacking.delete(kept.key);

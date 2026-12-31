@@ -35,6 +35,9 @@ class Locks {
   }
 }
 
+/** For a browser without them. Leaving them out, or `undefined`, asks for the usual ones. */
+const NO_LOCKS = null as unknown as undefined;
+
 /** A browser with its database. Every window gets a library of its own on the same data. */
 function browser(locks: Locks | undefined = new Locks()) {
   const real = new IDBFactory();
@@ -223,7 +226,7 @@ describe("a project on its way in", () => {
   });
 
   it("does not get the id of a project without locks either", async () => {
-    const { library } = browser(undefined);
+    const { library } = browser(NO_LOCKS);
     expect(await library.receive(PROJECT)).toBeDefined();
     expect(await library.receive(PROJECT)).toBeUndefined();
   });
@@ -573,7 +576,7 @@ describe("files left behind by projects that are gone", () => {
   });
 
   it("go without locks too, but not a project that may be coming in", async () => {
-    const { window, files, records } = await withLeft(null as unknown as undefined);
+    const { window, files, records } = await withLeft(NO_LOCKS);
     const incoming = await window().receive({ id: "project_b", name: "路上的" });
     await incoming?.media.put("in", file("在"));
     await window().list();
@@ -898,7 +901,7 @@ describe("a project saved before projects told each other apart", () => {
 
 describe("what is being tried out", () => {
   async function setup(locks?: Locks | null) {
-    const opened = browser(locks === null ? (null as unknown as undefined) : locks);
+    const opened = browser(locks === null ? NO_LOCKS : locks);
     await opened.library.create(PROJECT, STATE);
     return opened;
   }

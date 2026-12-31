@@ -1244,6 +1244,29 @@ describe("the pictures of scenes", () => {
       });
     });
 
+    it("and an image by itself once, also where its file comes before its turn", async () => {
+      const store = projectWithLogo();
+      runOn(store, "clip.add", {
+        timeline: "main",
+        track: videoTrackOf(store),
+        id: "still",
+        start: "20",
+        duration: "4",
+        source: { kind: "image", media: { asset: "logo" } },
+      });
+      const { pictures, files, reads } = setup(store);
+      const ask = () => pictures.stripOf(clipOf(store, "still"))?.image;
+      const shown: (ImageBitmap | undefined)[] = [];
+      pictures.subscribe(() => shown.push(ask()));
+      ask();
+      files.set(LOGO, new Blob(["logo"]));
+      pictures.fileCame(LOGO);
+      await settle();
+      expect(ask()).toBeDefined();
+      expect(new Set(shown.filter(Boolean)).size).toBe(1);
+      expect(reads).toHaveLength(1);
+    });
+
     it("and so has an image by itself, whose turn comes after people undid it", async () => {
       const store = projectWithLogo();
       const { media, use } = await logosInFolder(store);
@@ -1266,6 +1289,19 @@ describe("the pictures of scenes", () => {
       await settle();
       expect(ask()).toBeDefined();
     });
+  });
+
+  it("are closed where people open another project while a kept one is read", async () => {
+    const store = projectWithScenes(1);
+    const first = setup(store);
+    first.pictures.stripOf(clipOf(store, "c0"));
+    await wait();
+    const { pictures, state, decoded, goTo } = setup(store, first.files);
+    state.reading = () => goTo(projectWithScenes(1));
+    pictures.stripOf(clipOf(store, "c0"));
+    await wait();
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]?.close).toHaveBeenCalledTimes(1);
   });
 
   it("start nothing where people open another project while the files of a scene are read", async () => {

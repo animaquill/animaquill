@@ -7,7 +7,7 @@ import { MemoryLibrary, memoryAddress } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
 import type { MediaMessages } from "./library.ts";
 import type { FailedFile, ImportReport } from "./import-report.ts";
-import { MediaLibrary } from "./library.ts";
+import { ASK_BEFORE_COPYING_BYTES, MediaLibrary } from "./library.ts";
 import type { FolderAssets } from "../folder/assets.ts";
 import { encodeStrip, StripMaker } from "./strips.ts";
 
@@ -32,7 +32,7 @@ vi.mock("./strips.ts", async (original) => ({
 
 const CONTENT = new File(["这是一张图片"], "封面.png", { type: "image/png" });
 
-async function setup(folder?: FolderAssets) {
+async function setup(folder: () => FolderAssets | undefined = () => undefined) {
   const projects = new MemoryLibrary();
   const silent = () => {};
   const session = new ProjectSession(projects, memoryAddress(), {
@@ -51,7 +51,7 @@ async function setup(folder?: FolderAssets) {
     otherKind: vi.fn<(name: string) => void>(),
     losesSound: vi.fn<MediaMessages["losesSound"]>(async () => undefined),
   };
-  const library = new MediaLibrary(session, projects, messages, "", () => folder);
+  const library = new MediaLibrary(session, projects, messages, "", folder);
   await session.create("我的项目");
   const store = session.store;
   if (!store) throw new Error("No project");
@@ -417,38 +417,109 @@ describe("a project that people close meanwhile", () => {
     expect(messages.failed).not.toHaveBeenCalled();
   });
 
-  it("does not hear of a file in its folder that cannot be read", async () => {
-    const hold = held();
-    const fileAt = async () => {
-      await hold.wait();
-      return { kind: "missing" };
-    };
-    const { library, session, messages, knowFile } = await setup({
-      fileAt,
-    } as unknown as FolderAssets);
+  /** The file that people choose for an asset, one that was put in its place, and its new place. */
+  const [CHOSEN, IN_PLACE, MOVED] = [
+    [
+      "chosen for",
+      (library: MediaLibrary) => library.replaceFile("cover", { path: "assets/新.png" }),
+    ],
+    ["put in the place of", (library: MediaLibrary) => library.useNewFile("cover")],
+    ["moved from", (library: MediaLibrary) => library.usePlace("cover", "assets/新.png")],
+  ] as const;
+
+  it.each([CHOSEN, IN_PLACE, MOVED])(
+    "does not hear of a file %s an asset that is not in its folder any more",
+    async (_, take) => {
+      const hold = held();
+      const fileAt = async () => {
+        await hold.wait();
+        return { kind: "missing" };
+      };
+      const { library, session, messages, knowFile } = await setup(
+        () => ({ fileAt }) as unknown as FolderAssets,
+      );
+      knowFile(await hashFile(CONTENT));
+      const taking = take(library);
+      await hold.begun;
+      await session.close();
+      hold.goOn();
+      expect(await taking).toBe(false);
+      expect(messages.failed).not.toHaveBeenCalled();
+    },
+  );
+
+  describe.each([CHOSEN, IN_PLACE])("does not hear of a file %s an asset", (_, take) => {
+    it.each([
+      ["that cannot be read", undefined],
+      ["of another kind", { kind: "video", duration: 4 } as const],
+    ])("%s", async (_kind, facts) => {
+      const hash = await hashFile(CONTENT);
+      const fileAt = async () => ({ kind: "there", file: CONTENT, hash });
+      const { library, session, messages, knowFile } = await setup(
+        () => ({ fileAt }) as unknown as FolderAssets,
+      );
+      knowFile(hash);
+      const hold = holdFacts(facts);
+      const taking = take(library);
+      await hold.begun;
+      await session.close();
+      hold.goOn();
+      expect(await taking).toBe(false);
+      expect(messages.failed).not.toHaveBeenCalled();
+      expect(messages.otherKind).not.toHaveBeenCalled();
+    });
+  });
+
+  it("does not get a large file that people agree to copy only then", async () => {
+    const copyIn = vi.fn();
+    const { library, session, messages, knowFile } = await setup(
+      () => ({ copyIn }) as unknown as FolderAssets,
+    );
     knowFile(await hashFile(CONTENT));
-    const replacing = library.replaceFile("cover", { path: "assets/没有.png" });
+    const hold = held();
+    messages.confirmCopy.mockImplementationOnce(async () => {
+      await hold.wait();
+      return true;
+    });
+    const large = new File(["很大的图片"], "大图.png", { type: "image/png" });
+    Object.defineProperty(large, "size", { value: ASK_BEFORE_COPYING_BYTES });
+    const replacing = library.replaceFile("cover", { file: large });
     await hold.begun;
     await session.close();
     hold.goOn();
     expect(await replacing).toBe(false);
-    expect(messages.failed).not.toHaveBeenCalled();
+    expect(copyIn).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["that cannot be read", undefined],
-    ["of another kind", { kind: "video", duration: 4 } as const],
-  ])("does not hear of a file for an asset %s", async (_, facts) => {
-    const { library, session, messages, knowFile } = await setup();
-    knowFile(await hashFile(CONTENT));
-    const hold = holdFacts(facts);
-    const replacing = library.replaceFile("cover", { file: CONTENT });
+    ["brought in", (library: MediaLibrary) => library.importFiles([CONTENT]), []],
+    [
+      "chosen for an asset",
+      (library: MediaLibrary) => library.replaceFile("cover", { file: CONTENT }),
+      false,
+    ],
+  ])("leaves the folder of the next one alone with a file %s", async (_, take, result) => {
+    const copyIn = vi.fn();
+    let folder: FolderAssets | undefined;
+    const { library, session, projects, messages, knowFile, id } = await setup(() => folder);
+    knowFile("sha256-another");
+    const hold = held();
+    const media = projects.media(id);
+    vi.spyOn(projects, "media").mockImplementation(() => ({
+      ...media,
+      put: async (hash, file) => {
+        await hold.wait();
+        await media.put(hash, file);
+      },
+    }));
+    const taking = take(library);
     await hold.begun;
-    await session.close();
+    await session.create("另一个项目");
+    folder = { copyIn } as unknown as FolderAssets;
     hold.goOn();
-    expect(await replacing).toBe(false);
+    expect(await taking).toEqual(result);
+    expect(copyIn).not.toHaveBeenCalled();
     expect(messages.failed).not.toHaveBeenCalled();
-    expect(messages.otherKind).not.toHaveBeenCalled();
   });
 
   it("does not get a voice, and says nothing", async () => {
