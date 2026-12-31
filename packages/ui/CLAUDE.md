@@ -127,6 +127,7 @@
 - 时间轴上场景的小图固定在一个来源上跑（`src/audition/origins.ts` 的 `pictureOrigin`），别的合成器和代码声音把它排到最后：试看靠 `AuditionOrigins` 的顺序，其余的靠 `SceneSetup.last`。整条时间轴的场景都在那个进程里过一遍，它会涨到几百 MB，里面一个页都不剩了浏览器才收走；有别的场景住进去，就一直占着。
 - 文件不管从哪儿进来（导入、拖、粘贴、从网页拖图），都走 `MediaLibrary.importBatch`，一批只出一份 `ImportReport`，由 `import-report.ts` 说成一句话；读不了的原因在 `packages/media/src/unreadable.ts`（`Unreadable`）分，加一种原因要同时给它一句话。
 - 转场、效果列表的小图是当前片段的画面（`src/resources/current-pictures.ts`，另开一个看不见的合成器画一次）：效果和入、出转场用 `clip`，只有衔接转场用 `from`、`to`。列表不在页面上时不画。素材里场景的小图是 `ClipPictures.stripOfScene`，和时间轴片段的画面同一个合成器排队，时间轴的先画。都等预览起来再画（`PreviewStatus.isComingUp`），不然播放头那里的场景同时开两遍，预览反而出得晚；加一种不急的小图，也照着等。
+- `ClipPictures` 画场景时缺文件的小图只显示、不存进浏览器，文件来了（`fileCame`）重画；画的过程里文件换过的那张不用，停手后再画。键只说场景要哪些文件，不说画的时候它们在不在。
 - 小图走 `drawSoon` 一张一张画，着色器用不等编译的 `Shaders({ patient: true })`，不能卡住界面。
 - 拖着转场或效果停在时间轴上时，预览画的是试算出来的项目（`TimelineEditor.tried`，`dryRun`），松手才写。
 - “代码”选项卡的面板类型是 `code`，存下的布局按它认，不要改。里面的标签由 `resources/pages.ts`（`ResourcePages`）排：代码文件跟着 `CodeDocuments`，另外还有两个版本对照的页。打开代码走 `Workbench.showCode`，打开资源走 `Workbench.openResource`。

@@ -22,7 +22,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { dialog, drop, footer, openDropped, projectOnDisk, put, text } from "./folder-support.ts";
-import { canCapture, projectFolder } from "./scene-support.ts";
+import { png } from "./property-helpers.ts";
+import { canCapture, pixelsOf, projectFolder } from "./scene-support.ts";
 import { content, expect, findCompositor, resourcesIn, tab, test, showTab } from "./support.ts";
 
 test.use({
@@ -344,6 +345,95 @@ test.describe("the font of a scene in a project folder", () => {
     await expect.poll(() => inBlocks(page), { timeout: 30_000 }).toBe(true);
     // Whatever was about to read the file as it changed, such as the small picture of the scene on
     // the timeline, cannot any more, and the browser says so by itself.
+    const others = said.filter((each) => !/ERR_UPLOAD_FILE_CHANGED/u.test(each));
+    said.splice(0, said.length, ...others);
+  });
+});
+
+test.describe("the small picture of a scene on the timeline, in a project folder", () => {
+  test.skip(!canCapture, "needs a browser that can capture");
+
+  const RED_ONE = [224, 32, 32] as const;
+  const BLUE_ONE = [32, 64, 224] as const;
+  /** Whether the timeline shows a scene all in one of these colors, with none of the other. */
+  const isAllOf = async (page: Page, color: typeof RED_ONE | typeof BLUE_ONE) => {
+    const other = color === RED_ONE ? BLUE_ONE : RED_ONE;
+    return (await pixelsOf(page, color)) > 500 && (await pixelsOf(page, other)) === 0;
+  };
+
+  test("has an image once that is there, also after opening it again", async ({
+    page,
+    problems: said,
+  }) => {
+    test.setTimeout(120_000);
+    const picture = join(mkdtempSync(join(tmpdir(), "animaquill-files-")), "pic.png");
+    writeFileSync(picture, Buffer.from(png(64, 36, () => [...RED_ONE])));
+    const html = `<!doctype html><style>
+      html, body { margin: 0; height: 100%; background: rgb(${BLUE_ONE.join(" ")}) }
+      img { width: 100%; height: 100% }
+    </style><img><script>document.querySelector("img").src = aq.asset("pic")</script>`;
+    const disk = projectFolder({ a: { "index.html": html } }, [{ duration: "5" }]);
+    const info = { width: 64, height: 36 };
+    const pic = { kind: "image", path: "assets/pic.png", hash: hashOf(picture), info };
+    put(disk, "assets.json", JSON.stringify({ assets: { pic } }));
+    await openDropped(page, disk);
+    await expect.poll(() => isAllOf(page, BLUE_ONE), { timeout: 30_000 }).toBe(true);
+    // That it is not there is what the page says until now.
+    said.splice(0);
+
+    putFile(disk, "assets/pic.png", picture);
+    await toTheFront(page);
+    await expect.poll(() => isAllOf(page, RED_ONE), { timeout: 30_000 }).toBe(true);
+    await page.reload();
+    await expect.poll(() => isAllOf(page, RED_ONE), { timeout: 30_000 }).toBe(true);
+  });
+
+  test("has the font also when that was written again while it was drawn", async ({
+    page,
+    problems: said,
+  }) => {
+    test.setTimeout(120_000);
+    const font = fileURLToPath(new URL("./fixtures/fonts/blocks.woff2", import.meta.url));
+    // So large that the square in the middle of the character is all there is to see.
+    const html = `<!doctype html><style>
+      body { margin: 0; height: 100vh; display: grid; place-content: center; overflow: hidden }
+      body { background: rgb(${BLUE_ONE.join(" ")}); color: rgb(${RED_ONE.join(" ")}) }
+      body { font: 400vh/1 "测试方块", monospace; transform: scale(4) }
+    </style>字`;
+    const disk = projectFolder({ a: { "index.html": html } }, [{ duration: "5" }]);
+    const blocks = {
+      kind: "font",
+      path: "assets/blocks.woff2",
+      hash: hashOf(font),
+      font: { family: "测试方块", weight: [400, 400], style: "normal" },
+    };
+    put(disk, "assets.json", JSON.stringify({ assets: { blocks } }));
+    putFile(disk, "assets/blocks.woff2", font);
+    let written = 0;
+    await page.exposeFunction("writeAgain", () => {
+      if (written === 0) putFile(disk, "assets/blocks.woff2", font);
+      written += 1;
+    });
+    // Right after the small picture got its files, and before the scene reads them.
+    await page.evaluate(() => {
+      const { postMessage } = MessagePort.prototype;
+      const { writeAgain } = window as unknown as { writeAgain: () => Promise<void> };
+      MessagePort.prototype.postMessage = function (
+        this: MessagePort,
+        message: unknown,
+        ...rest: never[]
+      ) {
+        const send = () => postMessage.call(this, message, ...rest);
+        const isFiles = (message as { type?: unknown } | null)?.type === "scene-files";
+        if (isFiles && document.querySelector('iframe[data-compositor="clips"]'))
+          void writeAgain().then(send);
+        else send();
+      };
+    });
+    await openDropped(page, disk);
+    await expect.poll(() => written, { timeout: 30_000 }).toBeGreaterThan(0);
+    await expect.poll(() => isAllOf(page, RED_ONE), { timeout: 30_000 }).toBe(true);
+    // The browser says by itself that the first one could not be read any more.
     const others = said.filter((each) => !/ERR_UPLOAD_FILE_CHANGED/u.test(each));
     said.splice(0, said.length, ...others);
   });

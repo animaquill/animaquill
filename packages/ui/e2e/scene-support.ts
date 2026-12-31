@@ -234,6 +234,28 @@ export const colorAt = async (page: Page, x: number, y: number, across = 1920): 
   return (await read?.catch(() => undefined)) ?? NO_COLOR;
 };
 
+/** How many pixels of the timeline have a color, or nearly: scenes fill their pictures with it. */
+export const pixelsOf = (page: Page, color: readonly [number, number, number]) =>
+  content(page, "timeline")
+    .locator("canvas")
+    .evaluateAll((canvases, [red, green, blue]) => {
+      let count = 0;
+      for (const canvas of canvases as HTMLCanvasElement[]) {
+        if (canvas.width === 0 || canvas.height === 0) continue;
+        const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d");
+        copy?.drawImage(canvas, 0, 0);
+        const data = copy?.getImageData(0, 0, canvas.width, canvas.height).data ?? [];
+        for (let at = 0; at < data.length; at += 4) {
+          const off =
+            Math.abs((data[at] ?? 0) - red) +
+            Math.abs((data[at + 1] ?? 0) - green) +
+            Math.abs((data[at + 2] ?? 0) - blue);
+          if (off < 24) count += 1;
+        }
+      }
+      return count;
+    }, color);
+
 /** How far a color is from another, as the largest difference of its parts. */
 export const distance = (a: Color, b: readonly number[]) =>
   Math.max(...b.map((part, index) => Math.abs(part - (a[index] as number))));

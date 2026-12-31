@@ -34,6 +34,11 @@ import { Emitter } from "../workbench/emitter.ts";
  * whether it is on the timeline or not. What was made is kept with the project in this browser, and until a change has a
  * new picture the old one stays.
  *
+ * A key says which files a scene is drawn from, not whether they were there and could be read. So a
+ * picture without one of them shows, as in the preview, but is not kept, and is made again once the
+ * file comes. One whose files changed while it was drawn is not even shown: the scene may have had
+ * one that it could not read any more, and nothing else would tell.
+ *
  * A scene that hangs costs the page the origin it ran on, see `OriginPool`, and there are few for
  * the preview, exports and AI. Pictures on clips are only a help, so they cost one at most: they all
  * run on the same origin, and after one hung none is rendered any more until the page is new.
@@ -80,7 +85,7 @@ const WAITING = 400;
 const KEPT = 400;
 
 /** Changes when pictures are made another way: what was kept is made again then. */
-const RECIPE = 1;
+const RECIPE = 2;
 
 const storedAs = (clip: string) => `scene-strip-1:${clip}`;
 
@@ -241,6 +246,19 @@ async function shrinkImage(file: Blob, height: number): Promise<ImageBitmap | un
   }
 }
 
+/** Whether a file can still be read: the one a page has cannot once it is written again on the disk. */
+const canRead = (file: Blob): Promise<boolean> =>
+  file
+    .slice(0, 1)
+    .arrayBuffer()
+    .then(
+      () => true,
+      () => false,
+    );
+
+const canReadAll = async (files: readonly Blob[]): Promise<boolean> =>
+  (await Promise.all(files.map(canRead))).every(Boolean);
+
 /** The ones used last, up to a number. What goes is closed. */
 class Recent {
   readonly #strips = new Map<string, ClipStrip>();
@@ -279,6 +297,11 @@ export class ClipPictures {
   /** What each scene clip shows, by clip: a key of `#made`. */
   readonly #shown = new Map<string, string>();
   readonly #made = new Recent();
+  /**
+   * Of what is in `#made`, by the same key: what was drawn without some files, and whether one of
+   * them came since. It shows until there is another one then.
+   */
+  readonly #lacking = new Map<string, { readonly files: readonly string[]; came: boolean }>();
   /**
    * Scenes that could not be rendered, by `sceneKey`, and the files they are drawn from. No clip of
    * them is, until they change or one of those files comes.
@@ -408,14 +431,21 @@ export class ClipPictures {
     }
   }
 
-  /** The file of an asset is there now: what could not be shown is tried again. */
+  /**
+   * The file of an asset is there now, or another one than before: what could not be shown, or only
+   * without it, is tried again.
+   */
   fileCame(hash: string): void {
+    this.#running?.came.add(hash);
     const scenes = [...this.#failed].filter(([, files]) => files.includes(hash));
     for (const [scene] of scenes) this.#failed.delete(scene);
+    const lacking = [...this.#lacking.values()].filter(({ files }) => files.includes(hash));
+    for (const each of lacking) each.came = true;
+    const isScene = scenes.length > 0 || lacking.length > 0;
     // Their clips were looked at already.
-    if (scenes.length > 0) this.#checked.clear();
+    if (isScene) this.#checked.clear();
     const isImage = this.#images.get(hash) === undefined && this.#images.delete(hash);
-    if (isImage || scenes.length > 0) this.#emitter.emit();
+    if (isImage || isScene) this.#emitter.emit();
   }
 
   #followSession(): void {
@@ -429,6 +459,7 @@ export class ClipPictures {
     this.#images.clear();
     this.#made.clear();
     this.#shown.clear();
+    this.#lacking.clear();
     this.#failed.clear();
     this.#lost.clear();
     this.#waiting.clear();
@@ -576,7 +607,7 @@ export class ClipPictures {
   async #run(): Promise<void> {
     const store = this.#store;
     if (!store || this.#running || this.#options.isBusy()) return;
-    const running: Running = { store };
+    const running: Running = { store, came: new Set() };
     this.#running = running;
     try {
       while (this.#waiting.size > 0 && store === this.#store && !this.#options.isBusy()) {
@@ -620,8 +651,9 @@ export class ClipPictures {
       const subject = this.#subjectOf(state, id);
       // Nothing to show now, as when its scene is gone: what it showed last stays, also from before.
       const key = subject && this.#keyOf(subject.layer, subject.plan);
-      if (key !== undefined && this.#shown.get(id) === key && this.#made.get(key)) continue;
-      if (key !== undefined && this.#made.get(key)) {
+      const isMade = key !== undefined && !this.#lacking.get(key)?.came && this.#made.get(key);
+      if (isMade && this.#shown.get(id) === key) continue;
+      if (isMade) {
         this.#shown.set(id, key);
         found = true;
         continue;
@@ -636,6 +668,7 @@ export class ClipPictures {
       if (store !== this.#store) return new Map();
       if (kept && (key === undefined || kept.key === key || !this.#shown.has(id))) {
         this.#made.set(kept.key, kept.strip);
+        this.#lacking.delete(kept.key);
         this.#shown.set(id, kept.key);
         found = true;
         if (key === undefined || kept.key === key) continue;
@@ -656,23 +689,60 @@ export class ClipPictures {
    * long to start, the others would look as if they did.
    */
   async #render(running: Running, state: ProjectState, batch: Batch): Promise<void> {
-    const store = this.#store;
-    if (!store) return;
+    const { store } = running;
     const left = new Map(batch);
     for (const [key, { subject, ids }] of batch) {
+      running.came.clear();
+      // Before the compositor asks for them: these going bad has to tell that its own did, and a
+      // newer file than the one it has would not.
+      const files = await this.#filesOf(store, subject.layer);
+      if (store !== this.#store) return;
+      // Asked after that, as people may have gone on meanwhile.
       if (this.#hung || !this.#isStill(state) || this.#options.isBusy()) break;
       if (this.#failed.has(sceneOf(subject.layer)) || this.#isLeftOut(subject.layer)) continue;
-      const ended = await this.#renderOne(running, subject, key, ids);
+      const ended = await this.#renderOne(running, subject, files, key, ids);
       if (store !== this.#store) return;
       if (ended) left.delete(key);
     }
     for (const { ids } of left.values()) for (const id of ids) this.#again(id);
   }
 
+  /** The files a scene is drawn from, as they are now. */
+  async #filesOf(store: ProjectStore, { source }: RenderLayer): Promise<SceneFiles> {
+    // A clip can show something else by now.
+    if (source.kind !== "scene") return { all: [], here: [], missing: [] };
+    const all = [...new Set(filesOfScene(source))];
+    const assets = new Set(source.assets.map(({ file }) => file));
+    const here: Blob[] = [];
+    const missing: string[] = [];
+    await Promise.all(
+      all.map(async (hash) => {
+        const file = await this.#options
+          .media(store)
+          .get(hash)
+          .catch(() => undefined);
+        if (file && (await canRead(file))) here.push(file);
+        // A font that is not there comes from the editor, or there is no picture at all.
+        else if (file || assets.has(hash)) missing.push(hash);
+      }),
+    );
+    return { all, here, missing };
+  }
+
+  /**
+   * Makes these again, as files changed while they were drawn. Asking for them is what does it, once
+   * people leave the project alone, so a file that is written all the time is not followed any faster.
+   */
+  #redo(ids: readonly string[]): void {
+    for (const id of ids) this.#checked.delete(id);
+    this.#emitter.emit();
+  }
+
   /** Whether it is over with this one, also when there is no picture of it. */
   async #renderOne(
     running: Running,
     { state, plan, layer }: Subject,
+    files: SceneFiles,
     key: string,
     ids: readonly string[],
   ): Promise<boolean> {
@@ -688,6 +758,8 @@ export class ClipPictures {
     running.scene = sceneOf(layer);
     running.stopped = false;
     const before = this.#losses;
+    // Asked in one go with what follows from it: whatever comes after that finds it noted down.
+    const hasCome = () => files.all.some((hash) => running.came.has(hash));
     try {
       const { image } = await compositor.look({
         cells: sheet.moments.map((at) => ({ seconds: at, marks: [] })),
@@ -700,21 +772,45 @@ export class ClipPictures {
         from: layer.offset,
       };
       const decoded = await (this.#options.decode ?? createImageBitmap)(image);
+      const isSame = await canReadAll(files.here);
       if (store !== this.#store) {
         decoded.close();
         return true;
       }
       this.#lost.delete(sceneOf(layer));
+      if (!isSame || hasCome()) {
+        decoded.close();
+        this.#redo(ids);
+        return true;
+      }
+      // The one that was drawn without a file that is there now.
+      this.#made.get(key)?.image.close();
       this.#made.set(key, { ...strip, image: decoded, gap: SHEET_GAP });
+      const { missing } = files;
+      if (missing.length > 0) this.#lacking.set(key, { files: missing, came: false });
+      else this.#lacking.delete(key);
       for (const id of ids) this.#shown.set(id, key);
       this.#emitter.emit();
-      for (const id of ids) await this.#write(store, id, key, strip, image);
+      if (missing.length > 0) return true;
+      for (const id of ids) {
+        if (store !== this.#store) break;
+        await this.#write(store, id, key, strip, image);
+      }
       return true;
     } catch (error) {
       if (store !== this.#store) return true;
       if (running.stopped) return false;
-      console.warn("No picture of this scene", error);
       const { reason } = failureOf(error);
+      if (reason !== "graphics-lost" && reason !== "compositor") {
+        const isSame = await canReadAll(files.here);
+        if (store !== this.#store) return true;
+        // It may have failed for want of what is there now.
+        if (!isSame || hasCome()) {
+          this.#redo(ids);
+          return true;
+        }
+      }
+      console.warn("No picture of this scene", error);
       if (reason === "graphics-lost") {
         // Nothing is wrong with the scene. It is asked for again when it shows the next time, and
         // not right away: the compositor tried a few times by itself.
@@ -785,9 +881,20 @@ export class ClipPictures {
 /** Being rendered now: which scene, by `sceneKey`, and whether it had to give way. */
 interface Running {
   readonly store: ProjectStore;
+  /** The files that came since the one being drawn was begun, see `ClipPictures.fileCame`. */
+  readonly came: Set<string>;
   compositor?: ScenePictures;
   scene?: string;
   stopped?: boolean;
+}
+
+/** What a scene is drawn from, by hash, as it was right before. */
+interface SceneFiles {
+  readonly all: readonly string[];
+  /** Those that could be read. */
+  readonly here: readonly Blob[];
+  /** Those that a picture goes without. */
+  readonly missing: readonly string[];
 }
 
 /** A clip to render, and the project and the plan it is in. */

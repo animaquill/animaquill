@@ -81,6 +81,43 @@ function projectWithScenes(count = 2): ProjectStore {
   return store;
 }
 
+/** Two scenes, of which the first one is drawn with an image and the second one without. */
+function projectWithLogo(): ProjectStore {
+  const store = projectWithScenes(2);
+  const asset = { kind: "image", path: "assets/logo.png", hash: LOGO };
+  runOn(store, "asset.add", { id: "logo", asset });
+  const text = `<script>aq.asset("logo")</script>`;
+  runOn(store, "file.write", { path: "scenes/s0/index.html", text });
+  return store;
+}
+const LOGO = "sha256-logo";
+
+/** One scene, with a font of the project. */
+function projectWithFont(): ProjectStore {
+  const store = projectWithScenes(1);
+  const font = { family: "Brand", weight: [400, 400], style: "normal" };
+  const asset = { kind: "font", path: "assets/brand.woff2", hash: FONT, font };
+  runOn(store, "asset.add", { id: "brand", asset });
+  const text = `<style>body { font-family: "Brand" }</style>`;
+  runOn(store, "file.write", { path: "scenes/s0/index.html", text });
+  return store;
+}
+const FONT = "sha256-font";
+
+/** A file on the disk, which nobody who has it can read any more once it is written again. */
+function fileOnDisk() {
+  const file = new Blob(["on the disk"]);
+  let isWrittenAgain = false;
+  const slice = file.slice.bind(file);
+  file.slice = (...range) => {
+    const piece = slice(...range);
+    if (isWrittenAgain)
+      piece.arrayBuffer = () => Promise.reject(new DOMException("It changed", "NotReadableError"));
+    return piece;
+  };
+  return { file, writeAgain: () => void (isWrittenAgain = true) };
+}
+
 const clipOf = (store: ProjectStore, id: string) => store.getState().timelines["main"]!.clips[id]!;
 
 const pictureOf = (name: string) =>
@@ -112,6 +149,10 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
     comingUp: false,
     /** What happens while a picture gets made. */
     during: undefined as (() => void) | undefined,
+    /** What happens while something kept, or the file of an asset, is read. */
+    reading: undefined as ((key: string) => void) | undefined,
+    /** What tells the pictures that are drawn now from others of the same clip. */
+    drawn: "",
   };
   const starting: string[] = [];
   const plans: RenderPlan[] = [];
@@ -121,7 +162,10 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
     session,
     timeline: () => "main",
     media: () => ({
-      get: async (key) => files.get(key),
+      get: async (key) => {
+        state.reading?.(key);
+        return files.get(key);
+      },
       put: async (key, data) => void files.set(key, data as Blob),
     }),
     compositor: (_: ProjectState, plan, hung) => {
@@ -145,7 +189,7 @@ function setup(store: ProjectStore, files = new Map<string, Blob>()) {
               status: { state: "stopped", reason: "no-origin" },
             });
           }
-          return { image: new Blob([`picture ${layer?.id}`]), texts: [] } as never;
+          return { image: new Blob([`picture ${layer?.id}${state.drawn}`]), texts: [] } as never;
         },
         dispose: disposed,
       };
@@ -695,6 +739,263 @@ describe("the pictures of scenes", () => {
     await wait();
     expect(ask().map((strip) => strip !== undefined)).toEqual([true, false]);
     expect(looks).toHaveLength(3);
+  });
+
+  describe("without a file that the scene is drawn with", () => {
+    const keptOf = (files: Map<string, Blob>) =>
+      [...files.keys()].filter((key) => key.startsWith("scene-strip-1:"));
+
+    it("show and are not kept, and are made again once it is there", async () => {
+      const store = projectWithLogo();
+      const { pictures, state, plans, files } = setup(store);
+      const ask = () => ["c0", "c1"].map((id) => pictures.stripOf(clipOf(store, id))?.image);
+      pictures.subscribe(ask);
+      state.drawn = " without";
+      ask();
+      await wait();
+      expect(ask()).toMatchObject([{ name: "picture c0 without" }, { name: "picture c1 without" }]);
+      expect(keptOf(files)).toEqual(["scene-strip-1:c1"]);
+      const [before, other] = ask();
+
+      state.drawn = " with";
+      plans.length = 0;
+      files.set(LOGO, new Blob(["logo"]));
+      pictures.fileCame("sha256-other");
+      await wait();
+      expect(plans).toHaveLength(0);
+      // Until there is another one it shows, also while that is drawn.
+      state.during = () => expect(ask()).toEqual([before, other]);
+      pictures.fileCame(LOGO);
+      expect(ask()).toEqual([before, other]);
+      expect(before?.close).not.toHaveBeenCalled();
+      await wait();
+      expect(plans.map(({ layers }) => layers[0]?.id)).toEqual(["c0"]);
+      expect(ask()).toMatchObject([{ name: "picture c0 with" }, { name: "picture c1 without" }]);
+      expect(before?.close).toHaveBeenCalled();
+      expect(keptOf(files).toSorted()).toEqual(["scene-strip-1:c0", "scene-strip-1:c1"]);
+
+      const later = setup(store, files);
+      for (const id of ["c0", "c1"]) later.pictures.stripOf(clipOf(store, id));
+      await wait();
+      expect(later.looks).toHaveLength(0);
+      expect(later.pictures.stripOf(clipOf(store, "c0"))?.image).toMatchObject({
+        name: "picture c0 with",
+      });
+    });
+
+    it("are made once while it does not come, and once more by the next opening", async () => {
+      const store = projectWithLogo();
+      const { pictures, looks, files } = setup(store);
+      const ask = () => pictures.stripOf(clipOf(store, "c0"));
+      pictures.subscribe(ask);
+      ask();
+      for (let round = 0; round < 3; round++) await wait();
+      // Something else of the project says nothing about it.
+      runOn(store, "track.add", { timeline: "main", kind: "video" });
+      ask();
+      for (let round = 0; round < 3; round++) await wait();
+      expect(ask()).toBeDefined();
+      expect(looks).toHaveLength(1);
+      const later = setup(store, files);
+      later.pictures.stripOf(clipOf(store, "c0"));
+      for (let round = 0; round < 3; round++) await wait();
+      expect(later.looks).toHaveLength(1);
+    });
+
+    it("are made again for one that comes while they are drawn", async () => {
+      const store = projectWithLogo();
+      const { pictures, state, looks, files } = setup(store);
+      const ask = () => pictures.stripOf(clipOf(store, "c0"));
+      pictures.subscribe(ask);
+      state.during = () => {
+        state.during = undefined;
+        files.set(LOGO, new Blob(["logo"]));
+        pictures.fileCame(LOGO);
+      };
+      ask();
+      await wait();
+      expect(ask()).toBeUndefined();
+      await wait();
+      expect(ask()).toBeDefined();
+      expect(looks).toHaveLength(2);
+      expect(keptOf(files)).toEqual(["scene-strip-1:c0"]);
+    });
+
+    it("are kept where the editor has the font", async () => {
+      const store = projectWithScenes(1);
+      const text = `<style>body { font-family: "Noto Serif SC" }</style>`;
+      runOn(store, "file.write", { path: "scenes/s0/index.html", text });
+      expect(buildRenderPlan(store.getState(), "main")?.layers[0]?.source).toMatchObject({
+        fonts: expect.arrayContaining([expect.objectContaining({ family: "Noto Serif SC" })]),
+      });
+      const { pictures, files } = setup(store);
+      pictures.stripOf(clipOf(store, "c0"));
+      await wait();
+      expect(keptOf(files)).toEqual(["scene-strip-1:c0"]);
+      const later = setup(store, files);
+      later.pictures.stripOf(clipOf(store, "c0"));
+      await wait();
+      expect(later.looks).toHaveLength(0);
+    });
+  });
+
+  describe("of a scene whose file is written again while it is drawn", () => {
+    it.each(["meanwhile", "after that", "never"])(
+      "are made again, and the bad one never shows, where the word of it comes %s",
+      async (when) => {
+        const store = projectWithFont();
+        const { pictures, state, looks, files } = setup(store);
+        const seen = new Set<unknown>();
+        const ask = () => {
+          const strip = pictures.stripOf(clipOf(store, "c0"));
+          if (strip) seen.add((strip.image as unknown as { name: string }).name);
+          return strip;
+        };
+        pictures.subscribe(ask);
+        const font = fileOnDisk();
+        files.set(FONT, font.file);
+        state.drawn = " bad";
+        state.during = () => {
+          state.during = undefined;
+          font.writeAgain();
+          files.set(FONT, fileOnDisk().file);
+          if (when === "meanwhile") pictures.fileCame(FONT);
+        };
+        ask();
+        await wait();
+        expect(looks).toHaveLength(1);
+        expect(ask()).toBeUndefined();
+        expect(files.has("scene-strip-1:c0")).toBe(false);
+        state.drawn = " good";
+        if (when === "after that") pictures.fileCame(FONT);
+        for (let round = 0; round < 3; round++) await wait();
+        expect(looks).toHaveLength(2);
+        expect([...seen]).toEqual(["picture c0 good"]);
+        expect(await files.get("scene-strip-1:c0")?.text()).toContain("picture c0 good");
+      },
+    );
+
+    it("keep showing the one before, and come at most once each time people leave it alone", async () => {
+      const store = projectWithFont();
+      const { pictures, state, looks, files } = setup(store);
+      const ask = () => pictures.stripOf(clipOf(store, "c0"));
+      pictures.subscribe(ask);
+      let font = fileOnDisk();
+      files.set(FONT, font.file);
+      ask();
+      await wait();
+      const before = ask();
+      expect(before).toBeDefined();
+      const text = `<style>body { font-family: "Brand"; color: red }</style>`;
+      runOn(store, "file.write", { path: "scenes/s0/index.html", text });
+      state.during = () => {
+        font.writeAgain();
+        font = fileOnDisk();
+        files.set(FONT, font.file);
+        pictures.fileCame(FONT);
+      };
+      looks.length = 0;
+      ask();
+      for (let round = 1; round <= 4; round++) {
+        await wait();
+        await settle();
+        expect(looks).toHaveLength(round);
+        expect(ask()).toBe(before);
+      }
+      state.during = undefined;
+      for (let round = 0; round < 3; round++) await wait();
+      expect(looks).toHaveLength(5);
+      expect(ask()).toBeDefined();
+      expect(ask()).not.toBe(before);
+    });
+
+    it("are tried again where that is why it failed, and not otherwise", async () => {
+      const store = projectWithFont();
+      const { pictures, state, looks, files } = setup(store);
+      const ask = () => pictures.stripOf(clipOf(store, "c0"));
+      pictures.subscribe(ask);
+      state.fail.add("c0");
+      state.during = () => {
+        state.during = undefined;
+        files.set(FONT, fileOnDisk().file);
+        pictures.fileCame(FONT);
+      };
+      ask();
+      await wait();
+      expect(ask()).toBeUndefined();
+      state.fail.clear();
+      await wait();
+      expect(ask()).toBeDefined();
+      expect(looks).toHaveLength(2);
+
+      const other = setup(store);
+      const askOther = () => other.pictures.stripOf(clipOf(store, "c0"));
+      other.pictures.subscribe(askOther);
+      other.state.fail.add("c0");
+      askOther();
+      for (let round = 0; round < 4; round++) await wait();
+      expect(askOther()).toBeUndefined();
+      expect(other.looks).toHaveLength(1);
+    });
+  });
+
+  it("forget with the project which files they were drawn without", async () => {
+    const store = projectWithLogo();
+    const { pictures, files, session, listeners } = setup(store);
+    const ask = () => pictures.stripOf(clipOf(store, "c0"));
+    ask();
+    await wait();
+    expect(ask()).toBeDefined();
+    session.store = projectWithLogo();
+    for (const listener of listeners) listener();
+    const heard = vi.fn();
+    pictures.subscribe(heard);
+    files.set(LOGO, new Blob(["logo"]));
+    pictures.fileCame(LOGO);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("start nothing where people begin to play while the files of a scene are read", async () => {
+    const store = projectWithLogo();
+    const { pictures, state, plans, files } = setup(store);
+    files.set(LOGO, new Blob(["logo"]));
+    const ask = () => pictures.stripOf(clipOf(store, "c0"));
+    state.reading = (key) => {
+      if (key === LOGO) state.busy = true;
+    };
+    ask();
+    await wait();
+    await wait();
+    expect(state.busy).toBe(true);
+    expect(plans).toHaveLength(0);
+    state.reading = undefined;
+    state.busy = false;
+    pictures.giveWay();
+    await wait();
+    expect(plans).toHaveLength(1);
+    expect(ask()).toBeDefined();
+  });
+
+  it("stop being kept for the other clips of a project that people left", async () => {
+    const store = projectWithScenes(1);
+    runOn(store, "clip.add", {
+      timeline: "main",
+      track: videoTrackOf(store),
+      id: "same",
+      start: "10",
+      duration: "4",
+      source: { kind: "scene", scene: "s0" },
+    });
+    const { pictures, files, session, listeners } = setup(store);
+    const set = files.set.bind(files);
+    const put = vi.spyOn(files, "set").mockImplementation((key, file) => {
+      session.store = undefined;
+      for (const listener of listeners) listener();
+      return set(key, file);
+    });
+    for (const id of ["c0", "same"]) pictures.stripOf(clipOf(store, id));
+    await wait();
+    expect(put).toHaveBeenCalledTimes(1);
   });
 
   it("stay on a clip that is turned off", async () => {

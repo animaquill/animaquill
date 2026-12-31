@@ -8,6 +8,7 @@ import {
   importFolder,
   onSceneOpened,
   openForScenes,
+  pixelsOf,
   previewButton,
   projectFolder,
 } from "./scene-support.ts";
@@ -22,28 +23,6 @@ test.skip(!canCapture, "needs a browser that can capture");
 const card = (color: string) => ({
   "index.html": `<!doctype html><style>html,body{margin:0;height:100%;background:${color}}</style>`,
 });
-
-/** How many pixels of the timeline have a color, or nearly: scenes fill their pictures with it. */
-const pixelsOf = (page: Page, color: readonly [number, number, number]) =>
-  content(page, "timeline")
-    .locator("canvas")
-    .evaluateAll((canvases, [red, green, blue]) => {
-      let count = 0;
-      for (const canvas of canvases as HTMLCanvasElement[]) {
-        if (canvas.width === 0 || canvas.height === 0) continue;
-        const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d");
-        copy?.drawImage(canvas, 0, 0);
-        const data = copy?.getImageData(0, 0, canvas.width, canvas.height).data ?? [];
-        for (let at = 0; at < data.length; at += 4) {
-          const off =
-            Math.abs((data[at] ?? 0) - red) +
-            Math.abs((data[at + 1] ?? 0) - green) +
-            Math.abs((data[at + 2] ?? 0) - blue);
-          if (off < 24) count += 1;
-        }
-      }
-      return count;
-    }, color);
 
 interface Heard {
   /** What the preview said of its scenes, by clip, and when. */
