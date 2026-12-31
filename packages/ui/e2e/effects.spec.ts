@@ -10,6 +10,8 @@ import {
   tabScrolls,
   test,
   showTab,
+  watchFor,
+  watchForLights,
 } from "./support.ts";
 
 /**
@@ -76,8 +78,15 @@ async function drag(
   await page.mouse.up();
 }
 
-const timelineShot = (page: Page) =>
-  content(page, "timeline").getByRole("group", { name: "时间轴" }).screenshot();
+/**
+ * What the timeline shows, down to the end of the clips: below them is where a notification can be
+ * in front of it, and those go by themselves.
+ */
+async function timelineShot(page: Page) {
+  const stage = await boxOf(content(page, "timeline").getByRole("group", { name: "时间轴" }));
+  const row = await boxOf(clips(page).first());
+  return page.screenshot({ clip: { ...stage, height: row.y + row.height - stage.y } });
+}
 
 const names = async (page: Page) =>
   effectsOn(page).evaluateAll((elements) =>
@@ -165,14 +174,12 @@ test("go on once more with each click, and say so where they went", async ({ pag
   await page.keyboard.down("Shift");
   await page.mouse.click(...xy(await onClip(page, 1)));
   await page.keyboard.up("Shift");
-  // It lights up for less than a second, so somebody has to look from before the click.
-  // In plain CSS: finding by role over and over keeps the page from getting on.
-  const first = `[aria-label="时间轴片段"] [role="option"][data-flash="true"]:not([role="option"] ~ *)`;
-  const lit = content(page, "timeline").locator(first).waitFor({ state: "attached" });
+  const said = await watchFor(panel(page), "[data-notice]");
+  const lit = await watchForLights(page);
   await item(page, "模糊").click();
   // The effect says on how many clips it went, and the clips light up for a moment.
-  await expect(panel(page).getByRole("status")).toHaveText("模糊已加到 2 个片段");
-  await lit;
+  await expect.poll(said).toContain("模糊已加到 2 个片段");
+  await expect.poll(lit).toEqual([0, 1]);
   await content(page, "timeline").screenshot(shot("effects-flash.png"));
   await panel(page).screenshot(shot("effects-added.png"));
   await expect(clips(page).nth(0)).not.toHaveAttribute("data-flash");
@@ -186,9 +193,10 @@ test("go on once more with each click, and say so where they went", async ({ pag
   // With one clip, its list goes to the one that is new, which stands out for a moment.
   await page.mouse.click(...xy(await onClip(page, 1)));
   await showTab(page, "properties");
+  const stoodOut = await watchFor(properties(page), "[data-fresh]");
   await item(page, "亮度").click();
   await expect.poll(() => names(page)).toEqual(["模糊", "模糊", "亮度"]);
-  await expect(effectsOn(page).nth(2)).toHaveAttribute("data-fresh", "true");
+  await expect.poll(stoodOut).toEqual(["亮度"]);
   await expect(effectsOn(page).nth(2)).toBeInViewport();
   await properties(page).screenshot(shot("effects-fresh.png"));
   await expect(effectsOn(page).nth(2)).not.toHaveAttribute("data-fresh");
@@ -444,18 +452,10 @@ test.describe("in the properties tab", () => {
 
     // One that just went on is open, and its title folds it up at once, while it stands out.
     await showTab(page, "effects");
-    // That is for a moment only, and on a busy machine it is over before anybody could look.
-    const stoodOut = await properties(page).evaluateHandle((element) => {
-      const seen = new Set<string | null>();
-      new MutationObserver(() => {
-        const fresh = element.querySelector("[data-fresh]");
-        if (fresh) seen.add(fresh.getAttribute("aria-label"));
-      }).observe(element, { attributes: true, childList: true, subtree: true });
-      return seen;
-    });
+    const stoodOut = await watchFor(properties(page), "[data-fresh]");
     await item(page, "色温").click();
     await expect(effectsOn(page)).toHaveCount(3);
-    await expect.poll(() => stoodOut.evaluate((seen) => [...seen])).toEqual(["色温"]);
+    await expect.poll(stoodOut).toEqual(["色温"]);
     await heading("色温").click();
     await expect(heading("色温")).toHaveAttribute("aria-expanded", "false", { timeout: 500 });
     await expect(effectsOn(page).nth(2).getByRole("group", { name: "色温" })).toHaveCount(0);

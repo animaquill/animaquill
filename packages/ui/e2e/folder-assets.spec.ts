@@ -57,13 +57,15 @@ const items = (page: Page) => resourcesIn(page, "assets");
 const problems = (page: Page) => content(page, "problems");
 
 /** The assets that the folder says the project has, none before the editor wrote any. */
-const assetsIn = (disk: string) =>
-  existsSync(join(disk, "assets.json"))
-    ? (Object.values(JSON.parse(text(disk, "assets.json")).assets) as {
-        readonly path: string;
-        readonly hash?: string;
-      }[])
-    : [];
+const assetsIn = (disk: string) => {
+  // Chrome makes a new file empty, and what goes into it only moves there once all of it is written.
+  const written = existsSync(join(disk, "assets.json")) ? text(disk, "assets.json") : "";
+  if (written === "") return [];
+  return Object.values(JSON.parse(written).assets) as {
+    readonly path: string;
+    readonly hash?: string;
+  }[];
+};
 
 /** Drops files of the disk on the assets panel, with what happens right before letting go. */
 async function dropOnAssets(page: Page, paths: string[], meanwhile?: () => Promise<unknown>) {

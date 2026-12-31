@@ -20,7 +20,7 @@ import {
   Output,
 } from "mediabunny";
 import { drop, footer } from "./folder-support.ts";
-import { expect, tab } from "./support.ts";
+import { expect, projectOpen } from "./support.ts";
 
 /** How many bars a frame has, which say which frame it is: up to 255. */
 export const BITS = 8;
@@ -284,7 +284,7 @@ export function projectWith(
 export async function openProject(page: Page, disk: string) {
   await drop(page, disk);
   // Opening reads the whole folder and hashes the video: on a busy machine that takes a while.
-  await expect(tab(page, "preview")).toBeVisible({ timeout: 15_000 });
+  await projectOpen(page, { timeout: 15_000 });
   await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
 }
 

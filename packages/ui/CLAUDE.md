@@ -200,3 +200,9 @@
 
 - 场景开始跑之前，窗口先在 `localStorage` 记下 `场景@修订`（`src/preview/opening-record.ts`）；停下来、合成器正常答话 10 秒，或页面正常离开才删。下次打开（`ProjectSession` 的 `beforeOpen`，项目的东西出现之前）有记录、它的窗口锁又没人拿着，这些场景就先不跑。代码改了修订就变，自己恢复。
 - 清单在 `PreviewStatus` 的 `skip`，**每个跑场景的合成器都要带上**（导出那类走 `exportCompositorOptions`，试播走 `Workbench` 的 `sceneSetup`），否则看不见的合成器会再卡一次。让合成器多跑场景的改动，要先经 `PreviewLink` 的 `#noteStarting` 记下再发。
+
+## 浏览器测试（`e2e`）
+
+- 打开项目以后等 `projectOpen`（`e2e/support.ts`），不要只等选项卡出现：打开得慢时有一页盖着编辑器，按坐标点的（`page.mouse`）点在那一页上，什么也不发生。
+- 只出现一会儿的东西（提示、抖动、片段亮起）从点之前就用 `watchFor`、`watchForLights` 看着：机器忙时，点完再看已经过去了。
+- 拿截图比前后一不一样，不要截到右下角：那里的通知过一会儿自己收起。

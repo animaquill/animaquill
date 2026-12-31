@@ -15,6 +15,7 @@ import {
   expect,
   findCompositor,
   group,
+  projectOpen,
   showTab,
   tab,
   test,
@@ -35,7 +36,7 @@ export async function reopenForScenes(page: Page): Promise<void> {
   if (canCapture) return;
   await waitSaved(page);
   await page.goto(`${new URL(page.url()).pathname}?sceneStage=plain`);
-  await expect(tab(page, "preview")).toBeVisible();
+  await projectOpen(page);
 }
 export const needsPlainStage = () =>
   devPageOnly("?sceneStage=plain, for scenes in a browser that cannot capture", !canCapture);
@@ -119,7 +120,7 @@ export const openAnyway = (page: Page) =>
 export async function importFolder(page: Page, folder: string): Promise<void> {
   await chooseFolder(page, folder);
   await openAnyway(page);
-  await expect(tab(page, "preview")).toBeVisible();
+  await projectOpen(page);
 }
 
 /**

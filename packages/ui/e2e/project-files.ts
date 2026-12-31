@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { ProjectStore } from "@animaquill/core";
 import { createProject } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
-import { expect, tab } from "./support.ts";
+import { projectOpen } from "./support.ts";
 
 interface TimelineFile {
   tracks: { kind: string; clips: unknown[] }[];
@@ -91,7 +91,7 @@ export async function importClips(
     if (Object.keys(more).length > 0) {
       await page.getByRole("dialog").getByRole("button", { name: "知道了，打开项目" }).click();
     }
-    await expect(tab(page, "preview")).toBeVisible({ timeout: 120_000 });
+    await projectOpen(page, { timeout: 120_000 });
   } finally {
     rmSync(folder, { recursive: true });
   }

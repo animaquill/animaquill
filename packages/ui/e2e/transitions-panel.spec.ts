@@ -1,6 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 import { TONE, importClips } from "./project-files.ts";
-import { content, expect, findCompositor, tabScrolls, test, showTab } from "./support.ts";
+import {
+  content,
+  expect,
+  findCompositor,
+  tabScrolls,
+  test,
+  showTab,
+  watchFor,
+  watchForLights,
+} from "./support.ts";
 
 /**
  * The transitions tab, and what it puts on the timeline: dragged onto a clip or a cut, or clicked
@@ -69,8 +78,15 @@ async function drag(
   await page.mouse.up();
 }
 
-const timelineShot = (page: Page) =>
-  content(page, "timeline").getByRole("group", { name: "时间轴" }).screenshot();
+/**
+ * What the timeline shows, down to the end of the clips: below them is where a notification can be
+ * in front of it, and those go by themselves.
+ */
+async function timelineShot(page: Page) {
+  const stage = await boxOf(content(page, "timeline").getByRole("group", { name: "时间轴" }));
+  const row = await boxOf(clips(page).first());
+  return page.screenshot({ clip: { ...stage, height: row.y + row.height - stage.y } });
+}
 
 /** Selects the transition at a place on the top of a clip, and says what the properties call it. */
 async function chooseAt(page: Page, at: { x: number; y: number }) {
@@ -334,19 +350,20 @@ test.describe("on sound", () => {
     // Clicked with pictures selected, it says where they are; it is not greyed out before.
     await page.mouse.click(...xy(await on(page, "蓝", 0.5)));
     await expect(fade(page, "淡入")).not.toHaveAttribute("aria-disabled");
+    const shook = await watchFor(fadesPanel(page), "[data-shake]");
+    const saidOfFades = await watchFor(fadesPanel(page), "[data-notice]");
     await fade(page, "淡入").click();
-    await expect(fade(page, "淡入")).toHaveAttribute("data-shake", "");
-    await expect(fadesPanel(page).locator("[data-notice]")).toHaveText(
-      "声音淡化只能用在声音上，画面的转场在“转场”里",
-    );
+    await expect.poll(shook).toEqual(["淡入"]);
+    await expect.poll(saidOfFades).toEqual(["声音淡化只能用在声音上，画面的转场在“转场”里"]);
     // And one of pictures, clicked with sound selected, the same the other way round.
     await page.mouse.click(...xy(await on(page, "音乐", 0.5)));
     await showTab(page, "transitions");
     await expect(item(page, "擦入")).not.toHaveAttribute("aria-disabled");
+    const saidOfTransitions = await watchFor(panel(page), "[data-notice]");
     await item(page, "擦入").click();
-    await expect(panel(page).locator("[data-notice]")).toHaveText(
-      "转场只能用在画面上，声音的淡入淡出在“声音淡化”里",
-    );
+    await expect
+      .poll(saidOfTransitions)
+      .toEqual(["转场只能用在画面上，声音的淡入淡出在“声音淡化”里"]);
     await showTab(page, "fades");
     // A cross-fade between the two sounds, and a longer one typed in.
     const cut = await boxOf(clip(page, "人声一"));
@@ -436,44 +453,44 @@ test("say what a click did, light it up, and shake with the reason when it did n
 }) => {
   await open(page);
   // Nothing selected: the transition shakes a little and says why.
+  const shook = await watchFor(panel(page), "[data-shake]");
+  const refused = await watchFor(panel(page), "[data-notice][data-failed]");
   await item(page, "擦入").click();
-  await expect(item(page, "擦入")).toHaveAttribute("data-shake", "");
-  await expect(panel(page).locator("[data-notice]")).toHaveText(
-    "先在时间轴上选中片段，或者把转场拖到片段上",
-  );
-  await expect(panel(page).locator("[data-failed]")).toBeVisible();
+  await expect.poll(shook).toEqual(["擦入"]);
+  await expect.poll(refused).toEqual(["先在时间轴上选中片段，或者把转场拖到片段上"]);
   // Two clips selected: on the start of each, which it says, and they light up.
   await page.mouse.click(...xy(await onClip(page, 0, 0.5)));
   await page.keyboard.down("Shift");
   await page.mouse.click(...xy(await onClip(page, 2, 0.5)));
   await page.keyboard.up("Shift");
+  const said = await watchFor(panel(page), "[data-notice]:not([data-failed])");
+  const litByTransition = await watchForLights(page);
   await item(page, "擦入").click();
   await expect(item(page, "擦入")).not.toHaveAttribute("data-shake");
-  await expect(panel(page).locator("[data-notice]")).toHaveText("擦入已加到 2 个片段的开头");
-  await expect(clips(page).nth(0)).toHaveAttribute("data-flash", "true");
-  await expect(clips(page).nth(2)).toHaveAttribute("data-flash", "true");
-  await expect(clips(page).nth(1)).not.toHaveAttribute("data-flash");
+  await expect.poll(said).toEqual(["擦入已加到 2 个片段的开头"]);
+  await expect.poll(litByTransition).toEqual([0, 2]);
   await panel(page).screenshot(shot("transition-added.png"));
   await content(page, "timeline").screenshot(shot("transition-added-flash.png"));
   await item(page, "推出").click();
-  await expect(panel(page).locator("[data-notice]")).toHaveText("推出已加到 2 个片段的结尾");
+  await expect.poll(said).toContain("推出已加到 2 个片段的结尾");
 
   // Effects say it the same way.
   await showTab(page, "effects");
   const effects = content(page, "effects");
   const blur = effects.getByRole("option", { name: "模糊", exact: true }).first();
+  const saidByEffects = await watchFor(effects, "[data-notice]");
+  const litByEffect = await watchForLights(page);
   await blur.click();
-  await expect(effects.locator("[data-notice]")).toHaveText("模糊已加到 2 个片段");
-  await expect(clips(page).nth(0)).toHaveAttribute("data-flash", "true");
+  await expect.poll(saidByEffects).toEqual(["模糊已加到 2 个片段"]);
+  await expect.poll(litByEffect).toEqual([0, 2]);
   await effects.screenshot(shot("effect-added.png"));
   // With nothing selected it shakes, and says why.
   const last = await boxOf(clips(page).nth(2));
   await page.mouse.click(last.x - last.width / 6, last.y + last.height / 2);
+  const shookOfEffects = await watchFor(effects, "[data-shake]");
   await blur.click();
-  await expect(blur).toHaveAttribute("data-shake", "");
-  await expect(effects.locator("[data-notice]")).toHaveText(
-    "先在时间轴上选中片段，或者把效果拖到片段上",
-  );
+  await expect.poll(shookOfEffects).toEqual(["模糊"]);
+  await expect.poll(saidByEffects).toContain("先在时间轴上选中片段，或者把效果拖到片段上");
 });
 
 test("take the place of one, as long as it was, and go with Delete or a button", async ({

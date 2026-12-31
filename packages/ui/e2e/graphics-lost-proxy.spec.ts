@@ -33,6 +33,7 @@ test("a proxy starts over by itself when the graphics card goes away, and has ev
   devPage,
 }) => {
   test.skip(!devPage, needsDevPage("window.aqProxies"));
+  test.setTimeout(180_000);
   await page.goto("/?proxyFrameMs=40");
   const { disk, hash } = projectWith(await encodeIn(page, VIDEO, 180), {
     seconds: 3,
@@ -46,8 +47,8 @@ test("a proxy starts over by itself when the graphics card goes away, and has ev
   const percent = async () => (await stateIn(page, hash)).percent;
   await expect.poll(percent, { timeout: 30_000 }).toBeGreaterThan(30);
   await loseGraphics(page);
-  // It is still on its way, from the start.
-  await expect.poll(percent, { intervals: [50], timeout: 10_000 }).toBe(0);
+  // It is still on its way, from the start. A busy computer took 20 seconds to notice.
+  await expect.poll(percent, { intervals: [50], timeout: 40_000 }).toBe(0);
   expect(await kindIn(page, hash)).toBe("making");
   await expect.poll(() => kindIn(page, hash), { timeout: 60_000 }).toBe("ready");
   const name = proxyName(hash, SPEC);

@@ -11,7 +11,8 @@ import {
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
 import { BITS } from "./proxy-support.ts";
-import { chooseFolder, compositor, expect, openAnyway, tab } from "./scene-support.ts";
+import { chooseFolder, compositor, expect, openAnyway } from "./scene-support.ts";
+import { projectOpen } from "./support.ts";
 
 /** Projects with clips at a speed, and what the file of an export has in each of its frames. */
 
@@ -106,7 +107,7 @@ export async function open(page: Page, folder: string, code = false): Promise<vo
   await page.reload();
   await chooseFolder(page, folder);
   if (code) await openAnyway(page);
-  await expect(tab(page, "preview")).toBeVisible({ timeout: 30_000 });
+  await projectOpen(page, { timeout: 30_000 });
 }
 
 export async function exported(page: Page): Promise<Buffer> {

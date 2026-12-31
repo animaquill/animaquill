@@ -1,6 +1,16 @@
 import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
-import { content, expect, resourcesIn, tabScrolls, test, newAsset, showTab } from "./support.ts";
+import {
+  content,
+  expect,
+  resourcesIn,
+  tabScrolls,
+  test,
+  newAsset,
+  showTab,
+  watchFor,
+  watchForLights,
+} from "./support.ts";
 import { cardMenu } from "./start-support.ts";
 
 const assets = (page: Page) => content(page, "assets");
@@ -364,10 +374,12 @@ test("shows where a drag lands, snapped and over what, and lands right there", a
 test("says where a click put it, and lights it up on the timeline", async ({ page }) => {
   await importFiles(page, files.image);
   const item = items(page).first();
+  const said = await watchFor(assets(page), "[data-notice]");
+  const lit = await watchForLights(page);
   await item.click();
   await expect(clips(page)).toHaveCount(1);
-  await expect(clips(page).first()).toHaveAttribute("data-flash", "true");
-  await expect(assets(page).locator("[data-notice]")).toHaveText("封面.png已加到 视频 1，0:00");
+  await expect.poll(said).toContain("封面.png已加到 视频 1，0:00");
+  await expect.poll(lit).toEqual([0]);
   await assets(page).screenshot(shot("assets-added.png"));
   await timeline(page).screenshot(shot("assets-added-flash.png"));
   await expect(clips(page).first()).not.toHaveAttribute("data-flash");

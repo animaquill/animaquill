@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { editorReady, expect, tab } from "./support.ts";
+import { editorReady, expect, projectOpen } from "./support.ts";
 
 declare global {
   interface Window {
@@ -166,6 +166,6 @@ export async function agreeToCode(page: Page) {
 export async function openDropped(page: Page, disk: string) {
   await drop(page, disk);
   await agreeToCode(page);
-  await expect(tab(page, "preview")).toBeVisible();
+  await projectOpen(page);
   await expect(footer(page).getByText("已保存")).toBeVisible({ timeout: 30_000 });
 }

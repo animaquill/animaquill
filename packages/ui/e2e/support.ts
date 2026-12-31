@@ -203,6 +203,17 @@ export const editorReady = (page: Page) =>
   expect(page.locator("header").first()).toBeVisible({ timeout: 0 });
 
 /**
+ * Waits until the project that is opening is there to work on. All of the editor is on the page
+ * before that, but where opening takes a while its steps cover it, see `OpeningView`: a click with
+ * the mouse goes to them then, and nothing comes of it.
+ */
+export async function projectOpen(page: Page, within?: { timeout: number }): Promise<void> {
+  await expect(tab(page, "preview")).toBeVisible(within);
+  // It waits for what it reads for up to 15 seconds, see `OPENING_TIMING`.
+  await expect(page.locator("[data-opening]")).toHaveCount(0, { timeout: 20_000 });
+}
+
+/**
  * Chooses `item` from the menu `menu` of the title bar, also in a narrow window, where the menus are
  * in one button, "菜单".
  */
@@ -237,6 +248,47 @@ export async function openTimelineMenu(page: Page, inside: string): Promise<Loca
   return menu;
 }
 
+/**
+ * Watches part of the page from now on for what people see for a moment only, and gives what says
+ * all of it that was there since, by its name or else its words. On a busy computer it is over
+ * before a test gets to look, all the more once it looked for something else first.
+ */
+export async function watchFor(
+  part: Locator,
+  moment: string,
+): Promise<() => Promise<readonly string[]>> {
+  const seen = await part.evaluateHandle((element, wanted) => {
+    const told = new Set<string>();
+    const look = () => {
+      for (const each of element.querySelectorAll(wanted))
+        if (each.checkVisibility()) told.add(each.getAttribute("aria-label") ?? each.textContent);
+    };
+    const changes = { subtree: true, childList: true, characterData: true, attributes: true };
+    new MutationObserver(look).observe(element, changes);
+    return told;
+  }, moment);
+  return () => seen.evaluate((told) => [...told]);
+}
+
+/** The same for the clips that light up on the timeline, by their place in it. */
+export async function watchForLights(page: Page): Promise<() => Promise<readonly number[]>> {
+  const timeline = content(page, "timeline");
+  // One that is still lit up from before does not count.
+  await expect(timeline.locator('[role="option"][data-flash]')).toHaveCount(0);
+  const lit = await timeline.evaluateHandle((panel) => {
+    const places = new Set<number>();
+    const look = () => {
+      for (const [place, clip] of panel.querySelectorAll('[role="option"]').entries())
+        if (clip.getAttribute("data-flash") === "true") places.add(place);
+    };
+    // One that was just added comes with it.
+    const changes = { subtree: true, childList: true, attributeFilter: ["data-flash"] };
+    new MutationObserver(look).observe(panel, changes);
+    return places;
+  });
+  return () => lit.evaluate((places) => [...places].toSorted((a, b) => a - b));
+}
+
 /** Opens the menu with what every program has there: copying, deleting, taking back. */
 export async function openEditMenu(page: Page): Promise<Locator> {
   await page.locator("header").getByRole("button", { name: "编辑", exact: true }).click();
@@ -250,7 +302,7 @@ export async function createProject(page: Page, name = "测试项目") {
   await page.getByRole("button", { name: "新建项目" }).click();
   await page.getByRole("textbox", { name: "项目名称" }).fill(name);
   await page.keyboard.press("Enter");
-  await expect(tab(page, "preview")).toBeVisible();
+  await projectOpen(page);
 }
 
 /** The requests to the outside that reached the network, by context. */

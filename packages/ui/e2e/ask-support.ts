@@ -11,7 +11,7 @@ import {
   isConnectionTest,
 } from "./ai-support.ts";
 import { chooseFolder, openAnyway } from "./scene-support.ts";
-import { content, expect, tab } from "./support.ts";
+import { content, projectOpen } from "./support.ts";
 
 /** A project with one of everything to ask AI about, and a pretend service that keeps what it gets. */
 
@@ -120,7 +120,7 @@ export async function openAskProject(page: Page, withModel = true): Promise<void
   // What it says of the strings nobody uses.
   const report = page.getByRole("dialog", { name: "项目已导入" });
   await report.getByRole("button", { name: "关闭" }).click();
-  await expect(tab(page, "preview")).toBeVisible();
+  await projectOpen(page);
   if (!withModel) return;
   await addAnthropic(page, "sk-ant-test-0123456789abcdefSECRET", "claude-test");
   await closeSettings(page);
