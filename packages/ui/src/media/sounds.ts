@@ -526,7 +526,8 @@ export class MadeSounds {
     } finally {
       run.release();
     }
-    // A project that was taken away meanwhile would get its media store back with only this in it.
+    // The media store refuses the sound of a project that was taken away meanwhile, but that is not
+    // for a lack of room, which is what failing to save one says.
     if (!open() && !(await this.#exists(project))) {
       this.#fail(job, "error");
       return;

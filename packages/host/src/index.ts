@@ -738,8 +738,9 @@ export interface MadeFile {
 export interface MediaStore {
   /**
    * Keeps a copy of the bytes, never a reference to where they came from: people may delete or move
-   * the file right after. Resolves once the copy is kept. Rejects when there is no room. A made
-   * file counts as used now.
+   * the file right after. Resolves once the copy is kept. Rejects when there is no room, and when
+   * the project is not there, or went meanwhile: then nothing is kept. A made file counts as used
+   * now.
    */
   put(hash: string, file: Blob): Promise<void>;
   /** Resolves to undefined when this host does not have the file, or cannot read it any more. */

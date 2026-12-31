@@ -7,6 +7,7 @@ import { browserTakes } from "./takes.ts";
 import { browserFolders } from "./folders.ts";
 import { dropTarget } from "./growing.ts";
 import { isMadeFile } from "./index.ts";
+import { createRecordStore } from "./folder-records.ts";
 import { browserLocalFolders } from "./local-folders.ts";
 import { browserCoverStore } from "./covers.ts";
 import { blobsKnown } from "./known-blobs.ts";
@@ -15,6 +16,7 @@ import { browserPresence } from "./presence.ts";
 import { browserAgents } from "./agents-browser.ts";
 import { browserUnsentFiles, browserUnsentWords } from "./unsent.ts";
 import type {
+  CoverStore,
   Host,
   IncomingProject,
   LocalFolders,
@@ -318,6 +320,12 @@ function refuseUnmade(name: string): void {
   if (!isMadeFile(name)) throw new Error(`Only files the editor made can go this way: ${name}`);
 }
 
+/** Whether there is a project with this id: also one on its way in, and one that is a folder. */
+async function hasProject(database: () => Promise<IDBDatabase>, id: string): Promise<boolean> {
+  const transaction = (await database()).transaction(PROJECTS);
+  return (await resultOf(transaction.objectStore(PROJECTS).getKey(id))) !== undefined;
+}
+
 /** How much of a file a copy reads at a time, see `ownCopy`. */
 const COPY_PART_BYTES = 16 * 1024 * 1024;
 
@@ -356,8 +364,35 @@ function openMedia(
   known: () => Promise<void>,
   project: string,
 ): MediaStore {
+  /**
+   * Whether the project went while a file of it was being written, which takes that file away
+   * again: removing the project took what it had by then, and nobody would ever see this one. Any
+   * project with the id keeps it, also one that came in since: files go by their content.
+   *
+   * Looking takes a transaction of its own, on the projects alone. One with the files would wait
+   * for every large file on its way in, and in one with the write, saving any project and the start
+   * page would wait for this one.
+   */
+  const isLeftBehind = async (hash: string): Promise<boolean> => {
+    if (await hasProject(database, project)) return false;
+    const transaction = (await database()).transaction([PROJECTS, MEDIA], "readwrite");
+    // Once more, as this deletes: it may have come back.
+    const read = transaction.objectStore(PROJECTS).getKey(project);
+    let isGone = false;
+    read.addEventListener("success", () => {
+      isGone = read.result === undefined;
+      if (isGone) transaction.objectStore(MEDIA).delete([project, hash]);
+    });
+    await committed(transaction);
+    return isGone;
+  };
+
   return {
     async put(hash, file) {
+      // Before the copy, which takes a while for a large file.
+      if (!(await hasProject(database, project))) {
+        throw new Error(`Project ${project} is gone, and keeps no files`);
+      }
       const copy = await ownCopy(file);
       const transaction = (await database()).transaction(MEDIA, "readwrite");
       const used = isMadeFile(hash) ? { usedAt: Date.now() } : {};
@@ -369,7 +404,15 @@ function openMedia(
       const read = (await database()).transaction(MEDIA).objectStore(MEDIA).get([project, hash]);
       const kept = (await resultOf<MediaRecord | undefined>(read))?.file;
       await known();
-      if (!kept || kept.size !== file.size || !(await canRead(kept))) {
+      const isAsItWas = kept?.size === file.size && (await canRead(kept));
+      // The file is there and was read back, so failing to look says nothing against it. What is
+      // of nobody goes with the next page, see `sweepFiles`.
+      const isGone = await isLeftBehind(hash).catch((error: unknown) => {
+        console.warn("Whether a file still has its project could not be told", error);
+        return false;
+      });
+      if (isGone) throw new Error(`Project ${project} is gone, and keeps no files`);
+      if (!isAsItWas) {
         throw new Error(`The file ${hash} was not kept as it is`);
       }
     },
@@ -409,16 +452,38 @@ function openMedia(
   };
 }
 
+/** Removes what a store has of a project, as part of a transaction. */
+function removeAllOf(store: IDBObjectStore, id: string): void {
+  const keys = store.index(BY_PROJECT).getAllKeys(id);
+  keys.addEventListener("success", () => {
+    for (const key of keys.result) store.delete(key);
+  });
+}
+
 /** Removes all there is of a project, as part of a transaction on all stores. */
 function removeFrom(transaction: IDBTransaction, id: string): void {
   transaction.objectStore(PROJECTS).delete(id);
-  for (const name of [UPDATES, MEDIA]) {
-    const store = transaction.objectStore(name);
-    const keys = store.index(BY_PROJECT).getAllKeys(id);
-    keys.addEventListener("success", () => {
-      for (const key of keys.result) store.delete(key);
+  for (const name of [UPDATES, MEDIA]) removeAllOf(transaction.objectStore(name), id);
+}
+
+/** The projects that files are kept for. Only keys are read, none of the files. */
+async function ownersOf(database: () => Promise<IDBDatabase>): Promise<string[]> {
+  const transaction = (await database()).transaction(MEDIA);
+  const index = transaction.objectStore(MEDIA).index(BY_PROJECT);
+  const read = index.openKeyCursor(null, "nextunique");
+  const owners: string[] = [];
+  return new Promise((resolve, reject) => {
+    read.addEventListener("success", () => {
+      const cursor = read.result;
+      if (!cursor) {
+        resolve(owners);
+        return;
+      }
+      owners.push(cursor.key as string);
+      cursor.continue();
     });
-  }
+    read.addEventListener("error", () => reject(read.error));
+  });
 }
 
 /**
@@ -444,6 +509,7 @@ function createLibrary(
   known: () => Promise<void>,
   lockManager: () => LockManager | undefined,
   forgetPlaces: (project: string) => Promise<unknown>,
+  folderIds: () => Promise<ReadonlySet<string>>,
 ): ProjectLibrary {
   const incomingLock = (id: string) => scoped(`${PREFIX}incoming.${id}`);
   const allStores = [UPDATES, PROJECTS, MEDIA];
@@ -459,7 +525,7 @@ function createLibrary(
   };
 
   /** What a page that went away had brought in so far. It would take up space for good. */
-  const sweep = async (locks: LockManager) => {
+  const sweepIncoming = async (locks: LockManager) => {
     const transaction = (await database()).transaction(PROJECTS);
     const records = await resultOf<ProjectRecord[]>(transaction.objectStore(PROJECTS).getAll());
     for (const { id, incoming } of records) {
@@ -472,6 +538,63 @@ function createLibrary(
       } finally {
         release();
       }
+    }
+  };
+
+  let sweeping: Promise<void> = Promise.resolve();
+  /**
+   * One after the other: while one holds the lock of what is left of a project, another would take
+   * that for one coming in, and so would bringing in that very project.
+   */
+  const sweep = (locks: LockManager): Promise<void> => {
+    sweeping = sweeping.catch(() => {}).then(() => sweepIncoming(locks));
+    return sweeping;
+  };
+
+  /** Takes away files without a project, which only a page that went at the wrong moment leaves. */
+  const sweepFiles = async () => {
+    // The files first: a project that comes in meanwhile is among the projects then.
+    const owners = await ownersOf(database);
+    if (owners.length === 0) return;
+    const transaction = (await database()).transaction(PROJECTS);
+    const ids = await resultOf(transaction.objectStore(PROJECTS).getAllKeys());
+    const projects = new Set<IDBValidKey>(ids);
+    const alone = owners.filter((id) => !projects.has(id));
+    if (alone.length === 0) return;
+    // A folder that lost its log here gets another one when it opens. Where the folders cannot be
+    // read, nothing says which files are theirs, and all stay.
+    const folders = await folderIds();
+    for (const id of alone) {
+      if (folders.has(id)) continue;
+      const removing = (await database()).transaction([PROJECTS, MEDIA], "readwrite");
+      // Once more, as this deletes: it may have come back.
+      const read = removing.objectStore(PROJECTS).getKey(id);
+      read.addEventListener("success", () => {
+        if (read.result === undefined) removeAllOf(removing.objectStore(MEDIA), id);
+      });
+      await committed(removing);
+    }
+  };
+
+  let isTidied = false;
+  /**
+   * Once per page, as it first asks for projects. Nothing waits for it, and it is no reason for
+   * anything to fail: the next page has another go.
+   */
+  const tidy = async () => {
+    if (isTidied) return;
+    isTidied = true;
+    try {
+      // Without locks nothing tells a project that was left behind from one that is coming in.
+      const locks = lockManager();
+      if (locks) await sweep(locks);
+    } catch (error) {
+      console.warn("Could not clean up after a project that did not arrive", error);
+    }
+    try {
+      await sweepFiles();
+    } catch (error) {
+      console.warn("Could not clean up files of projects that are gone", error);
     }
   };
 
@@ -499,6 +622,7 @@ function createLibrary(
 
   const library: ProjectLibrary = {
     async list() {
+      void tidy();
       const transaction = (await database()).transaction(PROJECTS);
       const projects = await resultOf<ProjectRecord[]>(transaction.objectStore(PROJECTS).getAll());
       return projects
@@ -568,6 +692,7 @@ function createLibrary(
       await committed(transaction);
     },
     async open(id) {
+      void tidy();
       // Without this the browser may clear the data when it runs short of space. The answer can
       // change as the site gets used, so it is worth asking every time.
       void navigator.storage?.persist?.()?.catch(() => {});
@@ -640,6 +765,26 @@ function createLibrary(
     },
   };
   return library;
+}
+
+/**
+ * Covers of projects that are there: one the editor makes as people leave a project can be done
+ * after they removed it, and would bring back what went with it. The cover stays where that cannot
+ * be told.
+ */
+function coversOfProjects(covers: CoverStore, database: () => Promise<IDBDatabase>): CoverStore {
+  return {
+    ...covers,
+    async made(key, cover) {
+      const kept = await covers.made(key, cover);
+      try {
+        if (!(await hasProject(database, key))) await covers.forget(key);
+      } catch (error) {
+        console.warn("Whether a cover still has its project could not be told", error);
+      }
+      return kept;
+    },
+  };
 }
 
 /** A place for each window on each project, for one kind of thing that windows keep. */
@@ -1013,7 +1158,7 @@ export function createHost(
   const exports = createExportStore(database, locks);
   const takes = browserTakes(database, locks);
   const chats = browserChats(database);
-  const covers = browserCoverStore(database);
+  const covers = coversOfProjects(browserCoverStore(database), projects);
   const undo = browserUndo(database, locks);
   const unsent = browserUnsentWords(storage);
   // What an export kept of a project that is gone would only take room on the disk.
@@ -1044,13 +1189,17 @@ export function createHost(
       ).catch(() => {});
     }
   };
+  // Read right where they are kept: `localFolders` is not there in every browser, and the records
+  // of folders can be all the same.
+  const folderRecords = createRecordStore(database);
+  const folderIds = async () => new Set((await folderRecords.list()).map(({ id }) => id));
   const persistence = browserPersistence(storage);
   const localFolders = keepsProjectsHere(storage)
     ? undefined
     : browserLocalFolders(database, locks);
   return {
     settings,
-    projects: createLibrary(projects, () => blobsKnown(database), locks, forget),
+    projects: createLibrary(projects, () => blobsKnown(database), locks, forget, folderIds),
     address: browserAddress(),
     windowMemory,
     unsent,

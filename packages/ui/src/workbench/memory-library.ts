@@ -199,6 +199,7 @@ export class MemoryLibrary implements ProjectLibrary {
     return {
       put: async (hash, file) => {
         if (this.failing) throw new Error("quota");
+        if (!this.summaries.has(project) && !this.incoming.has(project)) throw new Error("gone");
         this.files.set(key(hash), file);
         if (isMadeFile(hash)) used.set(key(hash), this.now());
       },

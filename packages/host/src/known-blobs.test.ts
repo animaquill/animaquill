@@ -86,14 +86,17 @@ describe("waiting until the browser knows the blobs it gave", () => {
 });
 
 describe("files kept in this browser", () => {
-  const mediaOf = (factory: IDBFactory) =>
-    createHost(
+  const mediaOf = async (factory: IDBFactory) => {
+    const { projects } = createHost(
       () => ({}) as Storage,
       () => factory,
-    ).projects.media("project_a");
+    );
+    await projects.create({ id: "project_a", name: "我的项目" }, new Uint8Array([1]));
+    return projects.media("project_a");
+  };
 
   it("are known before the first cut, as one is saved and as anybody gets one", async () => {
-    const media = mediaOf(new IDBFactory());
+    const media = await mediaOf(new IDBFactory());
     await media.put("hash", new Blob(["内容"]));
     // The first is of the file that came in, for the copy.
     expect(happened).toEqual(["cut", "known", "cut"]);
@@ -104,7 +107,7 @@ describe("files kept in this browser", () => {
   });
 
   it("are there when they are empty, and when nothing can be written", async () => {
-    const media = mediaOf(new IDBFactory());
+    const media = await mediaOf(new IDBFactory());
     await media.put("hash", new Blob([]));
     isBroken = true;
     expect((await media.get("hash"))?.size).toBe(0);
@@ -112,7 +115,7 @@ describe("files kept in this browser", () => {
 
   it("are not in the project once they cannot be read, and not taken for saved", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const media = mediaOf(new IDBFactory());
+    const media = await mediaOf(new IDBFactory());
     await media.put("hash", new Blob(["内容"]));
     const { arrayBuffer } = Blob.prototype;
     vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(function (this: Blob) {

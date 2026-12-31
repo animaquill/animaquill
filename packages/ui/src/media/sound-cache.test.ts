@@ -10,6 +10,7 @@ const bytes = (count: number) => new Blob([new Uint8Array(count)]);
 
 async function setup() {
   const projects = new MemoryLibrary();
+  await projects.create({ id: "p", name: "我的项目" }, new Uint8Array());
   const media = projects.media("p");
   /** Puts a file in as if it were last used so many days ago. */
   const put = async (name: string, size: number, daysAgo: number) => {

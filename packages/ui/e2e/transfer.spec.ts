@@ -666,6 +666,129 @@ test.describe("a project that travels", () => {
   });
 });
 
+test.describe("a project removed while something of it was still on its way", () => {
+  test.use({ onDisk: true });
+  test.describe.configure({ timeout: 90_000 });
+
+  /** Which project each file that is kept belongs to. */
+  const owners = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<string[]>((resolve) => {
+          const open = indexedDB.open("aq-offline-animaquill");
+          open.onsuccess = () => {
+            const keys = open.result.transaction("media").objectStore("media").getAllKeys();
+            keys.onsuccess = () => {
+              open.result.close();
+              resolve((keys.result as [string, string][]).map(([project]) => project));
+            };
+          };
+        }),
+    );
+
+  const heldUp = (page: Page) => page.evaluate(() => window.release !== undefined);
+
+  test("does not get the frames of a video that were made only then", async ({ page }) => {
+    await page.evaluate(() => {
+      const { convertToBlob } = OffscreenCanvas.prototype;
+      OffscreenCanvas.prototype.convertToBlob = async function held(options) {
+        // The quality of the frames on clips. Covers and pictures of scenes have others.
+        if (options?.quality === 0.7) {
+          await new Promise<void>((resolve) => {
+            window.release = resolve;
+          });
+        }
+        return convertToBlob.call(this, options);
+      };
+    });
+    await bringInFiles(page);
+    await items(page).filter({ hasText: "红色.webm" }).dblclick();
+    await expect.poll(() => heldUp(page)).toBe(true);
+    await waitSaved(page);
+    await removeProject(page, "测试项目");
+    expect(await stored(page)).toMatchObject({ projects: [], media: 0 });
+    await page.evaluate(() => window.release?.());
+    // Far longer than keeping them takes.
+    await createProject(page, "另一个项目");
+    await waitSaved(page);
+    expect(await owners(page)).toEqual([]);
+  });
+
+  test("does not get a file whose copy had begun", async ({ page }) => {
+    const { length } = files.video.buffer;
+    await page.evaluate((size) => {
+      const { digest } = SubtleCrypto.prototype;
+      let isHashed = false;
+      SubtleCrypto.prototype.digest = async function noted(...given) {
+        const hash = await digest.apply(this, given);
+        isHashed ||= (given[1] as ArrayBuffer).byteLength === size;
+        return hash;
+      };
+      const { arrayBuffer } = Blob.prototype;
+      // Once it has its hash, the next to read all of it is what copies it.
+      Blob.prototype.arrayBuffer = async function held(this: Blob) {
+        if (isHashed && this.size === size && !window.release) {
+          await new Promise<void>((resolve) => {
+            window.release = resolve;
+          });
+        }
+        return arrayBuffer.call(this);
+      };
+    }, length);
+    await showTab(page, "assets");
+    const chooser = page.waitForEvent("filechooser");
+    await content(page, "assets").getByRole("button", { name: "导入" }).click();
+    await (await chooser).setFiles([files.video]);
+    await expect.poll(() => heldUp(page)).toBe(true);
+    await removeProject(page, "测试项目");
+    await page.evaluate(() => window.release?.());
+    await createProject(page, "另一个项目");
+    await waitSaved(page);
+    expect(await owners(page)).toEqual([]);
+    await expect(page.getByText(/没能存下来/)).toHaveCount(0);
+  });
+
+  test("leaves nothing for good where it did, and the open project keeps its files", async ({
+    page,
+  }) => {
+    await buildProject(page);
+    // All that is made of the files is there as well, so that nothing more comes in.
+    await expect.poll(async () => (await owners(page)).length).toBeGreaterThan(3);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const open = indexedDB.open("aq-offline-animaquill");
+          open.onsuccess = () => {
+            const transaction = open.result.transaction("media", "readwrite");
+            const file = new Blob(["内容"]);
+            // Before the open project by its name, and after it.
+            for (const project of ["a-gone", "z-gone"]) {
+              for (const hash of ["sha256-x", "strip-1:sha256-x"]) {
+                transaction.objectStore("media").add({ project, hash, file });
+              }
+            }
+            transaction.oncomplete = () => {
+              open.result.close();
+              resolve();
+            };
+          };
+        }),
+    );
+    const isGone = (project: string) => project.endsWith("-gone");
+    const before = await owners(page);
+    expect(before.filter(isGone)).toHaveLength(4);
+    await page.reload();
+    await expect(tab(page, "preview")).toBeVisible();
+    await expect.poll(async () => (await owners(page)).filter(isGone)).toEqual([]);
+    const own = before.filter((project) => !isGone(project));
+    expect((await owners(page)).length).toBeGreaterThanOrEqual(own.length);
+    await expect.poll(() => isRed(page)).toBe(true);
+    await showTab(page, "assets");
+    await expect(items(page).filter({ hasText: "封面.png" }).locator("img")).toBeVisible();
+    await expect(items(page)).toHaveCount(3);
+  });
+});
+
 test.describe("names on a real disk", () => {
   const names = [
     "我的项目",
@@ -1058,6 +1181,18 @@ test.describe("a project on its way in", () => {
     const { projects } = await stored(next);
     expect(projects).toHaveLength(1);
     expect(projects[0]).not.toHaveProperty("incoming");
+  });
+
+  test("leaves nothing for good either where nobody imports again", async ({ page, context }) => {
+    await importFromStart(page, folder);
+    await expect.poll(() => page.evaluate(() => window.release !== undefined)).toBe(true);
+    expect((await stored(page)).media).toBe(1);
+    await page.close({ runBeforeUnload: false });
+
+    const next = await context.newPage();
+    await next.goto("/");
+    await noProjects(next);
+    await expect.poll(() => stored(next)).toEqual({ projects: [], media: 0, updates: 0 });
   });
 
   test("is left alone by another window that imports", async ({ page, context }) => {

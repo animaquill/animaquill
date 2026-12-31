@@ -61,6 +61,9 @@ async function browserProject(
 ): Promise<string> {
   const store = ProjectStore.create(createProject({ name: "片子" }), code);
   const id = store.getState().manifest.id;
+  // The browser keeps files only for a project it has.
+  await library.create({ id, name: "片子" }, store.encodeState());
+  const log = await library.open(id);
   for (const [index, [path, content]] of Object.entries(files).entries()) {
     const file = new Blob([content]);
     const hash = await hashFile(file);
@@ -74,7 +77,8 @@ async function browserProject(
     });
     expect(result.ok).toBe(true);
   }
-  await library.create({ id, name: "片子" }, store.encodeState());
+  await log.append(store.encodeState(), "片子");
+  log.close();
   store.destroy();
   return id;
 }
@@ -682,7 +686,6 @@ describe("an asset whose path no folder can have", () => {
     const unlocked = ProjectStore.create(base, {});
     const file = new Blob(["图"]);
     const hash = await hashFile(file);
-    await library.media(id).put(hash, file);
     expect(
       unlocked.execute({
         type: "asset.add",
@@ -703,6 +706,7 @@ describe("an asset whose path no folder can have", () => {
       {},
     );
     await library.create({ id, name: "片子" }, project.encodeState());
+    await library.media(id).put(hash, file);
     project.destroy();
     expect(await moveIt(context, id)).toEqual({
       kind: "refused",

@@ -1,7 +1,9 @@
 import { IDBDatabase, IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHost } from "./browser.ts";
-import type { ProjectLog } from "./index.ts";
+import { createRecordStore } from "./folder-records.ts";
+import type { CoverStore, ProjectCover, ProjectLog } from "./index.ts";
+import type { StoredRecord } from "./local-folders.ts";
 
 const PROJECT = { id: "project_a", name: "我的项目" };
 const STATE = new Uint8Array([1, 2, 3]);
@@ -36,14 +38,23 @@ class Locks {
 /** A browser with its database. Every window gets a library of its own on the same data. */
 function browser(locks: Locks | undefined = new Locks()) {
   const real = new IDBFactory();
-  /** The database for what is being tried can fail on its own. */
-  const state = { trialsBroken: false };
+  /** The database for what is being tried can fail on its own, and so can that of the folders. */
+  const state = {
+    trialsBroken: false,
+    foldersBroken: false,
+    /** Runs as a page opens the database of the folders. */
+    onFolders: undefined as (() => void) | undefined,
+  };
   const factory = new Proxy(real, {
     get(target, name) {
       if (name !== "open") return Reflect.get(target, name) as unknown;
       return (database: string, version?: number) => {
         if (state.trialsBroken && database === "aq-offline-animaquill-trials")
           throw new Error("broken");
+        if (database === "aq-offline-animaquill-folders") {
+          state.onFolders?.();
+          if (state.foldersBroken) throw new Error("broken");
+        }
         return target.open(database, version);
       };
     },
@@ -100,6 +111,29 @@ function browser(locks: Locks | undefined = new Locks()) {
           transaction.addEventListener("complete", () => resolve());
         }),
     );
+  /** The files that are kept, each as "project hash". */
+  const files = () =>
+    raw(
+      (database) =>
+        new Promise<string[]>((resolve) => {
+          const request = database.transaction("media").objectStore("media").getAllKeys();
+          request.addEventListener("success", () => {
+            resolve((request.result as string[][]).map((key) => key.join(" ")));
+          });
+        }),
+    );
+  /** Files as an editor before this one could leave them, whatever projects there are. */
+  const leave = (project: string, ...hashes: string[]) =>
+    raw(
+      (database) =>
+        new Promise<void>((resolve) => {
+          const transaction = database.transaction("media", "readwrite");
+          for (const hash of hashes) {
+            transaction.objectStore("media").put({ project, hash, file: file("漏下的") });
+          }
+          transaction.addEventListener("complete", () => resolve());
+        }),
+    );
   const trialRecords = () =>
     raw(
       (database) =>
@@ -130,6 +164,8 @@ function browser(locks: Locks | undefined = new Locks()) {
     records,
     change,
     factory: real,
+    files,
+    leave,
     trialRecords,
     addTrialRecord,
   };
@@ -305,6 +341,312 @@ describe("what a page that went away left behind", () => {
     }
     expect(await library.receive({ id: "project_b", name: "下一个" })).toBeDefined();
     expect(console.warn).toHaveBeenCalled();
+  });
+});
+
+describe("a file that comes in as its project goes", () => {
+  const OTHER = { id: "project_b", name: "别的" };
+
+  /** Two projects with a file each. */
+  async function withTwo() {
+    const setup = browser();
+    const { library } = setup;
+    for (const project of [PROJECT, OTHER]) {
+      await library.create(project, STATE);
+      await library.media(project.id).put("early", file("早就在的"));
+    }
+    return setup;
+  }
+
+  /** A file that something happens to while it is copied. */
+  function slow(text: string, meanwhile: () => Promise<unknown>): Blob {
+    const blob = file(text);
+    blob.slice = (...how) => {
+      const part = Blob.prototype.slice.apply(blob, how);
+      part.arrayBuffer = async () => {
+        await meanwhile();
+        return Blob.prototype.arrayBuffer.apply(part);
+      };
+      return part;
+    };
+    return blob;
+  }
+
+  /** Runs with the stores of each transaction on the projects, as it was opened. */
+  function onTransaction(then: (stores: string, mode: string | undefined) => void) {
+    const { transaction } = IDBDatabase.prototype;
+    vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementation(function (
+      this: IDBDatabase,
+      stores,
+      mode,
+      ...rest
+    ) {
+      const opened = transaction.call(this, stores, mode, ...rest);
+      if (this.name === "aq-offline-animaquill") then([stores].flat().join(" "), mode);
+      return opened;
+    });
+  }
+
+  it("is refused when the project goes while it is copied, and leaves nothing", async () => {
+    const { library, window, files } = await withTwo();
+    const late = slow("晚到的", () => window().remove(PROJECT.id));
+    await expect(library.media(PROJECT.id).put("late", late)).rejects.toThrow("is gone");
+    expect(await files()).toEqual(["project_b early"]);
+  });
+
+  it("is refused when the project goes right after it was written, and leaves nothing", async () => {
+    const { library, files } = await withTwo();
+    let removing: Promise<void> | undefined;
+    onTransaction((stores, mode) => {
+      // What it wrote is read back.
+      if (stores === "media" && mode === undefined) removing ??= library.remove(PROJECT.id);
+    });
+    await expect(library.media(PROJECT.id).put("late", file("晚到的"))).rejects.toThrow("is gone");
+    await removing;
+    expect(await files()).toEqual(["project_b early"]);
+  });
+
+  it("is refused before it is copied where there is no project", async () => {
+    const { library, files } = await withTwo();
+    const late = file("晚到的");
+    const cut = vi.spyOn(late, "slice");
+    await expect(library.media("project_none").put("late", late)).rejects.toThrow("is gone");
+    expect(cut).not.toHaveBeenCalled();
+    expect(await files()).toEqual(["project_a early", "project_b early"]);
+  });
+
+  it("is kept by a project on its way in, by one that is a folder, and by one from before projects told each other apart", async () => {
+    const { library, change, files } = await withTwo();
+    const incoming = await library.receive({ id: "project_c", name: "路上的" });
+    await incoming?.media.put("late", file("晚到的"));
+    await library.toFolder(OTHER.id);
+    await library.media(OTHER.id).put("late", file("晚到的"));
+    await change(PROJECT.id, (record) => ({ ...record, instance: undefined }));
+    await library.media(PROJECT.id).put("late", file("晚到的"));
+    expect(await files()).toEqual([
+      "project_a early",
+      "project_a late",
+      "project_b early",
+      "project_b late",
+      "project_c late",
+    ]);
+  });
+
+  it("does no harm to a project that came in with the id meanwhile", async () => {
+    const { library, window, files } = await withTwo();
+    const late = slow("晚到的", async () => {
+      const other = window();
+      await other.remove(PROJECT.id);
+      const incoming = await other.receive(PROJECT);
+      await incoming?.media.put("own", file("新项目的"));
+      await incoming?.finish(STATE);
+    });
+    await library.media(PROJECT.id).put("late", late);
+    expect(await files()).toEqual(["project_a late", "project_a own", "project_b early"]);
+    expect(await textIn(await library.media(PROJECT.id).get("own"))).toBe("新项目的");
+  });
+
+  it("stays where a project with the id comes in right before it would be taken away", async () => {
+    const { library, window, files } = await withTwo();
+    let looks = 0;
+    let creating: Promise<void> | undefined;
+    onTransaction((stores, mode) => {
+      if (stores !== "projects" || mode !== undefined) return;
+      looks += 1;
+      // The second look finds no project, and this one is there right after.
+      if (looks === 2) creating = library.create(PROJECT, STATE);
+    });
+    const late = slow("晚到的", () => window().remove(PROJECT.id));
+    await library.media(PROJECT.id).put("late", late);
+    await creating;
+    expect(creating).toBeDefined();
+    expect(await files()).toEqual(["project_a late", "project_b early"]);
+  });
+
+  it("is kept and counts as kept where nobody can tell whether the project is still there", async () => {
+    const { library, files } = await withTwo();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let looks = 0;
+    onTransaction((stores, mode) => {
+      if (stores !== "projects" || mode !== undefined) return;
+      looks += 1;
+      if (looks === 2) throw new DOMException("closing", "InvalidStateError");
+    });
+    await library.media(PROJECT.id).put("late", file("晚到的"));
+    expect(warn).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+    expect(await files()).toEqual(["project_a early", "project_a late", "project_b early"]);
+    expect(await textIn(await library.media(PROJECT.id).get("late"))).toBe("晚到的");
+  });
+});
+
+describe("files left behind by projects that are gone", () => {
+  /** The last by its name, so that all the others were looked at once it went. */
+  const GONE = "project_z";
+
+  async function withLeft() {
+    const setup = browser();
+    await setup.library.create(PROJECT, STATE);
+    await setup.library.media(PROJECT.id).put("early", file("早就在的"));
+    await setup.leave(GONE, "one", "two");
+    return setup;
+  }
+
+  it("go as the next page asks for projects, and those of projects stay", async () => {
+    const { window, files, leave } = await withLeft();
+    await leave("project_b", "three");
+    const holder = window();
+    await (await holder.receive({ id: "project_c", name: "路上的" }))?.media.put("in", file("在"));
+    await holder.create({ id: "folder_1", name: "文件夹", folder: true }, STATE);
+    await holder.media("folder_1").put("strip-1:x", file("图"));
+    await window().list();
+    await vi.waitFor(async () =>
+      expect(await files()).toEqual(["folder_1 strip-1:x", "project_a early", "project_c in"]),
+    );
+  });
+
+  it("go as well when a page opens a project right away", async () => {
+    const { window, files } = await withLeft();
+    await logOf(window());
+    await vi.waitFor(async () => expect(await files()).toEqual(["project_a early"]));
+  });
+
+  it("stay for a folder this browser has a record of, though its log is gone", async () => {
+    const { window, files, leave, factory } = await withLeft();
+    await leave("folder_1", "strip-1:x");
+    await createRecordStore(() => factory).put({ id: "folder_1" } as StoredRecord);
+    await window().list();
+    await vi.waitFor(async () =>
+      expect(await files()).toEqual(["folder_1 strip-1:x", "project_a early"]),
+    );
+  });
+
+  it("all stay where the folders cannot be read, until a page that can", async () => {
+    const { window, files, state } = await withLeft();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    state.foldersBroken = true;
+    await window().list();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+    expect(await files()).toEqual(["project_a early", "project_z one", "project_z two"]);
+    state.foldersBroken = false;
+    await window().list();
+    await vi.waitFor(async () => expect(await files()).toEqual(["project_a early"]));
+  });
+
+  it("stay when their project comes back right before they would go", async () => {
+    const { library, window, files, leave, state } = await withLeft();
+    await leave("project_b", "back");
+    let creating: Promise<void> | undefined;
+    state.onFolders = () => {
+      creating ??= library.create({ id: "project_b", name: "回来的" }, STATE);
+    };
+    await window().list();
+    await vi.waitFor(async () =>
+      expect(await files()).toEqual(["project_a early", "project_b back"]),
+    );
+    expect(creating).toBeDefined();
+    await creating;
+  });
+
+  it("are looked for once per page", async () => {
+    const { window, files, leave } = await withLeft();
+    const page = window();
+    await page.list();
+    await vi.waitFor(async () => expect(await files()).toEqual(["project_a early"]));
+    await leave(GONE, "three");
+    await page.list();
+    await logOf(page);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await files()).toEqual(["project_a early", "project_z three"]);
+    await window().list();
+    await vi.waitFor(async () => expect(await files()).toEqual(["project_a early"]));
+  });
+
+  it("go with a project whose page went away while it came in, without another one coming in", async () => {
+    const { window, files, records, locks } = await withLeft();
+    const half = await window().receive({ id: "project_b", name: "半路" });
+    await half?.media.put("in", file("半个"));
+    locks?.dropAll();
+    const whole = await window().receive({ id: "project_c", name: "路上的" });
+    await whole?.media.put("in", file("在"));
+    await window().list();
+    await vi.waitFor(async () =>
+      expect(await files()).toEqual(["project_a early", "project_c in"]),
+    );
+    expect((await records()).map(({ id }) => id)).toEqual([PROJECT.id, "project_c"]);
+    await whole?.finish(STATE);
+    expect(await files()).toEqual(["project_a early", "project_c in"]);
+  });
+
+  it("do not make the list of projects wait", async () => {
+    const { window, files, locks } = await withLeft();
+    await window().receive({ id: "project_b", name: "半路" });
+    locks?.dropAll();
+    const held = Promise.withResolvers<void>();
+    if (locks) locks.beforeGranting = () => held.promise;
+    expect(await ids(window())).toEqual([PROJECT.id]);
+    expect(await files()).toHaveLength(3);
+    held.resolve();
+    await vi.waitFor(async () => expect(await files()).toEqual(["project_a early"]));
+  });
+
+  it("do not keep the same project from coming in while they are taken away", async () => {
+    const { window, files, locks } = await withLeft();
+    const half = await window().receive({ id: "project_b", name: "半路" });
+    await half?.media.put("in", file("半个"));
+    locks?.dropAll();
+    const page = window();
+    // Opening a folder whose log did not make it asks for its log, and brings it in right after.
+    const [, again] = await Promise.all([
+      logOf(page, "project_b"),
+      page.receive({ id: "project_b", name: "半路" }),
+    ]);
+    expect(again).toBeDefined();
+    await again?.finish(STATE);
+    await vi.waitFor(async () => expect(await files()).toEqual(["project_a early"]));
+    expect(await ids(page)).toContain("project_b");
+  });
+});
+
+describe("the cover of a project", () => {
+  const cover = (etag: string, more: Partial<ProjectCover> = {}): ProjectCover => ({
+    picture: file(etag),
+    at: 1,
+    etag,
+    ...more,
+  });
+
+  it("does not come back with one the editor was still making as the project went", async () => {
+    const { host, library } = browser();
+    const covers = host().covers as CoverStore;
+    await library.create(PROJECT, STATE);
+    await covers.made(PROJECT.id, cover("a"));
+    expect((await covers.read([PROJECT.id])).get(PROJECT.id)?.etag).toBe("a");
+    await library.remove(PROJECT.id);
+    await covers.made(PROJECT.id, cover("b"));
+    expect((await covers.read([PROJECT.id])).size).toBe(0);
+  });
+
+  it("stays as people chose it, and where nobody can tell whether the project is there", async () => {
+    const { host, library } = browser();
+    const covers = host().covers as CoverStore;
+    await library.create(PROJECT, STATE);
+    await covers.put(PROJECT.id, cover("mine", { chosen: true }));
+    expect(await covers.made(PROJECT.id, cover("b"))).toMatchObject({ etag: "mine" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { transaction } = IDBDatabase.prototype;
+    vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementation(function (
+      this: IDBDatabase,
+      ...how
+    ) {
+      if (this.name === "aq-offline-animaquill") throw new Error("closing");
+      return transaction.apply(this, how);
+    });
+    await covers.made(PROJECT.id, cover("c"));
+    expect(warn).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+    const kept = (await covers.read([PROJECT.id])).get(PROJECT.id);
+    expect(kept).toMatchObject({ etag: "mine", auto: { etag: "c" } });
   });
 });
 

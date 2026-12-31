@@ -290,6 +290,7 @@ describe("the files of a project folder as a media store", () => {
     disk.write(`${ROOT}/assets/a.webm`, "一段视频");
     const hash = await hashFile(new Blob([bytes("一段视频")]));
     add("a", { path: "assets/a.webm", hash });
+    await library.create({ id: KEY, name: "原子", folder: true }, store.encodeState());
     const media = assets.media(() => store.getState().assets);
     expect(await (await media.get(hash))?.text()).toBe("一段视频");
     await expect(media.put(hash, new Blob(["x"]))).rejects.toThrow();

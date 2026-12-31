@@ -1,12 +1,14 @@
+import { computePeaks } from "@animaquill/audio";
 import { USER } from "@animaquill/core";
 import { hashFile } from "@animaquill/media";
 import type { Asset } from "@animaquill/schema";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryLibrary, memoryAddress } from "../workbench/memory-library.ts";
 import { ProjectSession } from "../workbench/session.ts";
 import type { MediaMessages } from "./library.ts";
 import type { FailedFile, ImportReport } from "./import-report.ts";
 import { MediaLibrary } from "./library.ts";
+import { StripMaker } from "./strips.ts";
 
 vi.mock("@animaquill/media", async (original) => ({
   ...(await original<typeof import("@animaquill/media")>()),
@@ -14,6 +16,11 @@ vi.mock("@animaquill/media", async (original) => ({
     file.type.startsWith("video/")
       ? { kind: "video", duration: 4, width: 2, height: 2, hasAudio: file.name.includes("有声") }
       : { kind: "image", width: 1, height: 1 },
+}));
+
+vi.mock("@animaquill/audio", async (original) => ({
+  ...(await original<typeof import("@animaquill/audio")>()),
+  computePeaks: vi.fn(async () => new Uint8Array([1])),
 }));
 
 const CONTENT = new File(["这是一张图片"], "封面.png", { type: "image/png" });
@@ -54,6 +61,13 @@ async function setup() {
   const assets = () => Object.keys(store.getState().assets ?? {});
   return { projects, session, store, library, messages, id, knowFile, assets };
 }
+
+/** Lets what is waiting for timers and promises go on. */
+const settle = async () => {
+  for (let round = 0; round < 6; round += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+};
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -186,6 +200,172 @@ describe("a file the project knows but this browser does not have", () => {
     library.onRestored(onRestored)();
     await library.importFiles([CONTENT]);
     expect(onRestored).not.toHaveBeenCalled();
+  });
+});
+
+describe("a project that people close meanwhile", () => {
+  const VIDEO = new File(["有声的视频"], "有声.mp4", { type: "video/mp4" });
+
+  /** Whatever takes that long on a file waits for `goOn`, and says so with `begun`. */
+  function held() {
+    const [begun, going] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const wait = async () => {
+      begun.resolve();
+      await going.promise;
+    };
+    return { begun: begun.promise, goOn: () => going.resolve(), wait };
+  }
+
+  /** Working out the next hash waits. */
+  function holdHash() {
+    const hold = held();
+    const { digest } = SubtleCrypto.prototype;
+    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(async (...given) => {
+      await hold.wait();
+      return digest.apply(crypto.subtle, given);
+    });
+    return hold;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** What asks for a file of the project waits, once it has it. */
+  function holdReading(projects: MemoryLibrary, id: string) {
+    const hold = held();
+    const media = projects.media(id);
+    const read = vi.fn(media.get);
+    vi.spyOn(projects, "media").mockImplementation(() => ({
+      ...media,
+      get: async (hash) => {
+        const kept = await read(hash);
+        await hold.wait();
+        return kept;
+      },
+    }));
+    return { ...hold, read };
+  }
+
+  it("gets no frames and no waveforms of videos whose turn had not come", async () => {
+    const { library, session, projects, id } = await setup();
+    const other = new File(["有声的另一个视频"], "有声2.mp4", { type: "video/mp4" });
+    const videos = await library.importFiles([VIDEO, other]);
+    expect(videos).toHaveLength(2);
+    const hold = holdReading(projects, id);
+    const make = vi.spyOn(StripMaker.prototype, "make").mockResolvedValue(undefined);
+    vi.mocked(computePeaks).mockClear();
+    for (const video of videos) {
+      library.stripOf(video);
+      library.peaksOfAsset(video);
+    }
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    await settle();
+    // The first ones had begun, which goes no further than looking for what they need.
+    const hash = await hashFile(other);
+    expect(hold.read.mock.calls.flat().filter((name) => name.includes(hash))).toEqual([]);
+    expect(make).not.toHaveBeenCalled();
+    expect(computePeaks).not.toHaveBeenCalled();
+  });
+
+  it("does not get the waveform that was being worked out", async () => {
+    const { library, session, projects } = await setup();
+    const [video = ""] = await library.importFiles([VIDEO]);
+    const before = [...projects.files.keys()];
+    const hold = held();
+    vi.mocked(computePeaks).mockImplementationOnce(async () => {
+      await hold.wait();
+      return new Uint8Array([1]);
+    });
+    library.peaksOfAsset(video);
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    await settle();
+    expect([...projects.files.keys()]).toEqual(before);
+  });
+
+  it("does not get a file whose hash was still being worked out", async () => {
+    const { library, session, projects, messages } = await setup();
+    const hold = holdHash();
+    const importing = library.importFiles([CONTENT]);
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    expect(await importing).toEqual([]);
+    expect([...projects.files.keys()]).toEqual([]);
+    expect(messages.imported).not.toHaveBeenCalled();
+  });
+
+  it("does not get back a file it lacked, though the look for it had begun", async () => {
+    const { library, session, projects, knowFile, id } = await setup();
+    knowFile(await hashFile(CONTENT));
+    const hold = holdReading(projects, id);
+    const importing = library.importFiles([CONTENT]);
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    await importing;
+    expect([...projects.files.keys()]).toEqual([]);
+  });
+
+  it("does not get another file for an asset, and says nothing", async () => {
+    const { library, session, projects, messages, knowFile } = await setup();
+    knowFile(await hashFile(CONTENT));
+    const hold = holdHash();
+    const replacing = library.replaceFile("cover", { file: CONTENT });
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    expect(await replacing).toBe(false);
+    expect([...projects.files.keys()]).toEqual([]);
+    expect(messages.failed).not.toHaveBeenCalled();
+  });
+
+  it("does not get a voice, and says nothing", async () => {
+    const { library, session, projects, messages } = await setup();
+    const hold = holdHash();
+    const keeping = library.keepTake(new File(["声音"], "录音.wav"), new Uint8Array([1]));
+    await hold.begun;
+    await session.close();
+    hold.goOn();
+    expect(await keeping).toBeUndefined();
+    expect([...projects.files.keys()]).toEqual([]);
+    expect(messages.failed).not.toHaveBeenCalled();
+  });
+
+  it("is not named when a file could not be kept because the project is gone", async () => {
+    const { library, session, projects, messages, knowFile, id } = await setup();
+    knowFile(await hashFile(CONTENT));
+    const media = projects.media(id);
+    vi.spyOn(projects, "media").mockImplementation(() => ({
+      ...media,
+      put: async (hash, file) => {
+        await session.close();
+        await projects.remove(id);
+        await media.put(hash, file);
+      },
+    }));
+    expect(await library.replaceFile("cover", { file: CONTENT })).toBe(false);
+    expect(messages.failed).not.toHaveBeenCalled();
+  });
+
+  it("is not named when a voice could not be kept because the project is gone", async () => {
+    const { library, session, projects, messages, id } = await setup();
+    const media = projects.media(id);
+    vi.spyOn(projects, "media").mockImplementation(() => ({
+      ...media,
+      put: async (hash, file) => {
+        await session.close();
+        await projects.remove(id);
+        await media.put(hash, file);
+      },
+    }));
+    const take = new File(["声音"], "录音.wav");
+    expect(await library.keepTake(take, new Uint8Array([1]))).toBeUndefined();
+    expect(messages.failed).not.toHaveBeenCalled();
   });
 });
 

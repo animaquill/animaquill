@@ -5,6 +5,7 @@
 - AI 服务的 key 只放 `Host.keys`（单独的数据库），不进设置、项目和报告。
 - 设置是所有窗口共享的，只放偏好，不放这个窗口正在做什么。窗口显示哪个项目由 `Host.address` 定，窗口自己的其他状态放 `Host.windowMemory`。整份写回的设置要用 `listen` 跟上其他窗口的改动。
 - 文件夹项目的本机状态按本机编号（`FolderRecord.id`）存，不按项目 id：同一个项目可以有两份文件夹。
+- 主数据库的 `media` 按项目记录归属：先有项目记录（导入中的、文件夹的都算）才能存，存完再看一眼，项目没了就拿走。没有主人的在开页面时清掉（`createLibrary` 的 `sweepFiles`），所以不能拿项目编号以外的东西当编号往里存。
 - 文件夹项目的日志只能随“从列表移除”删，`ProjectLibrary.remove` 要带 `folder`。
 - 读文件夹不要用 `FileSystemDirectoryHandle.values()`：Chrome 不允许的名字（比如 `aux.js`、`~草稿.html`）它不列出来，也不报错，文件就无声丢了。
 - 开始页的收藏、分组、最近打开（`Host.organizer`）存在这个浏览器里，不进项目。改了跑 `src/organizer.test.ts`。

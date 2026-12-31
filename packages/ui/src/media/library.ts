@@ -274,6 +274,14 @@ export class MediaLibrary {
     return () => this.#restoredListeners.delete(listener);
   }
 
+  /**
+   * Whether this is still the open project. What takes a while asks before it keeps anything and
+   * before it says anything: people may have closed the project, and removed it.
+   */
+  #isOpen(store: ProjectStore): boolean {
+    return this.#session.store === store;
+  }
+
   #followSession(): void {
     if (this.#session.store === this.#store) return;
     this.#store = this.#session.store;
@@ -309,6 +317,8 @@ export class MediaLibrary {
   }
 
   async #loadStrip(store: ProjectStore, hash: string, duration: number): Promise<void> {
+    // Its turn came after people left the project: nobody waits for it.
+    if (!this.#isOpen(store)) return;
     try {
       const image = await this.#readStrip(store, hash, stripCount(duration));
       if (!image) return;
@@ -337,8 +347,11 @@ export class MediaLibrary {
     const saved = await media.get(stripKey(hash));
     if (saved) return createImageBitmap(saved);
     const file = await media.get(hash);
-    const image = file && (await this.#stripMaker.make(file, count));
-    if (image) await media.put(stripKey(hash), await encodeStrip(image));
+    if (!file || !this.#isOpen(store)) return undefined;
+    const image = await this.#stripMaker.make(file, count);
+    if (!image || !this.#isOpen(store)) return image;
+    const strip = await encodeStrip(image);
+    if (this.#isOpen(store)) await media.put(stripKey(hash), strip);
     return image;
   }
 
@@ -368,6 +381,7 @@ export class MediaLibrary {
   }
 
   async #loadPeaks(store: ProjectStore, hash: string): Promise<void> {
+    if (!this.#isOpen(store)) return;
     try {
       const peaks = await this.#readPeaks(store, hash);
       if (store !== this.#store || !peaks) return;
@@ -384,8 +398,9 @@ export class MediaLibrary {
     const saved = await media.get(peaksKey(hash));
     if (saved) return new Uint8Array(await saved.arrayBuffer());
     const file = await media.get(hash);
-    if (!file) return undefined;
+    if (!file || !this.#isOpen(store)) return undefined;
     const peaks = await computePeaks(readSound(file, 0, Number.POSITIVE_INFINITY));
+    if (!this.#isOpen(store)) return undefined;
     await media.put(peaksKey(hash), new Blob([peaks as Uint8Array<ArrayBuffer>]));
     return peaks;
   }
@@ -489,7 +504,9 @@ export class MediaLibrary {
       }
     } catch (error) {
       console.warn("A file could not be taken for an asset", error);
-      this.#messages.failed({ name: file.name, problem: { reason: "not-kept" } });
+      if (this.#isOpen(store)) {
+        this.#messages.failed({ name: file.name, problem: { reason: "not-kept" } });
+      }
       return false;
     }
     if (!place || this.#session.store !== store) return false;
@@ -570,6 +587,7 @@ export class MediaLibrary {
       return undefined;
     }
     const hash = await hashOf(file);
+    if (!this.#isOpen(store)) return undefined;
     await this.#media(store).put(hash, file);
     const extension = extensionOf(file.name);
     const path =
@@ -697,11 +715,13 @@ export class MediaLibrary {
       } else {
         // The browser is faster, and needs all of it in memory: minutes are fine, hours are not.
         const hash = await (file.size <= SMALL_BYTES ? hashOf(file) : hashFile(file));
+        if (!this.#isOpen(store)) return undefined;
         await this.#media(store).put(hash, file);
         place = { path: `assets/${id}.wav`, hash };
       }
     } catch (error) {
       console.warn("A recorded voice could not be kept", error);
+      if (!this.#isOpen(store)) return undefined;
       const problem: FileProblem = folder ? notCopied(error) : { reason: "not-kept" };
       this.#messages.failed({ name: file.name, problem });
       return undefined;
@@ -805,6 +825,7 @@ export class MediaLibrary {
     }
     if (folder) return this.#bringIntoFolder(store, folder, file, facts, batch);
     const hash = await hashOf(file);
+    if (!this.#isOpen(store)) return undefined;
     const assets = Object.entries(store.getState().assets ?? {});
     const known = assets.filter(
       ([, asset]) => asset.hash !== undefined && isSameHash(asset.hash, hash),
@@ -847,6 +868,7 @@ export class MediaLibrary {
     let back = false;
     for (const [id, { hash }] of assets) {
       if (hash === undefined || (await media.get(hash))) continue;
+      if (!this.#isOpen(store)) break;
       await media.put(hash, file);
       back = true;
       this.#dropUrl(id);
