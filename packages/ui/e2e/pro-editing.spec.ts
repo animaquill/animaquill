@@ -889,6 +889,17 @@ async function twoVideos(page: Page, apart: number) {
   await placeAgain(page);
 }
 
+/**
+ * Presses a key that trims, and waits until the list of the clips, which is where tests measure
+ * them, says so: it follows a moment later.
+ */
+async function trimWith(page: Page, key: string) {
+  const listed = () => clips(page).evaluateAll((all) => all.map((it) => it.ariaLabel));
+  const before = await listed();
+  await page.keyboard.press(key);
+  await expect.poll(listed).not.toEqual(before);
+}
+
 const leftOf = async (locator: Locator) => (await middleOf(locator)).left;
 const rightOf = async (locator: Locator) => {
   const box = await locator.boundingBox();
@@ -1167,7 +1178,7 @@ test.describe("ripple trims", () => {
     const later = await leftOf(picture(page).nth(1));
     await page.keyboard.press("Home");
     await stepRight(page, 10);
-    await page.keyboard.press("KeyW");
+    await trimWith(page, "KeyW");
     const end = await rightOf(picture(page).nth(0));
     expect(end).toBeLessThan(later - 10);
     await expect.poll(() => leftOf(picture(page).nth(1))).toBeCloseTo(end, 0);
@@ -1287,6 +1298,18 @@ async function settledPicture(page: Page): Promise<Buffer> {
   return last;
 }
 
+/** The next picture after another one: it can take a while, as a frame from elsewhere gets decoded. */
+async function pictureUnlike(page: Page, other: Buffer): Promise<Buffer> {
+  let shown = other;
+  await expect
+    .poll(async () => {
+      shown = await settledPicture(page);
+      return shown.equals(other);
+    })
+    .toBe(false);
+  return shown;
+}
+
 /** The toolbar and the preview with the tracks, for people to look at. */
 async function shootWindow(page: Page, name: string) {
   await page.screenshot({ path: test.info().outputPath(name) });
@@ -1368,28 +1391,31 @@ test.describe("slip, slide and roll", () => {
     // Half a second of the two: room to slip either way.
     await page.keyboard.press("Home");
     await stepRight(page, 15);
-    await page.keyboard.press("KeyW");
+    await trimWith(page, "KeyW");
     await page.keyboard.press("Home");
-    await stepRight(page, 10);
-    const before = await settledPicture(page);
+    await stepRight(page, 9);
+    // After a trim the preview can be a while behind, and what it still shows settles as well: only
+    // the next picture is surely the one of its frame.
+    const earlier = await settledPicture(page);
+    await page.keyboard.press("ArrowRight");
+    const before = await pictureUnlike(page, earlier);
     await page.keyboard.press("KeyY");
     const from = await middleOf(picture(page));
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(from.x - 20, from.y, { steps: 4 });
     await page.mouse.move(from.x - 40, from.y, { steps: 4 });
-    const during = await settledPicture(page);
-    expect(during.equals(before)).toBe(false);
+    const during = await pictureUnlike(page, before);
     await shootWindow(page, "slip-drag-dark.png");
     await page.mouse.up();
-    const after = await settledPicture(page);
-    expect(after.equals(during)).toBe(false);
+    const after = await pictureUnlike(page, during);
+    const isLike = async (other: Buffer) => (await settledPicture(page)).equals(other);
     // The playhead again: the same as going there afresh.
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowLeft");
-    expect((await settledPicture(page)).equals(after)).toBe(true);
+    await expect.poll(() => isLike(after)).toBe(true);
     await page.keyboard.press("Control+z");
-    expect((await settledPicture(page)).equals(before)).toBe(true);
+    await expect.poll(() => isLike(before)).toBe(true);
   });
 
   test("the roll tool moves the cut between two videos, and one undo takes it back", async ({
@@ -1399,7 +1425,7 @@ test.describe("slip, slide and roll", () => {
     // The first video a second and a half long: room to roll the cut later.
     await page.keyboard.press("Home");
     await stepRight(page, 45);
-    await page.keyboard.press("KeyW");
+    await trimWith(page, "KeyW");
     const cut = await leftOf(picture(page).nth(1));
     expect(await rightOf(picture(page).nth(0))).toBeCloseTo(cut, 0);
     await page.keyboard.press("KeyN");
@@ -1426,7 +1452,7 @@ test.describe("slip, slide and roll in light colours", () => {
     await placeVideo(page);
     await page.keyboard.press("Home");
     await stepRight(page, 15);
-    await page.keyboard.press("KeyW");
+    await trimWith(page, "KeyW");
     await page.keyboard.press("KeyY");
     await shootToolbar(page, "tools-light.png");
     const from = await middleOf(picture(page));

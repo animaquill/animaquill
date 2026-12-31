@@ -49,6 +49,21 @@ async function settledBox(locator: Locator) {
   return box(locator);
 }
 
+/**
+ * Another size of the window, and the layout in it, which follows a moment later: a drag that goes
+ * by where things were lands somewhere else.
+ */
+async function resizeTo(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await expect
+    .poll(async () => {
+      const side = await box(group(page, "properties"));
+      const below = await box(group(page, "timeline"));
+      return side.x + side.width <= width + 1 && below.y + below.height <= height + 1;
+    })
+    .toBe(true);
+}
+
 async function savedLayout(page: Page) {
   const text = await page.evaluate((key) => localStorage.getItem(key), LAYOUT_KEY);
   return text ?? "";
@@ -623,7 +638,7 @@ async function fillTheMiddle(page: Page) {
 }
 
 test("the active tab is not hidden in a narrow group", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 620 });
+  await resizeTo(page, 900, 620);
   await fillTheMiddle(page);
   await expectTabInView(page, "assets");
   await chooseFromView(page, "预览");
@@ -633,7 +648,7 @@ test("the active tab is not hidden in a narrow group", async ({ page }) => {
 });
 
 test("the active tab stays in view when the strip first runs out of room", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 720 });
+  await resizeTo(page, 900, 720);
   await fillTheMiddle(page);
   await expectTabInView(page, "assets");
 });
@@ -656,7 +671,7 @@ async function fillTheRight(page: Page) {
 }
 
 test("the active tab of a full strip down a side is in view", async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 320 });
+  await resizeTo(page, 1100, 320);
   await fillTheRight(page);
   await expectTabInView(page, "chat");
   await chooseFromView(page, "属性");
@@ -664,7 +679,7 @@ test("the active tab of a full strip down a side is in view", async ({ page }) =
 });
 
 test("a tab dragged into a full strip is in view", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 620 });
+  await resizeTo(page, 900, 620);
   await fillTheMiddle(page);
   // In the middle, because near the ends the strip scrolls by itself during a drag.
   const strip = await settledBox(group(page, "preview").locator(".dv-tabs-container"));
@@ -674,7 +689,7 @@ test("a tab dragged into a full strip is in view", async ({ page }) => {
 });
 
 test("the wheel scrolls a tab strip that is full", async ({ page }) => {
-  await page.setViewportSize({ width: 760, height: 620 });
+  await resizeTo(page, 760, 620);
   await fillTheMiddle(page);
   const list = group(page, "preview").locator(".dv-tabs-container");
   await list.evaluate((element: HTMLElement) => (element.scrollLeft = 0));
@@ -687,7 +702,7 @@ test("the wheel scrolls a tab strip that is full", async ({ page }) => {
 });
 
 test("a tab strip that is full shows no scrollbar", async ({ page }) => {
-  await page.setViewportSize({ width: 760, height: 320 });
+  await resizeTo(page, 760, 320);
   await fillTheMiddle(page);
   await fillTheRight(page);
   const across = group(page, "preview").locator(".dv-tabs-container");

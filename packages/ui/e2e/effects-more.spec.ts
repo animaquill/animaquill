@@ -60,11 +60,17 @@ async function boxOf(locator: Locator) {
   return box;
 }
 
-/** Selects a clip on the timeline, whose canvas is what the pointer is on. */
+/**
+ * Selects a clip on the timeline, whose canvas is what the pointer is on. The list of clips says
+ * where it is a moment after the canvas has it there, so a click by it can come too early.
+ */
 async function choose(page: Page, index: number) {
-  const box = await boxOf(clips(page).nth(index));
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 6);
-  await expect(clips(page).nth(index)).toHaveAttribute("aria-selected", "true");
+  const clip = clips(page).nth(index);
+  await expect(async () => {
+    const box = await boxOf(clip);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 6);
+    await expect(clip).toHaveAttribute("aria-selected", "true", { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 /** Holds something of a tab over a place, does `meanwhile`, and lets go there or gives up. */

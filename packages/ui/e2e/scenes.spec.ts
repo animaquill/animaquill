@@ -69,7 +69,9 @@ async function playhead(page: Page): Promise<number> {
 /** The second that the one scene there is says it is at. */
 async function sceneTime(page: Page): Promise<number> {
   const [frame] = await sceneFrames(page);
-  return ((await frame?.evaluate(() => performance.now())) ?? Number.NaN) / 1000;
+  // It can go while it is asked, as when the scene starts over in a new one.
+  const time = await frame?.evaluate(() => performance.now()).catch(() => undefined);
+  return (time ?? Number.NaN) / 1000;
 }
 
 /** Whether the square is at this many seconds. Its middle is 50 to the right of where it starts. */

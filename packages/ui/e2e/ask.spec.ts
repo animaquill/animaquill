@@ -431,8 +431,9 @@ test.describe("the examples", () => {
     ],
   };
 
-  test("show where there are any, and open as a copy of one's own", async ({ page }) => {
-    await expect(page.getByRole("region", { name: "模板" })).toHaveCount(0);
+  test("show where there are any, and open as a copy of one's own", async ({ page, devPage }) => {
+    // The site has some of its own.
+    if (devPage) await expect(page.getByRole("region", { name: "模板" })).toHaveCount(0);
     await page.route("**/examples/**", (route) => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname);
       if (path === "/examples/index.json") return route.fulfill({ json: INDEX });

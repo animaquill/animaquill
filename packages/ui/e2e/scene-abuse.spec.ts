@@ -479,7 +479,10 @@ test.describe("large messages", () => {
     page.on("crash", () => crashes.push("crash"));
     await countForeignReads(page);
     await recordTold(page);
-    await openOne(page, bigMessages("top"));
+    // It can be gone before anybody sees it.
+    await start(page);
+    const bad = { "index.html": bigMessages("top") };
+    await importFolder(page, projectFolder({ bad }, [{}]));
     await expect(notice(page, "发的消息太多")).toBeVisible({ timeout: 40000 });
     await expectEditorWorks(page);
     expect(crashes).toEqual([]);
@@ -500,7 +503,6 @@ test.describe("large messages", () => {
   test("to the compositor end with the first one", async ({ page, problems }) => {
     const crashes: string[] = [];
     page.on("crash", () => crashes.push("crash"));
-    // It can be gone before anybody sees it.
     await start(page);
     const bad = { "index.html": bigMessages("parent") };
     await importFolder(page, projectFolder({ bad }, [{}]));

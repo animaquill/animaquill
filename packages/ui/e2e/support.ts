@@ -130,11 +130,13 @@ export const group = (page: Page, type: string) =>
   page.locator(".dv-groupview").filter({ has: tab(page, type) });
 
 const previews = new WeakMap<Page, Frame>();
+/** Those that have a picture to read. Until the code of the page ran, it is empty. */
+const running = new WeakSet<Frame>();
 
 /**
- * The compositor of the preview, once it has loaded. Thumbnails and sounds have compositors of
- * their own, at the same address, so the address does not say which one it is: the element does.
- * There is none for a moment while a project opens, after a reload, or when a new one takes over.
+ * The compositor of the preview, once it runs. Thumbnails and sounds have compositors of their own,
+ * at the same address, so the address does not say which one it is: the element does. There is none
+ * for a moment while a project opens, after a reload, or when a new one takes over.
  */
 export async function findCompositor(page: Page): Promise<Frame | undefined> {
   // Tests read the picture over and over while it moves, so finding it again has to cost nothing.
@@ -144,8 +146,15 @@ export async function findCompositor(page: Page): Promise<Frame | undefined> {
     frame = await previewFrame(page);
     if (frame) previews.set(page, frame);
   }
-  // Until it has loaded it is an empty page, where nothing a test reads is.
-  return frame?.url().includes("compositor") ? frame : undefined;
+  // Before it goes to its address it is an empty page too, where nothing a test reads is.
+  if (!frame?.url().includes("compositor")) return undefined;
+  if (!running.has(frame)) {
+    // Far from the site, its code comes a good while after its page.
+    const hasPicture = () => document.querySelector("canvas") !== null;
+    if (!(await frame.evaluate(hasPicture).catch(() => false))) return undefined;
+    running.add(frame);
+  }
+  return frame;
 }
 
 async function previewFrame(page: Page): Promise<Frame | undefined> {

@@ -309,6 +309,7 @@ test.describe("the font of a scene in a project folder", () => {
 
   test("is there as soon as its file is back, and stays when that changes on the disk", async ({
     page,
+    problems: said,
   }) => {
     const font = fileURLToPath(new URL("./fixtures/fonts/blocks.woff2", import.meta.url));
     const html = `<!doctype html><style>
@@ -341,6 +342,10 @@ test.describe("the font of a scene in a project folder", () => {
     await expect.poll(() => inBlocks(page), { timeout: 30_000 }).toBe(undefined);
     await goTo(page, "0:22/00");
     await expect.poll(() => inBlocks(page), { timeout: 30_000 }).toBe(true);
+    // Whatever was about to read the file as it changed, such as the small picture of the scene on
+    // the timeline, cannot any more, and the browser says so by itself.
+    const others = said.filter((each) => !/ERR_UPLOAD_FILE_CHANGED/u.test(each));
+    said.splice(0, said.length, ...others);
   });
 });
 

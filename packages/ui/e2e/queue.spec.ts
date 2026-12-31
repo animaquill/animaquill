@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { createProject, writeProject } from "@animaquill/schema";
 import type { Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
+import { holdAt, letGo } from "./export-support.ts";
 import { chooseFolder, expect, tab, test } from "./scene-support.ts";
 
 const WIDE = { id: "small", name: "小屏", width: 640, height: 360, fps: "30" };
@@ -174,44 +175,6 @@ async function openList(page: Page): Promise<void> {
   await expect(list(page)).toBeVisible();
 }
 
-/**
- * Keeps the export that runs in this page from getting past a frame, however fast this machine
- * encodes, as a computer that stopped would: the compositor gets no request for that frame or any
- * after it. Its window, where it has one, sends from a page of its own. Ends with the page. The
- * projects here have 30 frames a second.
- */
-const holdAt = (page: Page, frame: number) =>
-  page.evaluate(
-    (seconds) => {
-      const hold = (realm: typeof globalThis) => {
-        const { prototype } = realm.MessagePort;
-        const send = prototype.postMessage;
-        prototype.postMessage = function (this: MessagePort, message: unknown, ...rest: never[]) {
-          const asked = message as { type?: unknown; seconds?: unknown } | null;
-          const held =
-            asked?.type === "encode-frame" &&
-            typeof asked.seconds === "number" &&
-            asked.seconds >= seconds;
-          if (!held) send.call(this, message, ...rest);
-        };
-      };
-      hold(window);
-      const windows = (
-        window as unknown as {
-          documentPictureInPicture?: { requestWindow(options: unknown): Promise<Window> };
-        }
-      ).documentPictureInPicture;
-      if (!windows) return;
-      const request = windows.requestWindow.bind(windows);
-      windows.requestWindow = async (options) => {
-        const opened = await request(options);
-        hold(opened as unknown as typeof globalThis);
-        return opened;
-      };
-    },
-    frame / 30 - 1e-6,
-  );
-
 /** For people to look at what it looks like: the list does not say whether it looks right. */
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: test.info().outputPath(`${name}.png`) });
@@ -309,10 +272,13 @@ test.describe("the line of exports", () => {
   }) => {
     test.setTimeout(120_000);
     await open(page, projectFolder(30));
+    // A fast machine is past the first place to go on from, frame 300, before a test can click.
+    await holdAt(page, 200);
     await startExport(page);
     await expect.poll(() => percentOf(page)).toBeGreaterThanOrEqual(3);
     await footer(page).getByRole("button", { name: "暂停", exact: true }).click();
     await expect(footer(page)).toContainText("正在暂停");
+    await letGo(page);
     await expect(page.getByRole("status").getByText("已暂停，导到第 300 / 900 帧")).toBeVisible({
       timeout: 60_000,
     });

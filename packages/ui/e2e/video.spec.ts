@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { createProject, writeProject, type SoundManifest } from "@animaquill/schema";
 import type { Frame, Page } from "@playwright/test";
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from "mediabunny";
+import { holdAt, letGo } from "./export-support.ts";
 import { png } from "./property-helpers.ts";
 import {
   chooseLayout,
@@ -1772,11 +1773,14 @@ test.describe("the window of an export", () => {
   }) => {
     test.setTimeout(90_000);
     await open(page, projectFolder(10, [movingSquare(10)]));
+    await holdAt(page, 100);
     await startExport(page);
-    await expect.poll(() => percentOf(page)).toBeGreaterThanOrEqual(20);
+    await expect.poll(() => percentOf(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(20);
     await closeWindow(page);
     await expect(page.getByRole("contentinfo")).toContainText("视频导出已暂停");
     await expect(page.getByRole("status").getByText("导出的小窗关掉了")).toBeVisible();
+    // Nothing holds it any more, and it stays where it is.
+    await letGo(page);
     const paused = await percentOf(page);
     await page.waitForTimeout(500);
     expect(await percentOf(page)).toBe(paused);
@@ -1898,74 +1902,40 @@ const keptFrame = (page: Page) =>
     return Math.max(-1, ...all.map(({ state }) => state.progress.frame));
   });
 
-/**
- * Keeps an export from getting further on the disk, as a disk that stopped answering would: a
- * transaction that never ends holds up every write after it. Resolves to the frame of the last
- * place to go on from, which is where it goes on from after the page is gone. Ends with the page.
- */
-const holdKept = (page: Page) =>
-  page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("aq-offline-animaquill-exports");
-      request.addEventListener("success", () => resolve(request.result));
-      request.addEventListener("error", () => reject(request.error));
-    });
-    const store = database.transaction(["exports", "pieces"], "readwrite").objectStore("exports");
-    return new Promise<number>((resolve) => {
-      const first = store.getAll();
-      first.addEventListener("success", () => {
-        const all = first.result as { state: { progress: { frame: number } } }[];
-        resolve(Math.max(-1, ...all.map(({ state }) => state.progress.frame)));
-        // A transaction with a request on its way does not end.
-        const again = () => store.count().addEventListener("success", again);
-        again();
-      });
-    });
-  });
-
 test.describe("an export after a reload", () => {
-  /**
-   * Forty seconds, which has places to go on from every ten, stopped after the one at twenty. It
-   * gets no further on the disk before the page goes, however fast this machine encodes: going by
-   * how far it says it is, a fast one got past thirty, or even to the end, before the page went.
-   */
-  async function stopHalfway(page: Page, how: "reload" | "crash"): Promise<Page> {
-    const { page: again } = await stoppedAt(page, how);
-    return again;
-  }
+  /** Where it goes on from: forty seconds have places for that every ten, and it stops after two. */
+  const KEPT = 600;
 
-  async function stoppedAt(
-    page: Page,
-    how: "reload" | "crash",
-  ): Promise<{ readonly page: Page; readonly kept: number }> {
+  async function stopHalfway(page: Page, how: "reload" | "crash"): Promise<Page> {
     await open(page, projectFolder(40, [movingSquare(40)]));
+    await holdAt(page, KEPT + 100);
     await startExport(page);
-    await expect.poll(() => keptFrame(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(600);
-    const kept = await holdKept(page);
-    expect([600, 900]).toContain(kept);
+    await expect.poll(() => keptFrame(page), { timeout: 60_000 }).toBe(KEPT);
     if (how === "reload") {
       // The page asks first, which people would answer.
       const asked = page.waitForEvent("dialog");
       page.once("dialog", (question) => void question.accept());
       await page.reload();
       expect((await asked).type()).toBe("beforeunload");
-      return { page, kept };
+      return page;
     }
     // A crash says nothing first.
     const address = page.url();
     const next = await page.context().newPage();
     await page.close({ runBeforeUnload: false });
     await next.goto(address);
-    return { page: next, kept };
+    return next;
   }
 
   test("goes on where it was, and the file is as one made in one go", async ({ page }) => {
     test.setTimeout(120_000);
-    const { page: again, kept } = await stoppedAt(page, "reload");
-    await expect(offer(again)).toContainText(`导到了第 ${kept} / 1200 帧`);
+    const again = await stopHalfway(page, "reload");
+    await expect(offer(again)).toContainText(`导到了第 ${KEPT} / 1200 帧`);
+    // It goes on from where it was kept: from the start, it would stop a frame before that.
+    await holdAt(again, KEPT - 1);
     await offer(again).getByRole("button", { name: "继续导出" }).click();
-    // It goes on from where it was kept, not from the start.
-    await expect.poll(() => percentOf(again)).toBeGreaterThanOrEqual((kept / 1200) * 100);
+    await expect.poll(() => percentOf(again)).toBe(50);
+    await letGo(again);
     await exported(again);
     const file = (await savedFile(again)) as Buffer;
     const facts = await factsOf(file);
@@ -1975,7 +1945,7 @@ test.describe("an export after a reload", () => {
     const at = (index: number) =>
       `0:${String(Math.floor(index / 30)).padStart(2, "0")}/${String(index % 30).padStart(2, "0")}`;
     // A frame on each side of where it went on, and others before and after.
-    for (const index of [299, kept - 1, kept, 1199]) {
+    for (const index of [299, KEPT - 1, KEPT, 1199]) {
       const still = await stillAt(again, at(index));
       const { psnr, video, still: expected } = await compare(again, file, index, still);
       console.log(`after a reload, frame ${index}: ${psnr.toFixed(1)} dB, ${video} / ${expected}`);
@@ -2008,8 +1978,11 @@ test.describe("an export after a reload", () => {
     await again.reload();
     await offer(again).getByRole("button", { name: "继续导出" }).click();
     await expect(dialog(again)).toContainText("项目在这次导出之后改过了");
+    // From the start: going on from where it was kept, it would be at half right away.
+    await holdAt(again, 60);
     await dialog(again).getByRole("button", { name: "用现在的内容重新导出" }).click();
-    await expect.poll(() => percentOf(again)).toBeLessThan(40);
+    await expect.poll(() => percentOf(again)).toBe(5);
+    await letGo(again);
     // All forty seconds again, which a busy machine takes more than a minute for.
     await exported(again, 120_000);
     expect((await factsOf((await savedFile(again)) as Buffer)).frames).toBe(1200);
@@ -2096,14 +2069,17 @@ test.describe("a scene that keeps its own state, after a crash", () => {
     );
     await openAnyway(page);
     await clickClip(page, 0);
+    await holdAt(page, 400);
     await startExport(page, { 范围: "选中的片段，0:00/00 – 0:20/00，长 0:20/00" });
-    await expect.poll(() => percentOf(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(60);
+    await expect.poll(() => keptFrame(page), { timeout: 60_000 }).toBe(300);
     const address = page.url();
     const again = await page.context().newPage();
     await page.close({ runBeforeUnload: false });
     await again.goto(address);
+    await holdAt(again, 400);
     await offer(again).getByRole("button", { name: "继续导出" }).click();
     await expect.poll(() => percentOf(again)).toBeGreaterThanOrEqual(50);
+    await letGo(again);
     await exported(again);
     const file = (await savedFile(again)) as Buffer;
     expect((await factsOf(file)).frames).toBe(600);
@@ -2293,8 +2269,9 @@ test("exporting again when people say so replaces the old export, and leaves the
   test.setTimeout(240_000);
   // An export that stopped halfway: the page went away.
   await open(page, projectFolder(40, [movingSquare(40)]));
+  await holdAt(page, 400);
   await startExport(page);
-  await expect.poll(() => percentOf(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(30);
+  await expect.poll(() => keptFrame(page), { timeout: 60_000 }).toBe(300);
   page.once("dialog", (question) => void question.accept());
   await page.reload();
   // People leave the question for later, and export again, to the same file.
@@ -2344,8 +2321,9 @@ test("a new export that stops early leaves the file of the one left for later, w
       { blue: { name: "蓝色", kind: "image", path: "assets/blue.png" } },
     ),
   );
+  await holdAt(page, 700);
   await startExport(page);
-  await expect.poll(() => percentOf(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(55);
+  await expect.poll(() => keptFrame(page), { timeout: 60_000 }).toBe(600);
   // A crash.
   const address = page.url();
   const again = await page.context().newPage();
